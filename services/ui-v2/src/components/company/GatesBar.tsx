@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
 import type { PendingGate } from "@/lib/companyTypes";
 import type { WatchFinding } from "@/lib/session";
+import { GateApproveModal } from "./GateApproveModal";
 import {
   GATE_PRIORITY_FILTERS,
   countGatesByPriority,
@@ -40,10 +41,6 @@ const msgs = defineMessages({
   finding: { id: "shell.gates.finding", defaultMessage: "⚠ {message}", description: "Watchdog finding hiển thị trong Cần bạn" },
 });
 
-function needsOptionalNote(opt: string): boolean {
-  return /reject|change|escalat|deny|block/i.test(opt);
-}
-
 export type GateDeliveryState = {
   mode: string;
   sentAt: number;
@@ -63,8 +60,7 @@ export function GatesBar({ gates, sentIds, gateDeliveries, findings, onSelectBot
   unassigned?: boolean;
 }) {
   const [error, setError] = useState<string | null>(null);
-  const [pendingNote, setPendingNote] = useState<{ gate: PendingGate; resolution: string } | null>(null);
-  const [noteDraft, setNoteDraft] = useState("");
+  const [pendingConfirm, setPendingConfirm] = useState<{ gate: PendingGate; resolution: string } | null>(null);
   const [priorityFilter, setPriorityFilter] = useState<GatePriorityFilter>("all");
   const [nowMs, setNowMs] = useState(() => Date.now());
   const hasWaitingRelay = gates.some((g) => {
@@ -85,13 +81,13 @@ export function GatesBar({ gates, sentIds, gateDeliveries, findings, onSelectBot
 
   const click = async (g: PendingGate, resolution: string, note?: string) => {
     setError(null);
-    setPendingNote(null);
-    setNoteDraft("");
     try {
       await onResolve(g, resolution, note);
+      setPendingConfirm(null);
       setNowMs(Date.now());
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      throw e;
     }
   };
   return (
@@ -180,14 +176,7 @@ export function GatesBar({ gates, sentIds, gateDeliveries, findings, onSelectBot
                     key={opt}
                     className="bbgo-gates-btn"
                     data-testid={`gate-btn-${g.gateId}`}
-                    onClick={() => {
-                      if (needsOptionalNote(opt)) {
-                        setPendingNote({ gate: g, resolution: opt });
-                        setNoteDraft("");
-                      } else {
-                        void click(g, opt);
-                      }
-                    }}
+                    onClick={() => setPendingConfirm({ gate: g, resolution: opt })}
                   >
                     {opt}
                   </button>
@@ -195,7 +184,7 @@ export function GatesBar({ gates, sentIds, gateDeliveries, findings, onSelectBot
               </>
             ) : (
               <button className="bbgo-gates-btn" data-testid={`gate-btn-${g.gateId}`}
-                      onClick={() => void click(g, "approve")}>
+                      onClick={() => setPendingConfirm({ gate: g, resolution: "approve" })}>
                 {t(msgs.approve)}
               </button>
             )}
@@ -212,46 +201,14 @@ export function GatesBar({ gates, sentIds, gateDeliveries, findings, onSelectBot
           </span>
         );
       })}
-      {pendingNote && (
-        <form
-          className="bbgo-gates-note-row flex w-full flex-wrap items-center gap-2 pt-1"
-          data-testid="gates-note-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void click(pendingNote.gate, pendingNote.resolution, noteDraft.trim() || undefined);
-          }}
-        >
-          <span className="text-[11px] font-semibold text-rose-200">
-            {pendingNote.gate.botName ?? pendingNote.gate.gateId} · {pendingNote.resolution}:
-          </span>
-          <input
-            value={noteDraft}
-            onChange={(e) => setNoteDraft(e.target.value)}
-            placeholder={t(msgs.notePh)}
-            className="min-w-[180px] flex-1 rounded-full border border-rose-300/40 bg-black/35 px-3 py-1 text-xs bbgo-text outline-none focus:border-rose-300"
-            autoFocus
-          />
-          <button type="submit" className="bbgo-gates-btn">
-            {t(msgs.noteSend)}
-          </button>
-          <button
-            type="button"
-            onClick={() => void click(pendingNote.gate, pendingNote.resolution)}
-            className="bbgo-task-mini-btn"
-          >
-            {t(msgs.noteSkip)}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setPendingNote(null);
-              setNoteDraft("");
-            }}
-            className="bbgo-task-mini-btn"
-          >
-            {t(msgs.noteCancel)}
-          </button>
-        </form>
+      {pendingConfirm && (
+        <GateApproveModal
+          gate={pendingConfirm.gate}
+          resolution={pendingConfirm.resolution}
+          onOpenTicket={onSelectTicket}
+          onCancel={() => setPendingConfirm(null)}
+          onConfirm={(gate, resolution, note) => click(gate, resolution, note)}
+        />
       )}
       {(findings ?? []).map((f, i) => (
         <span key={`${f.kind}-${f.ticketId ?? f.repo ?? i}`} role="listitem"

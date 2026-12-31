@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
 import type { PendingGate } from "@/lib/companyTypes";
+import { GateApproveModal } from "@/components/company/GateApproveModal";
 import type { GateDeliveryState } from "@/components/company/GatesBar";
 import type { Msg } from "@/components/company/SessionPanel";
 
@@ -19,10 +20,6 @@ const msgs = defineMessages({
   tagTask: { id: "shell.chat.gate-tag-task", defaultMessage: "Task", description: "Nhãn gate cấp task trong chat" },
   taskRetry: { id: "shell.chat.task-retry", defaultMessage: "Thử lại", description: "Nút thử lại task lỗi từ dòng chat" },
 });
-
-function needsOptionalNote(opt: string): boolean {
-  return /reject|change|escalat|deny|block/i.test(opt);
-}
 
 /**
  * Chat message templates (B duyệt list 2026-12-22 — phase 1):
@@ -360,8 +357,7 @@ export function ChatMessage({
   onForwardToTeam?: (msg: Msg) => void;
   onForwardGateToBa?: (gate: PendingGate) => void;
 }) {
-  const [pendingOpt, setPendingOpt] = useState<string | null>(null);
-  const [noteDraft, setNoteDraft] = useState("");
+  const [pendingResolution, setPendingResolution] = useState<string | null>(null);
 
   if (msg.kind === "task-start" && msg.task) {
     const tMeta = msg.task;
@@ -488,15 +484,7 @@ export function ChatMessage({
                       type="button"
                       className="bbgo-gates-btn"
                       data-testid={`chat-gate-btn-${pendingGate.gateId}-${opt}`}
-                      onClick={() => {
-                        if (needsOptionalNote(opt)) {
-                          setPendingOpt(opt);
-                          setNoteDraft("");
-                        } else {
-                          setPendingOpt(null);
-                          onResolveGate(opt);
-                        }
-                      }}
+                      onClick={() => setPendingResolution(opt)}
                     >
                       {opt}
                     </button>
@@ -512,54 +500,16 @@ export function ChatMessage({
                     </button>
                   )}
                 </div>
-                {pendingOpt && (
-                  <form
-                    className="bbgo-gate-note-box flex flex-col gap-1.5"
-                    data-testid={`chat-gate-note-form-${pendingGate.gateId}`}
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const resOpt = pendingOpt;
-                      const note = noteDraft.trim();
-                      setPendingOpt(null);
-                      setNoteDraft("");
-                      onResolveGate(resOpt, note || undefined);
+                {pendingResolution && (
+                  <GateApproveModal
+                    gate={pendingGate}
+                    resolution={pendingResolution}
+                    onCancel={() => setPendingResolution(null)}
+                    onConfirm={async (_gate, resolution, note) => {
+                      await Promise.resolve(onResolveGate(resolution, note));
+                      setPendingResolution(null);
                     }}
-                  >
-                    <input
-                      value={noteDraft}
-                      onChange={(e) => setNoteDraft(e.target.value)}
-                      placeholder={t(msgs.gateNotePh)}
-                      className="w-full rounded border border-white/15 bg-black/30 px-2 py-1 text-xs bbgo-text"
-                      autoFocus
-                    />
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button type="submit" className="bbgo-gates-btn">
-                        {t(msgs.gateNoteSend)} ({pendingOpt})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const resOpt = pendingOpt;
-                          setPendingOpt(null);
-                          setNoteDraft("");
-                          onResolveGate(resOpt);
-                        }}
-                        className="bbgo-task-mini-btn"
-                      >
-                        {t(msgs.gateNoteSkip)}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPendingOpt(null);
-                          setNoteDraft("");
-                        }}
-                        className="bbgo-task-mini-btn"
-                      >
-                        {t(msgs.gateNoteCancel)}
-                      </button>
-                    </div>
-                  </form>
+                  />
                 )}
               </>
             )}

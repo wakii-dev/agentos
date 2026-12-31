@@ -12,6 +12,7 @@ import {
   type CustomWidgetDefinition,
   type DeskWidgetInstance,
   type DeskWidgetType,
+  type WidgetRegistryEntry,
 } from "./vrWidgets";
 import type { VirtualWorkspaceId } from "./vrMultiScreen";
 
@@ -78,7 +79,7 @@ export function VRWidgetGalleryModal({
     countByType.set(w.type, (countByType.get(w.type) ?? 0) + 1);
   }
 
-  const catalogItems = WIDGET_REGISTRY.filter((entry) => {
+  const catalogItems = WIDGET_REGISTRY.filter((entry: WidgetRegistryEntry) => {
     if (filter === "core") return entry.group === "core";
     if (filter === "addon") return entry.group === "addon";
     return true;
@@ -448,7 +449,7 @@ export function VRWidgetGalleryModal({
             )
           ) : (
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {catalogItems.map((entry) => {
+              {catalogItems.map((entry: WidgetRegistryEntry) => {
                 const activeCount = countByType.get(entry.type) ?? 0;
                 return (
                   <div

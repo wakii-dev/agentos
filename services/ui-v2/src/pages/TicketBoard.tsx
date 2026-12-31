@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
 import type { BotBubble } from "@/lib/companyTypes";
 import { DagNodeGraphModal } from "@/components/company/DagNodeGraphModal";
+import { TaskProgressBar, computePhaseProgress } from "@/components/company/TaskProgressBar";
 import {
   decideTicketGate,
   fetchTicketBoard,
@@ -497,7 +498,19 @@ export function TicketBoard({
                   </div>
                   <h2 className="mt-1 text-lg font-semibold bbgo-text">{timeline.ticket.title}</h2>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-3">
+                  {(() => {
+                    const phaseProgress = computePhaseProgress(orderedPhases);
+                    return phaseProgress ? (
+                      <TaskProgressBar
+                        completed={phaseProgress.completed}
+                        total={phaseProgress.total}
+                        percent={phaseProgress.percent}
+                        hasFailure={phaseProgress.hasFailure}
+                        testId="ticket-header-progress"
+                      />
+                    ) : null;
+                  })()}
                   {timeline.ticket.bot_id && onOpenBotChat && (
                     <button
                       type="button"

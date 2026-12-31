@@ -1861,6 +1861,458 @@ export function createOrcaBridge(opts = {}) {
     return gates;
   }
 
+  function parseGitDiffNumstat(raw) {
+    const stats = new Map();
+    for (const line of String(raw || "").split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      const parts = line.split("\t");
+      if (parts.length < 3) continue;
+      const ins = parts[0] === "-" ? 0 : Number.parseInt(parts[0], 10) || 0;
+      const del = parts[1] === "-" ? 0 : Number.parseInt(parts[1], 10) || 0;
+      const filePath = parts.slice(2).join("\t").trim();
+      if (filePath) stats.set(filePath, { insertions: ins, deletions: del });
+    }
+    return stats;
+  }
+
+  async function getGateDiffSummary({ gateId, repoPath: requestedRepoPath = "", filePath: requestedFilePath = "" } = {}) {
+    const [gates, repos, agents] = await Promise.all([
+      listAllGates().catch(() => []),
+      listAllRepos().catch(() => []),
+      listAllAgents().catch(() => []),
+    ]);
+    const gate = gates.find((g) => g.gateId === gateId) || null;
+    if (gate?.environment) {
+      return {
+        available: false,
+        gateId,
+        repoPath: "",
+        repoName: gate.botName || "",
+        branch: "",
+        totalFiles: 0,
+        insertions: 0,
+        deletions: 0,
+        files: [],
+        patchExcerpt: "",
+        truncated: false,
+        reason: `Môi trường từ xa (${gate.environment}) chưa hỗ trợ đọc diff trực tiếp.`,
+      };
+    }
+
+    const allowedRoots = new Set();
+    const safeReal = (p) => {
+      try {
+        return fs.realpathSync(path.resolve(String(p || "").trim()));
+      } catch {
+        return null;
+      }
+    };
+    const rootReal = safeReal(REPO_ROOT);
+    if (rootReal) allowedRoots.add(rootReal);
+    for (const r of repos) {
+      if (r?._env) continue;
+      const rp = safeReal(r?.path);
+      if (rp) allowedRoots.add(rp);
+    }
+
+    const isAllowedPath = (candidate) => {
+      const real = safeReal(candidate);
+      if (!real) return null;
+      for (const root of allowedRoots) {
+        if (real === root || real.startsWith(root + path.sep)) return real;
+      }
+      return null;
+    };
+
+    const botAgent = gate?.botId ? agents.find((a) => a?.orcaSessionId === gate.botId) : null;
+    const candidatePaths = [
+      requestedRepoPath,
+      botAgent?.worktreePath,
+      botAgent?.cwd,
+      botAgent?.repo,
+      REPO_ROOT,
+    ].filter(Boolean);
+
+    let targetDir = null;
+    for (const cand of candidatePaths) {
+      const checked = isAllowedPath(cand);
+      if (checked) {
+        targetDir = checked;
+        break;
+      }
+    }
+
+    if (!targetDir) {
+      return {
+        available: false,
+        gateId,
+        repoPath: "",
+        repoName: "",
+        branch: "",
+        totalFiles: 0,
+        insertions: 0,
+        deletions: 0,
+        files: [],
+        patchExcerpt: "",
+        truncated: false,
+        reason: "Không tìm thấy repo hợp lệ để đọc diff.",
+      };
+    }
+
+    const gitExec = async (args) => {
+      const { stdout } = await execFileAsync("git", ["-C", targetDir, ...args], {
+        timeout: 5000,
+        maxBuffer: 2 * 1024 * 1024,
+      });
+      return String(stdout || "");
+    };
+
+    let topLevel = targetDir;
+    try {
+      topLevel = (await gitExec(["rev-parse", "--show-toplevel"])).trim() || targetDir;
+    } catch {
+      return {
+        available: false,
+        gateId,
+        repoPath: targetDir,
+        repoName: path.basename(targetDir),
+        branch: "",
+        totalFiles: 0,
+        insertions: 0,
+        deletions: 0,
+        files: [],
+        patchExcerpt: "",
+        truncated: false,
+        reason: "Thư mục hiện tại không phải git repository.",
+      };
+    }
+
+    const [branchRaw, statusRaw] = await Promise.all([
+      gitExec(["rev-parse", "--abbrev-ref", "HEAD"]).catch(() => "HEAD"),
+      gitExec(["status", "--porcelain=v1"]).catch(() => ""),
+    ]);
+
+    let numstatRaw = "";
+    let diffRaw = "";
+    try {
+      [numstatRaw, diffRaw] = await Promise.all([
+        gitExec(["diff", "--numstat", "HEAD"]),
+        gitExec(["diff", "--no-color", "-U2", "HEAD"]),
+      ]);
+    } catch {
+      [numstatRaw, diffRaw] = await Promise.all([
+        gitExec(["diff", "--numstat"]).catch(() => ""),
+        gitExec(["diff", "--no-color", "-U2"]).catch(() => ""),
+      ]);
+    }
+
+    const statsByPath = parseGitDiffNumstat(numstatRaw);
+    const binaryPaths = new Set();
+    for (const line of numstatRaw.split(/\r?\n/)) {
+      if (!line) continue;
+      const parts = line.split("\t");
+      if (parts.length >= 3 && parts[0] === "-" && parts[1] === "-") {
+        binaryPaths.add(parts.slice(2).join("\t").trim());
+      }
+    }
+
+    const files = [];
+    const seen = new Set();
+    let totalIns = 0;
+    let totalDel = 0;
+
+    for (const line of statusRaw.split(/\r?\n/)) {
+      if (!line || line.length < 4) continue;
+      const xy = line.slice(0, 2);
+      const rawFile = line.slice(3).trim();
+      const fp = rawFile.includes(" -> ") ? rawFile.split(" -> ").pop().trim() : rawFile;
+      if (!fp || seen.has(fp)) continue;
+      seen.add(fp);
+      const st = statsByPath.get(fp) || { insertions: 0, deletions: 0 };
+      const status = xy === "??" ? "U" : xy.includes("D") ? "D" : xy.includes("A") ? "A" : "M";
+      totalIns += st.insertions;
+      totalDel += st.deletions;
+      files.push({
+        path: fp,
+        status,
+        insertions: st.insertions,
+        deletions: st.deletions,
+        binary: binaryPaths.has(fp),
+      });
+    }
+
+    for (const [fp, st] of statsByPath.entries()) {
+      if (seen.has(fp)) continue;
+      seen.add(fp);
+      totalIns += st.insertions;
+      totalDel += st.deletions;
+      files.push({
+        path: fp,
+        status: "M",
+        insertions: st.insertions,
+        deletions: st.deletions,
+        binary: binaryPaths.has(fp),
+      });
+    }
+
+    const safeFilePath =
+      typeof requestedFilePath === "string" && requestedFilePath && !requestedFilePath.startsWith("-")
+        ? requestedFilePath
+        : "";
+    let selectedFile = null;
+    let targetDiffRaw = diffRaw;
+
+    if (safeFilePath) {
+      const matched = files.find((f) => f.path === safeFilePath);
+      if (matched) {
+        selectedFile = matched.path;
+        if (matched.status === "U") {
+          try {
+            const absTarget = path.resolve(topLevel, matched.path);
+            const rel = path.relative(topLevel, absTarget);
+            if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) {
+              const { stdout } = await execFileAsync(
+                "git",
+                ["-C", topLevel, "diff", "--no-color", "--no-index", "-U3", "--", "/dev/null", rel],
+                { timeout: 5000, maxBuffer: 2 * 1024 * 1024 },
+              );
+              targetDiffRaw = String(stdout || "");
+            }
+          } catch (err) {
+            // git diff --no-index exits 1 when files differ (normal for new files)
+            if (err && typeof err.stdout === "string" && err.stdout.length > 0) {
+              targetDiffRaw = err.stdout;
+            } else {
+              targetDiffRaw = "";
+            }
+          }
+        } else {
+          try {
+            targetDiffRaw = await gitExec(["diff", "--no-color", "-U3", "HEAD", "--", matched.path]);
+          } catch {
+            targetDiffRaw = await gitExec(["diff", "--no-color", "-U3", "--", matched.path]).catch(() => "");
+          }
+        }
+      }
+    }
+
+    const MAX_LINES = safeFilePath ? 1200 : 600;
+    const MAX_CHARS = safeFilePath ? 96_000 : 60_000;
+    const MAX_FILES = 100;
+    const diffLines = targetDiffRaw ? targetDiffRaw.split(/\r?\n/) : [];
+    let truncated = diffLines.length > MAX_LINES || targetDiffRaw.length > MAX_CHARS;
+    let patchExcerpt = diffLines.slice(0, MAX_LINES).join("\n");
+    if (patchExcerpt.length > MAX_CHARS) {
+      patchExcerpt = patchExcerpt.slice(0, MAX_CHARS);
+      truncated = true;
+    }
+
+    return {
+      available: true,
+      gateId,
+      repoPath: topLevel,
+      repoName: path.basename(topLevel),
+      branch: branchRaw.trim() || "HEAD",
+      totalFiles: files.length,
+      insertions: totalIns,
+      deletions: totalDel,
+      files: files.slice(0, MAX_FILES),
+      patchExcerpt,
+      truncated: truncated || files.length > MAX_FILES,
+      selectedFile,
+    };
+  }
+
+  function parseGitLogWithShortstat(raw) {
+    if (!raw || !raw.trim()) return [];
+    const commits = [];
+    const lines = raw.split(/\r?\n/);
+    let current = null;
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      if (line.includes("\x1f")) {
+        const parts = line.split("\x1f");
+        if (parts.length < 7) continue;
+        const [hash, shortHash, author, timestamp, relativeTime, refsRaw, ...subjectParts] = parts;
+        const subject = subjectParts.join("\x1f").trim();
+        const refs = refsRaw
+          ? refsRaw
+              .split(",")
+              .map((r) => r.trim())
+              .filter(Boolean)
+              .slice(0, 3)
+          : [];
+        const initials = author
+          .trim()
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((w) => w[0]?.toUpperCase() || "")
+          .join("") || "?";
+        current = {
+          hash: hash.trim(),
+          shortHash: shortHash.trim(),
+          author: author.trim(),
+          authorInitials: initials,
+          timestamp: timestamp.trim(),
+          relativeTime: relativeTime.trim(),
+          refs,
+          subject,
+          filesChanged: 0,
+          insertions: 0,
+          deletions: 0,
+        };
+        commits.push(current);
+      } else if (current) {
+        const filesM = line.match(/(\d+)\s+files?\s+changed/);
+        const insM = line.match(/(\d+)\s+insertions?\(\+\)/);
+        const delM = line.match(/(\d+)\s+deletions?\(-\)/);
+        if (filesM) current.filesChanged = Number.parseInt(filesM[1], 10) || 0;
+        if (insM) current.insertions = Number.parseInt(insM[1], 10) || 0;
+        if (delM) current.deletions = Number.parseInt(delM[1], 10) || 0;
+      }
+    }
+    return commits;
+  }
+
+  async function resolveAllowedGitRepo(requestedRepoPath = "") {
+    const repos = await listAllRepos().catch(() => []);
+    const allowedRoots = [];
+    const repoOptions = [];
+    const addRoot = (candidate, label) => {
+      if (!candidate || typeof candidate !== "string") return;
+      try {
+        const real = fs.realpathSync(candidate);
+        if (!allowedRoots.includes(real)) {
+          allowedRoots.push(real);
+          repoOptions.push({ name: label || path.basename(real), path: real });
+        }
+      } catch {
+        // ignore missing paths
+      }
+    };
+    addRoot(REPO_ROOT, path.basename(REPO_ROOT));
+    for (const r of repos) {
+      if (r && r.path) addRoot(r.path, r.name || path.basename(r.path));
+    }
+    const isAllowed = (cand) => {
+      if (!cand || typeof cand !== "string") return null;
+      try {
+        const real = fs.realpathSync(cand);
+        return allowedRoots.some((root) => real === root || real.startsWith(root + path.sep)) ? real : null;
+      } catch {
+        return null;
+      }
+    };
+    const targetDir = isAllowed(requestedRepoPath) || isAllowed(REPO_ROOT) || allowedRoots[0] || "";
+    return { targetDir, repoOptions };
+  }
+
+  async function getGitCommitFeed({ repoPath: requestedRepoPath = "", limit = 15 } = {}) {
+    const safeLimit = Math.max(1, Math.min(40, Number.parseInt(String(limit || 15), 10) || 15));
+    const { targetDir, repoOptions } = await resolveAllowedGitRepo(requestedRepoPath);
+    if (!targetDir) {
+      return {
+        available: false,
+        repoPath: "",
+        repoName: "",
+        branch: "",
+        dirtyCount: 0,
+        repos: repoOptions,
+        commits: [],
+        reason: "No valid local git repository found.",
+      };
+    }
+
+    const gitExec = async (args) => {
+      const { stdout } = await execFileAsync("git", ["-C", targetDir, ...args], {
+        timeout: 5000,
+        maxBuffer: 2 * 1024 * 1024,
+      });
+      return String(stdout || "");
+    };
+
+    let topLevel = targetDir;
+    try {
+      topLevel = (await gitExec(["rev-parse", "--show-toplevel"])).trim() || targetDir;
+    } catch {
+      return {
+        available: false,
+        repoPath: targetDir,
+        repoName: path.basename(targetDir),
+        branch: "",
+        dirtyCount: 0,
+        repos: repoOptions,
+        commits: [],
+        reason: "Selected directory is not a git repository.",
+      };
+    }
+
+    const [branchRaw, statusRaw, logRaw] = await Promise.all([
+      gitExec(["rev-parse", "--abbrev-ref", "HEAD"]).catch(() => "HEAD"),
+      gitExec(["status", "--porcelain=v1"]).catch(() => ""),
+      gitExec([
+        "log",
+        `-n`,
+        String(safeLimit),
+        "--date=iso-strict",
+        "--pretty=format:%H%x1f%h%x1f%an%x1f%ad%x1f%ar%x1f%D%x1f%s",
+        "--shortstat",
+      ]).catch(() => ""),
+    ]);
+
+    const dirtyCount = statusRaw
+      .split(/\r?\n/)
+      .filter((l) => l.trim().length > 0).length;
+
+    return {
+      available: true,
+      repoPath: topLevel,
+      repoName: path.basename(topLevel),
+      branch: branchRaw.trim() || "HEAD",
+      dirtyCount,
+      repos: repoOptions,
+      commits: parseGitLogWithShortstat(logRaw),
+    };
+  }
+
+  async function getGitCommitDiff({ hash, repoPath: requestedRepoPath = "" } = {}) {
+    const cleanHash = String(hash || "").trim();
+    if (!/^[0-9a-f]{7,40}$/i.test(cleanHash)) {
+      return { available: false, hash: cleanHash, patchExcerpt: "", truncated: false, reason: "Invalid commit hash." };
+    }
+    const { targetDir } = await resolveAllowedGitRepo(requestedRepoPath);
+    if (!targetDir) {
+      return { available: false, hash: cleanHash, patchExcerpt: "", truncated: false, reason: "No valid local git repository found." };
+    }
+    try {
+      const { stdout } = await execFileAsync(
+        "git",
+        ["-C", targetDir, "show", "--no-color", "--format=", "-U2", cleanHash],
+        { timeout: 5000, maxBuffer: 2 * 1024 * 1024 },
+      );
+      const raw = String(stdout || "");
+      const lines = raw ? raw.split(/\r?\n/) : [];
+      const MAX_LINES = 400;
+      const MAX_CHARS = 36_000;
+      let truncated = lines.length > MAX_LINES || raw.length > MAX_CHARS;
+      let patchExcerpt = lines.slice(0, MAX_LINES).join("\n");
+      if (patchExcerpt.length > MAX_CHARS) {
+        patchExcerpt = patchExcerpt.slice(0, MAX_CHARS);
+        truncated = true;
+      }
+      return { available: true, hash: cleanHash, patchExcerpt, truncated };
+    } catch (err) {
+      return {
+        available: false,
+        hash: cleanHash,
+        patchExcerpt: "",
+        truncated: false,
+        reason: err instanceof Error ? err.message : "Could not read commit diff.",
+      };
+    }
+  }
+
   async function ensureWritableRun(envName, preferredRunId, objective) {
     let portalHandle = await ensurePortalTerminal(envName);
     const useRun = async (id, handle) => {
@@ -2282,6 +2734,9 @@ export function createOrcaBridge(opts = {}) {
     listAllRuns,
     listAllTasks,
     listAllGates,
+    getGateDiffSummary,
+    getGitCommitFeed,
+    getGitCommitDiff,
     createAndDispatchTask,
     createGate,
     resolveGateRpc,

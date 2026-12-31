@@ -264,8 +264,8 @@ export function VRWidgetLayer({
     const stageW = stageRect?.width ?? 1360;
     const stageH = stageRect?.height ?? 700;
     const siblings: SpatialRect[] = fullWidgets
-      .filter((x) => x.id !== w.id)
-      .map((x) => ({ x: x.x, y: x.y, width: x.width, height: x.height }));
+      .filter((x: DeskWidgetInstance) => x.id !== w.id)
+      .map((x: DeskWidgetInstance) => ({ x: x.x, y: x.y, width: x.width, height: x.height }));
     const origin: SpatialRect = { x: w.x, y: w.y, width: w.width, height: w.height };
     const el = widgetRefs.current.get(w.id) ?? null;
     if (el) el.classList.add("is-interacting");
@@ -468,6 +468,7 @@ export function VRWidgetLayer({
         return { text: `${done}/${items.length}`, dotClass: "bg-emerald-400" };
       }
     }
+    return { text: "Widget", dotClass: "bg-slate-400" };
   };
 
   const stripBottomClass = dockCollapsed ? "bottom-[48px]" : "bottom-[74px]";
@@ -478,7 +479,7 @@ export function VRWidgetLayer({
       <div className="pointer-events-none absolute inset-0 z-[20]" data-testid="vr-widgets-layer">
         <div ref={guideLayerRef} className="pointer-events-none absolute inset-0 z-[80]" />
         <div ref={hudRef} className="vr-snap-hud" style={{ opacity: 0, transition: "opacity 110ms ease" }} />
-        {fullWidgets.map((w) => {
+        {fullWidgets.map((w: DeskWidgetInstance) => {
           const customDef = w.customDefId ? customDefs.find((d) => d.id === w.customDefId) : null;
           const meta = getWidgetMeta(w.type, customDef);
           const stickyPad = w.type === "sticky_note" ? getStickyPadFor(w.id) : null;
@@ -847,7 +848,7 @@ export function VRWidgetLayer({
           >
             {`Full ${fullWidgets.length}/${maxFullSlots}`}
           </span>
-          {minimalWidgets.map((w) => {
+          {minimalWidgets.map((w: DeskWidgetInstance) => {
             const customDef = w.customDefId ? customDefs.find((d) => d.id === w.customDefId) : null;
             const meta = getWidgetMeta(w.type, customDef);
             const minimalTitle = w.type === "sticky_note" && stickyPads[w.id]?.title ? stickyPads[w.id].title : meta.title;

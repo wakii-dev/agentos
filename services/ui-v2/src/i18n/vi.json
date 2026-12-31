@@ -1095,6 +1095,86 @@
     "defaultMessage": "Đã chuyển nội dung sang tab AI Bot ({name}).",
     "description": "Toast after forwarding team message to AI"
   },
+  "shell.deskos.gate-ba-suggestion": {
+    "defaultMessage": "Đề xuất từ BA: ",
+    "description": "Prefix for BA gate resolution suggestion"
+  },
+  "shell.deskos.gate-confirm-err-toast": {
+    "defaultMessage": "Không thể duyệt Gate: {error}",
+    "description": "Toast when confirming Gate fails"
+  },
+  "shell.deskos.gate-confirm-now": {
+    "defaultMessage": "Duyệt ngay",
+    "description": "Button label to confirm BA gate suggestion"
+  },
+  "shell.deskos.gate-confirmed-toast": {
+    "defaultMessage": "Đã duyệt Gate theo quyết định từ BA.",
+    "description": "Toast after confirming Gate from BA suggestion"
+  },
+  "shell.deskos.gate-dismiss-aria": {
+    "defaultMessage": "Ẩn gợi ý từ BA",
+    "description": "Aria label to dismiss BA gate suggestion banner"
+  },
+  "shell.deskos.git.active-bots": {
+    "defaultMessage": "{n} bot đang chạy",
+    "description": "Active bots working on repository"
+  },
+  "shell.deskos.git.clean-tree": {
+    "defaultMessage": "Sạch",
+    "description": "Clean working tree chip"
+  },
+  "shell.deskos.git.copied": {
+    "defaultMessage": "Đã chép",
+    "description": "Copied hash confirmation"
+  },
+  "shell.deskos.git.copy-hash": {
+    "defaultMessage": "Chép SHA",
+    "description": "Copy full commit hash button"
+  },
+  "shell.deskos.git.diff-empty": {
+    "defaultMessage": "Không có nội dung diff văn bản cho commit này.",
+    "description": "Empty diff fallback for a commit"
+  },
+  "shell.deskos.git.diff-loading": {
+    "defaultMessage": "Đang tải diff commit…",
+    "description": "Loading state for inline commit diff"
+  },
+  "shell.deskos.git.diff-truncated": {
+    "defaultMessage": "Hiển thị trích đoạn đầu — mở repo để xem toàn bộ.",
+    "description": "Notice when commit diff excerpt is truncated"
+  },
+  "shell.deskos.git.dirty-count": {
+    "defaultMessage": "{n} chưa commit",
+    "description": "Uncommitted file count chip"
+  },
+  "shell.deskos.git.files-stat": {
+    "defaultMessage": "{n} file",
+    "description": "Changed file count on a commit row"
+  },
+  "shell.deskos.git.no-commits": {
+    "defaultMessage": "Chưa có commit nào trong repository này.",
+    "description": "Empty state when repo has no commits"
+  },
+  "shell.deskos.git.no-matches": {
+    "defaultMessage": "Không có commit khớp bộ lọc.",
+    "description": "Empty state when search filter matches no commits"
+  },
+  "shell.deskos.git.refresh": {
+    "defaultMessage": "Làm mới commit",
+    "description": "Tooltip for manual refresh"
+  },
+  "shell.deskos.git.repo-aria": {
+    "defaultMessage": "Chọn repository xem commit",
+    "description": "Aria label for repo dropdown"
+  },
+  "shell.deskos.git.search-ph": {
+    "defaultMessage": "Lọc theo message, tác giả, hash…",
+    "description": "Commit search filter placeholder"
+  },
+  "shell.deskos.git.unavailable": {
+    "defaultMessage": "Chưa kết nối được repository git cục bộ.",
+    "description": "Fallback when git commit feed unavailable"
+  },
   "shell.deskos.home.customize": {
     "defaultMessage": "Tùy chỉnh",
     "description": "Enter edit mode button"
@@ -1230,6 +1310,14 @@
   "shell.deskos.new-jira-ph": {
     "defaultMessage": "Mã Jira (tuỳ chọn, vd: PAY-104)",
     "description": "New task chat Jira key placeholder"
+  },
+  "shell.deskos.new-session-btn": {
+    "defaultMessage": "+ Session",
+    "description": "Button label for creating new dedicated session"
+  },
+  "shell.deskos.new-session-title": {
+    "defaultMessage": "Tạo session mới cho task này",
+    "description": "Tooltip for creating new dedicated session"
   },
   "shell.deskos.new-title-ph": {
     "defaultMessage": "Tên task (vd: Thanh toán QR)…",
@@ -1491,6 +1579,54 @@
     "defaultMessage": "Chọn AI Bot cho task này",
     "description": "Bot selector aria label"
   },
+  "shell.deskos.sess-modal.bot": {
+    "defaultMessage": "Bot / Nhân viên số",
+    "description": "Bot selector label in session modal"
+  },
+  "shell.deskos.sess-modal.cancel": {
+    "defaultMessage": "Hủy",
+    "description": "Cancel button in session modal"
+  },
+  "shell.deskos.sess-modal.err-toast": {
+    "defaultMessage": "Tạo session thất bại: {error}",
+    "description": "Toast when launching dedicated session fails"
+  },
+  "shell.deskos.sess-modal.launch": {
+    "defaultMessage": "Tạo session",
+    "description": "Launch button in session modal"
+  },
+  "shell.deskos.sess-modal.launched-toast": {
+    "defaultMessage": "Đã tạo session mới cho {bot}.",
+    "description": "Toast after launching dedicated session"
+  },
+  "shell.deskos.sess-modal.launching": {
+    "defaultMessage": "Đang tạo…",
+    "description": "Busy launch button in session modal"
+  },
+  "shell.deskos.sess-modal.prompt": {
+    "defaultMessage": "Prompt khởi tạo",
+    "description": "Initial prompt label in session modal"
+  },
+  "shell.deskos.sess-modal.prompt-ph": {
+    "defaultMessage": "Ví dụ: [PAY-88] Phân tích yêu cầu và bám sát Decision Log…",
+    "description": "Initial prompt placeholder in session modal"
+  },
+  "shell.deskos.sess-modal.repo": {
+    "defaultMessage": "Repo / Worktree",
+    "description": "Repo selector label in session modal"
+  },
+  "shell.deskos.sess-modal.repo-none": {
+    "defaultMessage": "Mặc định (workspace của bot)",
+    "description": "Default repo option in session modal"
+  },
+  "shell.deskos.sess-modal.sub": {
+    "defaultMessage": "Chọn bot, repo/worktree và prompt khởi tạo cho task này.",
+    "description": "Subtitle for dedicated session launch dialog"
+  },
+  "shell.deskos.sess-modal.title": {
+    "defaultMessage": "Tạo session AI mới",
+    "description": "Title for dedicated session launch dialog"
+  },
   "shell.deskos.sess.empty": {
     "defaultMessage": "Chưa có phiên AI hoặc luồng BA ↔ DEV nào.",
     "description": "Empty sessions widget"
@@ -1526,6 +1662,18 @@
   "shell.deskos.sound.volume-aria": {
     "defaultMessage": "Âm lượng âm nền tập trung",
     "description": "Focus volume slider aria label"
+  },
+  "shell.deskos.split-view-btn": {
+    "defaultMessage": "Chia đôi",
+    "description": "Button label to toggle side-by-side Split View"
+  },
+  "shell.deskos.split-view-exit-title": {
+    "defaultMessage": "Quay lại chế độ 2 tab",
+    "description": "Tooltip to exit Split View"
+  },
+  "shell.deskos.split-view-title": {
+    "defaultMessage": "Xem song song Team và AI Bot",
+    "description": "Tooltip to enable Split View"
   },
   "shell.deskos.switch-aria": {
     "defaultMessage": "Chuyển màn hình Desk OS",
@@ -1566,6 +1714,22 @@
   "shell.deskos.todo.ph": {
     "defaultMessage": "Thêm việc cần làm…",
     "description": "Todo input placeholder"
+  },
+  "shell.deskos.turn-ai-working": {
+    "defaultMessage": "AI đang chạy",
+    "description": "Header status when linked AI bot is working"
+  },
+  "shell.deskos.turn-gate-pending": {
+    "defaultMessage": "Gate chờ",
+    "description": "Header status when AI bot has pending gates"
+  },
+  "shell.deskos.turn-needs-approval": {
+    "defaultMessage": "Cần duyệt",
+    "description": "Header status when BA resolved a Gate waiting for confirmation"
+  },
+  "shell.deskos.turn-waiting-ba": {
+    "defaultMessage": "Chờ BA",
+    "description": "Header status when waiting on BA response or blocker"
   },
   "shell.deskos.vp.act-briefing": {
     "defaultMessage": "Mở Tóm tắt đầu ca / Báo cáo cuối ngày",
@@ -1674,6 +1838,14 @@
   "shell.deskos.w.check-title": {
     "defaultMessage": "Checklist hôm nay",
     "description": "Checklist widget title"
+  },
+  "shell.deskos.w.git-sub": {
+    "defaultMessage": "Cập nhật commit mới nhất trực tiếp bên cạnh phiên bot",
+    "description": "Live git commit feed widget subtitle"
+  },
+  "shell.deskos.w.git-title": {
+    "defaultMessage": "Git Commit Feed",
+    "description": "Live git commit feed widget title"
   },
   "shell.deskos.w.jira-sub": {
     "defaultMessage": "Chọn issue để mở thẳng vào lưới Task Chat",
@@ -1858,6 +2030,14 @@
   "shell.deskui.ba.forward-ai": {
     "defaultMessage": "Chuyển AI",
     "description": "Forward message to AI tab button"
+  },
+  "shell.deskui.ba.forward-log": {
+    "defaultMessage": "Nạp Decision Log → AI",
+    "description": "Bundle all locked decisions and forward to AI tab"
+  },
+  "shell.deskui.ba.forward-log-title": {
+    "defaultMessage": "Gom toàn bộ quyết định và Q&A đã chốt gửi sang AI Bot",
+    "description": "Tooltip for forward Decision Log button"
   },
   "shell.deskui.ba.gate2-done": {
     "defaultMessage": "Gate 2 ✓",
@@ -2730,6 +2910,142 @@
   "shell.gates.forward-ba": {
     "defaultMessage": "Hỏi BA",
     "description": "Nút chuyển gate sang phòng chat BA để cùng thảo luận"
+  },
+  "shell.gates.modal.ba-summary": {
+    "defaultMessage": "Đề xuất đã chốt từ BA",
+    "description": "Label for BA decision suggestion box"
+  },
+  "shell.gates.modal.cancel": {
+    "defaultMessage": "Hủy",
+    "description": "Cancel button in gate approval modal"
+  },
+  "shell.gates.modal.close-aria": {
+    "defaultMessage": "Đóng hộp thoại duyệt Gate",
+    "description": "Aria label for closing gate approval modal"
+  },
+  "shell.gates.modal.confirm": {
+    "defaultMessage": "Xác nhận ({resolution})",
+    "description": "Confirm resolution button in gate approval modal"
+  },
+  "shell.gates.modal.confirming": {
+    "defaultMessage": "Đang gửi…",
+    "description": "Busy label while resolving gate"
+  },
+  "shell.gates.modal.diff-all-files": {
+    "defaultMessage": "Tất cả file",
+    "description": "Sidebar option to view combined diff of all changed files"
+  },
+  "shell.gates.modal.diff-binary": {
+    "defaultMessage": "File nhị phân (binary) — không hiển thị nội dung dạng văn bản.",
+    "description": "Notice displayed for binary file diffs"
+  },
+  "shell.gates.modal.diff-binary-badge": {
+    "defaultMessage": "BIN",
+    "description": "Compact badge for binary files"
+  },
+  "shell.gates.modal.diff-clean": {
+    "defaultMessage": "Không có thay đổi code chưa commit trong repo này.",
+    "description": "Message when git working tree is clean"
+  },
+  "shell.gates.modal.diff-col-new": {
+    "defaultMessage": "Sau",
+    "description": "Header label for modified code column in split diff"
+  },
+  "shell.gates.modal.diff-col-old": {
+    "defaultMessage": "Trước",
+    "description": "Header label for original code column in split diff"
+  },
+  "shell.gates.modal.diff-collapse": {
+    "defaultMessage": "Thu gọn",
+    "description": "Restore modal to normal width"
+  },
+  "shell.gates.modal.diff-copied": {
+    "defaultMessage": "Đã sao chép",
+    "description": "Confirmation label after copying diff"
+  },
+  "shell.gates.modal.diff-copy": {
+    "defaultMessage": "Sao chép diff",
+    "description": "Copy diff button label"
+  },
+  "shell.gates.modal.diff-expand": {
+    "defaultMessage": "Mở rộng",
+    "description": "Expand modal to full viewport"
+  },
+  "shell.gates.modal.diff-file-loading": {
+    "defaultMessage": "Đang tải diff của file…",
+    "description": "Loading text while fetching a single file diff"
+  },
+  "shell.gates.modal.diff-files": {
+    "defaultMessage": "{n} file thay đổi",
+    "description": "Changed file count label"
+  },
+  "shell.gates.modal.diff-heading": {
+    "defaultMessage": "Xem trước Git Diff chi tiết",
+    "description": "Heading for code diff preview section"
+  },
+  "shell.gates.modal.diff-hide-patch": {
+    "defaultMessage": "Ẩn diff chi tiết",
+    "description": "Button to collapse unified diff excerpt"
+  },
+  "shell.gates.modal.diff-loading": {
+    "defaultMessage": "Đang tải chi tiết thay đổi code…",
+    "description": "Loading text while fetching git diff summary"
+  },
+  "shell.gates.modal.diff-mode-split": {
+    "defaultMessage": "Split",
+    "description": "Side-by-side split diff view mode button"
+  },
+  "shell.gates.modal.diff-mode-unified": {
+    "defaultMessage": "Unified",
+    "description": "Unified diff view mode button"
+  },
+  "shell.gates.modal.diff-no-match": {
+    "defaultMessage": "Không có file khớp bộ lọc.",
+    "description": "Empty state when file search returns zero results"
+  },
+  "shell.gates.modal.diff-no-patch": {
+    "defaultMessage": "Chưa có nội dung diff văn bản cho lựa chọn này (file mới chưa theo dõi — bấm vào tên file để xem nội dung).",
+    "description": "Notice when files exist but unified diff is empty"
+  },
+  "shell.gates.modal.diff-refresh": {
+    "defaultMessage": "Làm mới diff",
+    "description": "Tooltip to reload diff summary"
+  },
+  "shell.gates.modal.diff-renamed": {
+    "defaultMessage": "đổi tên từ {old}",
+    "description": "Subtitle showing previous filename for renamed files"
+  },
+  "shell.gates.modal.diff-search-ph": {
+    "defaultMessage": "Lọc file hoặc tìm trong diff…",
+    "description": "Placeholder for filtering changed files and highlighting diff matches"
+  },
+  "shell.gates.modal.diff-show-patch": {
+    "defaultMessage": "Hiện diff chi tiết",
+    "description": "Button to expand unified diff excerpt"
+  },
+  "shell.gates.modal.diff-truncated": {
+    "defaultMessage": "Hiển thị trích đoạn đầu — chọn từng file ở cột trái hoặc mở repo để xem toàn bộ.",
+    "description": "Notice when diff excerpt is truncated"
+  },
+  "shell.gates.modal.diff-unavail": {
+    "defaultMessage": "Chưa lấy được diff code cho Gate này.",
+    "description": "Fallback message when git diff summary is unavailable"
+  },
+  "shell.gates.modal.note-label": {
+    "defaultMessage": "Ghi chú xác nhận (tùy chọn)",
+    "description": "Label for approval note field"
+  },
+  "shell.gates.modal.note-ph": {
+    "defaultMessage": "Nhập lý do hoặc lưu ý kèm theo quyết định…",
+    "description": "Placeholder for approval note field"
+  },
+  "shell.gates.modal.shortcut-hint": {
+    "defaultMessage": "Ctrl/Cmd + Enter để xác nhận · Esc để đóng",
+    "description": "Keyboard shortcut hint in footer"
+  },
+  "shell.gates.modal.title": {
+    "defaultMessage": "Xác nhận duyệt Gate",
+    "description": "Title for gate approval confirmation modal"
   },
   "shell.gates.no-bot": {
     "defaultMessage": "bot không xác định",

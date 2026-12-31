@@ -1,4 +1,5 @@
-import type { PendingGate } from "@/lib/companyTypes";
+import type { BotBubble, PendingGate } from "@/lib/companyTypes";
+import type { BaDevMessage } from "./vrBaDevSync";
 
 export const MAX_VISIBLE_TASK_CHATS = 6;
 
@@ -12,6 +13,10 @@ export interface TaskChatPanelItem {
   jiraKey?: string;
   threadId?: string;
   botId?: string;
+  sessionId?: string;
+  linkedGateId?: string;
+  linkedGateQuestionId?: string;
+  linkedGateQuestion?: string;
   activeTab?: TaskChatTabId;
   openBlockers?: number;
   minimized: boolean;
@@ -106,8 +111,12 @@ export function openTaskChatPanel(
               ...incoming,
               activeTab: incoming.activeTab ?? p.activeTab,
               botId: incoming.botId ?? p.botId,
+              sessionId: incoming.sessionId ?? p.sessionId,
               threadId: incoming.threadId ?? p.threadId,
               jiraKey: incoming.jiraKey ?? p.jiraKey,
+              linkedGateId: incoming.linkedGateId ?? p.linkedGateId,
+              linkedGateQuestionId: incoming.linkedGateQuestionId ?? p.linkedGateQuestionId,
+              linkedGateQuestion: incoming.linkedGateQuestion ?? p.linkedGateQuestion,
               minimized: false,
               lastActiveAt: now,
             }
@@ -238,6 +247,10 @@ export function sanitizeTaskChatPanels(raw: unknown): TaskChatPanelItem[] {
       jiraKey: typeof x.jiraKey === "string" ? x.jiraKey.slice(0, 32) : undefined,
       threadId: typeof x.threadId === "string" ? x.threadId.slice(0, 64) : undefined,
       botId: typeof x.botId === "string" ? x.botId.slice(0, 64) : undefined,
+      sessionId: typeof x.sessionId === "string" ? x.sessionId.slice(0, 64) : undefined,
+      linkedGateId: typeof x.linkedGateId === "string" ? x.linkedGateId.slice(0, 64) : undefined,
+      linkedGateQuestionId: typeof x.linkedGateQuestionId === "string" ? x.linkedGateQuestionId.slice(0, 64) : undefined,
+      linkedGateQuestion: typeof x.linkedGateQuestion === "string" ? x.linkedGateQuestion.slice(0, 500) : undefined,
       activeTab: x.activeTab === "ai" || x.activeTab === "team" ? x.activeTab : undefined,
       openBlockers: typeof x.openBlockers === "number" ? Math.max(0, x.openBlockers) : 0,
       minimized: Boolean(x.minimized),
@@ -328,7 +341,8 @@ export type HomeBuiltInWidgetId =
   | "kpi"
   | "checklist"
   | "notes"
-  | "sessions";
+  | "sessions"
+  | "git_commits";
 
 export type HomeWallpaperId = "sonoma" | "sequoia" | "midnight" | "slate";
 
@@ -388,10 +402,11 @@ export const HOME_WIDGET_CATALOG: Array<{
   { builtInId: "jira", defaultSize: "L" },
   { builtInId: "priority_queue", defaultSize: "M" },
   { builtInId: "kpi", defaultSize: "S" },
+  { builtInId: "git_commits", defaultSize: "M" },
+  { builtInId: "sessions", defaultSize: "S" },
   { builtInId: "pomodoro", defaultSize: "S" },
   { builtInId: "checklist", defaultSize: "M" },
   { builtInId: "notes", defaultSize: "M" },
-  { builtInId: "sessions", defaultSize: "S" },
 ];
 
 export const DEFAULT_HOME_DESKTOP_CONFIG: HomeDesktopConfig = {
@@ -400,6 +415,8 @@ export const DEFAULT_HOME_DESKTOP_CONFIG: HomeDesktopConfig = {
     { id: "hw_jira", kind: "builtin", builtInId: "jira", size: "L" },
     { id: "hw_priority_queue", kind: "builtin", builtInId: "priority_queue", size: "M" },
     { id: "hw_kpi", kind: "builtin", builtInId: "kpi", size: "S" },
+    { id: "hw_git_commits", kind: "builtin", builtInId: "git_commits", size: "M" },
+    { id: "hw_sessions", kind: "builtin", builtInId: "sessions", size: "S" },
     { id: "hw_checklist", kind: "builtin", builtInId: "checklist", size: "M" },
     { id: "hw_pomodoro", kind: "builtin", builtInId: "pomodoro", size: "S" },
     { id: "hw_notes", kind: "builtin", builtInId: "notes", size: "M" },
@@ -574,4 +591,65 @@ export function saveHomeDesktopConfig(
   } catch {
     /* ignore quota errors */
   }
+}
+
+export function pickSessionForTaskPanel(
+  bot: BotBubble | undefined | null,
+  panels: TaskChatPanelItem[],
+  currentPanelId?: string,
+): string | undefined {
+  if (!bot || !bot.sessions || bot.sessions.length === 0) return undefined;
+  const currentPanel = panels.find((p) => p.id === currentPanelId);
+  if (currentPanel?.sessionId) {
+    const existing = bot.sessions.find((s) => s.sessionId === currentPanel.sessionId);
+    if (existing) return existing.sessionId;
+  }
+  const claimedSessions = new Set<string>();
+  for (const p of panels) {
+    if (p.id !== currentPanelId && p.botId === bot.id && p.sessionId) {
+      claimedSessions.add(p.sessionId);
+    }
+  }
+  const unclaimed = bot.sessions.find((s) => !claimedSessions.has(s.sessionId));
+  if (unclaimed) return unclaimed.sessionId;
+  return bot.sessions[0]?.sessionId;
+}
+
+export function resolvePanelGateSuggestion(
+  gate: PendingGate | undefined | null,
+  messages: BaDevMessage[],
+  questionMessageId?: string,
+): {
+  gateId: string;
+  messageId: string;
+  resolution: string;
+  note: string;
+  decidedBy: string;
+  decisionSummary: string;
+} | null {
+  if (!gate) return null;
+  const targetMsg = messages.find((m) =>
+    questionMessageId ? m.id === questionMessageId : m.body?.includes(gate.gateId),
+  );
+  if (!targetMsg || targetMsg.resolutionStatus !== "resolved") return null;
+
+  let resolution: string = targetMsg.selectedOption ?? "";
+  if (targetMsg.selectedOption === "A" && targetMsg.optionA) {
+    resolution = targetMsg.optionA;
+  } else if (targetMsg.selectedOption === "B" && targetMsg.optionB) {
+    resolution = targetMsg.optionB;
+  }
+
+  const decidedBy = targetMsg.resolvedByName || "BA";
+  const note = targetMsg.decisionNote ? `[BA ${decidedBy}]: ${targetMsg.decisionNote}` : `[BA ${decidedBy}]`;
+  const decisionSummary = `${resolution} — ${targetMsg.decisionNote || ""}`.trim();
+
+  return {
+    gateId: gate.gateId,
+    messageId: targetMsg.id,
+    resolution,
+    note,
+    decidedBy,
+    decisionSummary,
+  };
 }

@@ -196,6 +196,344 @@ async def resolve_gate(gate_id: str, request: Request) -> dict[str, Any]:
     return {"mode": "direct", "gateId": gate_id, "resolution": resolution, "note": note}
 
 
+def _git_run(cwd: str, args: list[str]) -> tuple[int, str]:
+    import subprocess
+
+    proc = subprocess.run(
+        ["git", "-C", cwd, *args],
+        capture_output=True,
+        text=True,
+        timeout=5,
+        check=False,
+    )
+    return proc.returncode, proc.stdout or ""
+
+
+def _parse_numstat(raw: str) -> dict[str, tuple[int, int]]:
+    out: dict[str, tuple[int, int]] = {}
+    for line in raw.splitlines():
+        parts = line.split("\t")
+        if len(parts) < 3:
+            continue
+        ins = 0 if parts[0] == "-" else int(parts[0]) if parts[0].isdigit() else 0
+        dele = 0 if parts[1] == "-" else int(parts[1]) if parts[1].isdigit() else 0
+        fp = "\t".join(parts[2:]).strip()
+        if fp:
+            out[fp] = (ins, dele)
+    return out
+
+
+@router.get("/company/gates/{gate_id}/diff-summary")
+async def gate_diff_summary(
+    gate_id: str,
+    request: Request,
+    repoPath: str | None = None,
+    filePath: str | None = None,
+) -> dict[str, Any]:
+    from pathlib import Path
+
+    _require_role(request, "map.read")
+    empty = {
+        "available": False,
+        "gateId": gate_id,
+        "repoPath": "",
+        "repoName": "",
+        "branch": "",
+        "totalFiles": 0,
+        "insertions": 0,
+        "deletions": 0,
+        "files": [],
+        "patchExcerpt": "",
+        "truncated": False,
+    }
+    repo_root = Path(__file__).resolve().parents[2]
+    allowed_roots: list[Path] = [repo_root]
+    client = get_client()
+    try:
+        listed = await client.call("repo.list", {}, timeout_s=4)
+        for r in listed.get("repos", []) if isinstance(listed, dict) else []:
+            rp = r.get("path")
+            if rp:
+                try:
+                    allowed_roots.append(Path(rp).resolve())
+                except OSError:
+                    pass
+    except (OrcaRpcError, asyncio.TimeoutError):
+        pass
+
+    def _allowed(cand: str | None) -> Path | None:
+        if not cand:
+            return None
+        try:
+            real = Path(cand).resolve()
+        except OSError:
+            return None
+        for root in allowed_roots:
+            if real == root or root in real.parents:
+                return real
+        return None
+
+    target = _allowed(repoPath) or repo_root
+    code, top = _git_run(str(target), ["rev-parse", "--show-toplevel"])
+    if code != 0:
+        return {**empty, "repoPath": str(target), "repoName": target.name, "reason": "Thư mục hiện tại không phải git repository."}
+    top_dir = top.strip() or str(target)
+
+    _, branch = _git_run(top_dir, ["rev-parse", "--abbrev-ref", "HEAD"])
+    _, status_raw = _git_run(top_dir, ["status", "--porcelain=v1"])
+    code_ns, numstat_raw = _git_run(top_dir, ["diff", "--numstat", "HEAD"])
+    code_df, diff_raw = _git_run(top_dir, ["diff", "--no-color", "-U2", "HEAD"])
+    if code_ns != 0 or code_df != 0:
+        _, numstat_raw = _git_run(top_dir, ["diff", "--numstat"])
+        _, diff_raw = _git_run(top_dir, ["diff", "--no-color", "-U2"])
+
+    stats = _parse_numstat(numstat_raw)
+    binary_paths: set[str] = set()
+    for line in numstat_raw.splitlines():
+        parts = line.split("\t")
+        if len(parts) >= 3 and parts[0] == "-" and parts[1] == "-":
+            binary_paths.add("\t".join(parts[2:]).strip())
+
+    files: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    total_ins = 0
+    total_del = 0
+
+    for line in status_raw.splitlines():
+        if len(line) < 4:
+            continue
+        xy = line[:2]
+        raw_file = line[3:].strip()
+        fp = raw_file.split(" -> ")[-1].strip() if " -> " in raw_file else raw_file
+        if not fp or fp in seen:
+            continue
+        seen.add(fp)
+        ins, dele = stats.get(fp, (0, 0))
+        st = "U" if xy == "??" else "D" if "D" in xy else "A" if "A" in xy else "M"
+        total_ins += ins
+        total_del += dele
+        files.append({"path": fp, "status": st, "insertions": ins, "deletions": dele, "binary": fp in binary_paths})
+
+    for fp, (ins, dele) in stats.items():
+        if fp in seen:
+            continue
+        seen.add(fp)
+        total_ins += ins
+        total_del += dele
+        files.append({"path": fp, "status": "M", "insertions": ins, "deletions": dele, "binary": fp in binary_paths})
+
+    selected_file: str | None = None
+    target_diff = diff_raw
+    if filePath and not filePath.startswith("-"):
+        matched = next((f for f in files if f["path"] == filePath), None)
+        if matched is not None:
+            selected_file = matched["path"]
+            if matched["status"] == "U":
+                top_path = Path(top_dir).resolve()
+                cand = (top_path / matched["path"]).resolve()
+                if top_path in cand.parents:
+                    rel = str(cand.relative_to(top_path))
+                    _, u_diff = _git_run(top_dir, ["diff", "--no-color", "--no-index", "-U3", "--", "/dev/null", rel])
+                    target_diff = u_diff
+            else:
+                code_f, f_diff = _git_run(top_dir, ["diff", "--no-color", "-U3", "HEAD", "--", matched["path"]])
+                if code_f != 0:
+                    _, f_diff = _git_run(top_dir, ["diff", "--no-color", "-U3", "--", matched["path"]])
+                target_diff = f_diff
+
+    max_lines = 1200 if selected_file else 600
+    max_chars = 96000 if selected_file else 60000
+    max_files = 100
+    lines = target_diff.splitlines() if target_diff else []
+    truncated = len(lines) > max_lines or len(target_diff) > max_chars or len(files) > max_files
+    excerpt = "\n".join(lines[:max_lines])[:max_chars]
+    return {
+        "available": True,
+        "gateId": gate_id,
+        "repoPath": top_dir,
+        "repoName": Path(top_dir).name,
+        "branch": branch.strip() or "HEAD",
+        "totalFiles": len(files),
+        "insertions": total_ins,
+        "deletions": total_del,
+        "files": files[:max_files],
+        "patchExcerpt": excerpt,
+        "truncated": truncated,
+        "selectedFile": selected_file,
+    }
+
+
+@router.get("/company/git/commits")
+async def git_commit_feed(
+    request: Request,
+    repoPath: str | None = None,
+    limit: int = 15,
+) -> dict[str, Any]:
+    import re
+    from pathlib import Path
+
+    _require_role(request, "map.read")
+    safe_limit = max(1, min(40, int(limit or 15)))
+    repo_root = Path(__file__).resolve().parents[2]
+    allowed_roots: list[Path] = [repo_root]
+    repo_options: list[dict[str, str]] = [{"name": repo_root.name, "path": str(repo_root)}]
+    client = get_client()
+    try:
+        listed = await client.call("repo.list", {}, timeout_s=4)
+        for r in listed.get("repos", []) if isinstance(listed, dict) else []:
+            rp = r.get("path")
+            if rp:
+                try:
+                    real = Path(rp).resolve()
+                    if real not in allowed_roots:
+                        allowed_roots.append(real)
+                        repo_options.append({"name": r.get("name") or real.name, "path": str(real)})
+                except OSError:
+                    pass
+    except (OrcaRpcError, asyncio.TimeoutError):
+        pass
+
+    def _allowed(cand: str | None) -> Path | None:
+        if not cand:
+            return None
+        try:
+            real = Path(cand).resolve()
+        except OSError:
+            return None
+        for root in allowed_roots:
+            if real == root or root in real.parents:
+                return real
+        return None
+
+    target = _allowed(repoPath) or repo_root
+    code, top = _git_run(str(target), ["rev-parse", "--show-toplevel"])
+    if code != 0:
+        return {
+            "available": False,
+            "repoPath": str(target),
+            "repoName": target.name,
+            "branch": "",
+            "dirtyCount": 0,
+            "repos": repo_options,
+            "commits": [],
+            "reason": "Selected directory is not a git repository.",
+        }
+    top_dir = top.strip() or str(target)
+    _, branch = _git_run(top_dir, ["rev-parse", "--abbrev-ref", "HEAD"])
+    _, status_raw = _git_run(top_dir, ["status", "--porcelain=v1"])
+    _, log_raw = _git_run(
+        top_dir,
+        [
+            "log",
+            "-n",
+            str(safe_limit),
+            "--date=iso-strict",
+            "--pretty=format:%H%x1f%h%x1f%an%x1f%ad%x1f%ar%x1f%D%x1f%s",
+            "--shortstat",
+        ],
+    )
+
+    commits: list[dict[str, Any]] = []
+    current: dict[str, Any] | None = None
+    for line in log_raw.splitlines():
+        if not line.strip():
+            continue
+        if "\x1f" in line:
+            parts = line.split("\x1f")
+            if len(parts) < 7:
+                continue
+            h, sh, author, ts, rel, refs_raw, *subj_parts = parts
+            refs = [r.strip() for r in refs_raw.split(",") if r.strip()][:3]
+            words = [w for w in author.strip().split() if w]
+            initials = "".join(w[0].upper() for w in words[:2]) or "?"
+            current = {
+                "hash": h.strip(),
+                "shortHash": sh.strip(),
+                "author": author.strip(),
+                "authorInitials": initials,
+                "timestamp": ts.strip(),
+                "relativeTime": rel.strip(),
+                "refs": refs,
+                "subject": "\x1f".join(subj_parts).strip(),
+                "filesChanged": 0,
+                "insertions": 0,
+                "deletions": 0,
+            }
+            commits.append(current)
+        elif current is not None:
+            fm = re.search(r"(\d+)\s+files?\s+changed", line)
+            im = re.search(r"(\d+)\s+insertions?\(\+\)", line)
+            dm = re.search(r"(\d+)\s+deletions?\(-\)", line)
+            if fm:
+                current["filesChanged"] = int(fm.group(1))
+            if im:
+                current["insertions"] = int(im.group(1))
+            if dm:
+                current["deletions"] = int(dm.group(1))
+
+    dirty_count = sum(1 for l in status_raw.splitlines() if l.strip())
+    return {
+        "available": True,
+        "repoPath": top_dir,
+        "repoName": Path(top_dir).name,
+        "branch": branch.strip() or "HEAD",
+        "dirtyCount": dirty_count,
+        "repos": repo_options,
+        "commits": commits,
+    }
+
+
+@router.get("/company/git/commits/{commit_hash}/diff")
+async def git_commit_diff(
+    commit_hash: str,
+    request: Request,
+    repoPath: str | None = None,
+) -> dict[str, Any]:
+    import re
+    from pathlib import Path
+
+    _require_role(request, "map.read")
+    clean_hash = commit_hash.strip()
+    if not re.fullmatch(r"[0-9a-fA-F]{7,40}", clean_hash):
+        return {"available": False, "hash": clean_hash, "patchExcerpt": "", "truncated": False, "reason": "Invalid commit hash."}
+
+    repo_root = Path(__file__).resolve().parents[2]
+    allowed_roots: list[Path] = [repo_root]
+    client = get_client()
+    try:
+        listed = await client.call("repo.list", {}, timeout_s=4)
+        for r in listed.get("repos", []) if isinstance(listed, dict) else []:
+            rp = r.get("path")
+            if rp:
+                try:
+                    allowed_roots.append(Path(rp).resolve())
+                except OSError:
+                    pass
+    except (OrcaRpcError, asyncio.TimeoutError):
+        pass
+
+    target = repo_root
+    if repoPath:
+        try:
+            cand = Path(repoPath).resolve()
+            if any(cand == root or root in cand.parents for root in allowed_roots):
+                target = cand
+        except OSError:
+            pass
+
+    code, raw = _git_run(str(target), ["show", "--no-color", "--format=", "-U2", clean_hash])
+    if code != 0:
+        return {"available": False, "hash": clean_hash, "patchExcerpt": "", "truncated": False, "reason": "Could not read commit diff."}
+    lines = raw.splitlines() if raw else []
+    truncated = len(lines) > 400 or len(raw) > 36000
+    return {
+        "available": True,
+        "hash": clean_hash,
+        "patchExcerpt": "\n".join(lines[:400])[:36000],
+        "truncated": truncated,
+    }
+
+
 # ── POST /company/tasks — giao việc từ portal, đúng model orchestration ─────
 # Portal tự có terminal identity (terminal.create — KHÔNG mượn terminal của B),
 # runUse bind run rồi taskCreate trên cùng kết nối (binding per-connection,

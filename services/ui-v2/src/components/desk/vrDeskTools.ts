@@ -91,6 +91,13 @@ export const DEFAULT_QUICK_PROMPTS: DeskQuickPrompt[] = [
 
 export const DEFAULT_PROMPT_CATEGORIES = ["Chung", "Báo cáo", "Kỹ thuật", "Chất lượng", "Hỗ trợ"];
 
+export const GRID_SNAP_PX = 16;
+
+export function snapToGrid(value: number, enabled = true, grid: number = GRID_SNAP_PX): number {
+  if (!enabled || grid <= 1) return Math.round(value);
+  return Math.round(value / grid) * grid;
+}
+
 function storageKey(prefix: string, userKey?: string | null): string {
   return `agentos.vr_desk.${prefix}.v1.${(userKey || "anon").trim().toLowerCase()}`;
 }

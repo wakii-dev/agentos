@@ -383,6 +383,121 @@ export async function resolveGate(
   return (await res.json()) as { mode: string; note?: string };
 }
 
+export type GateDiffFile = {
+  path: string;
+  status: "M" | "A" | "D" | "U" | string;
+  insertions: number;
+  deletions: number;
+  binary?: boolean;
+};
+
+export type GateDiffSummary = {
+  available: boolean;
+  gateId: string;
+  repoPath: string;
+  repoName: string;
+  branch: string;
+  totalFiles: number;
+  insertions: number;
+  deletions: number;
+  files: GateDiffFile[];
+  patchExcerpt: string;
+  truncated: boolean;
+  selectedFile?: string | null;
+  reason?: string;
+};
+
+export async function fetchGateDiffSummary(
+  gateId: string,
+  opts?: { repoPath?: string; filePath?: string },
+): Promise<GateDiffSummary> {
+  const params = new URLSearchParams();
+  if (opts?.repoPath) params.set("repoPath", opts.repoPath);
+  if (opts?.filePath) params.set("filePath", opts.filePath);
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  const res = await fetch(`${API_BASE}/company/gates/${encodeURIComponent(gateId)}/diff-summary${qs}`, {
+    credentials: "include",
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { detail?: string } | null;
+    throw new Error(body?.detail ?? `diff-summary ${res.status}`);
+  }
+  return (await res.json()) as GateDiffSummary;
+}
+
+export type GitCommitRepoOption = {
+  name: string;
+  path: string;
+};
+
+export type GitCommitItem = {
+  hash: string;
+  shortHash: string;
+  author: string;
+  authorInitials: string;
+  timestamp: string;
+  relativeTime: string;
+  refs: string[];
+  subject: string;
+  filesChanged: number;
+  insertions: number;
+  deletions: number;
+};
+
+export type GitCommitFeed = {
+  available: boolean;
+  repoPath: string;
+  repoName: string;
+  branch: string;
+  dirtyCount: number;
+  repos: GitCommitRepoOption[];
+  commits: GitCommitItem[];
+  reason?: string;
+};
+
+export type GitCommitDiff = {
+  available: boolean;
+  hash: string;
+  patchExcerpt: string;
+  truncated: boolean;
+  reason?: string;
+};
+
+export async function fetchGitCommitFeed(opts?: {
+  repoPath?: string;
+  limit?: number;
+}): Promise<GitCommitFeed> {
+  const params = new URLSearchParams();
+  if (opts?.repoPath) params.set("repoPath", opts.repoPath);
+  if (opts?.limit) params.set("limit", String(opts.limit));
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  const res = await fetch(`${API_BASE}/company/git/commits${qs}`, {
+    credentials: "include",
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { detail?: string } | null;
+    throw new Error(body?.detail ?? `git commits ${res.status}`);
+  }
+  return (await res.json()) as GitCommitFeed;
+}
+
+export async function fetchGitCommitDiff(
+  hash: string,
+  opts?: { repoPath?: string },
+): Promise<GitCommitDiff> {
+  const params = new URLSearchParams();
+  if (opts?.repoPath) params.set("repoPath", opts.repoPath);
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  const res = await fetch(`${API_BASE}/company/git/commits/${encodeURIComponent(hash)}/diff${qs}`, {
+    credentials: "include",
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { detail?: string } | null;
+    throw new Error(body?.detail ?? `commit diff ${res.status}`);
+  }
+  return (await res.json()) as GitCommitDiff;
+}
+
 export async function fetchBotTasks(botId: string): Promise<BotTask[]> {
   const res = await fetch(`${API_BASE}/bots/${botId}/tasks`, { credentials: "include" });
   if (!res.ok) throw new Error(`bot tasks ${res.status}`);

@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { t, useLocale } from "@/lib/i18n";
 import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
-import type { TicketBoardRow, WatchFinding } from "@/lib/session";
+import { fetchOrcaRepos, launchBot, type OrcaRepo, type TicketBoardRow, type WatchFinding } from "@/lib/session";
+import { GateApproveModal } from "@/components/company/GateApproveModal";
 import type { GateDeliveryState } from "@/components/company/GatesBar";
 import { SessionPanel, type ForwardAiMessagePayload } from "@/components/company/SessionPanel";
+import { TaskProgressBar, computePanelSubtaskProgress } from "@/components/company/TaskProgressBar";
 import { VRBaDevChatWidgetBody, type ExternalTeamPrefill } from "./VRBaDevChatWidgetBody";
 import { VRDeskOSHomeScreen } from "./VRDeskOSHomeScreen";
 import { deskOsMsgs } from "./deskMessages";
-import type { BaDevDeskSummary, BaDevThread } from "./vrBaDevSync";
+import type { BaDevDeskSummary, BaDevMessage, BaDevThread } from "./vrBaDevSync";
 import { formatCountdown, type DeskTodoItem } from "./vrDeskTools";
 import type { FocusSoundId } from "./vrFocusAudio";
 import type { JiraSyncedIssue } from "./vrJiraSync";
@@ -25,6 +27,8 @@ import {
   minimizeTaskChatPanel,
   openTaskChatPanel,
   partitionTaskChatPanels,
+  pickSessionForTaskPanel,
+  resolvePanelGateSuggestion,
   restoreTaskChatPanel,
   saveHomeDesktopConfig,
   saveTaskChatPanels,
@@ -43,6 +47,7 @@ export type DeskOSScreen = "work" | "home";
 export interface VRDeskOSWorkspaceProps {
   userKey?: string | null;
   displayUserName: string;
+  teamMessagesOverride?: Record<string, BaDevMessage[]>;
   orgId?: string;
   clockText: string;
   bots: BotBubble[];
@@ -141,9 +146,33 @@ function getBubbleInitials(panel: TaskChatPanelItem): string {
   return (panel.title.trim().slice(0, 2) || "TC").toUpperCase();
 }
 
+function buildDefaultSessionPrompt(panel: TaskChatPanelItem, msgs: BaDevMessage[]): string {
+  const header = panel.jiraKey ? `[${panel.jiraKey}] ${panel.title}` : panel.title;
+  const resolved = msgs.filter(
+    (m) => m.kind === "decision" || (m.kind === "question" && m.resolutionStatus === "resolved"),
+  );
+  if (resolved.length === 0) {
+    return `${header}\nHãy phân tích yêu cầu và đề xuất kế hoạch triển khai.`;
+  }
+  const summaryLines = resolved.slice(-5).map((m) => {
+    if (m.kind === "question") {
+      const picked =
+        m.selectedOption === "A" && m.optionA
+          ? m.optionA
+          : m.selectedOption === "B" && m.optionB
+            ? m.optionB
+            : m.decisionNote || "Đã chốt";
+      return `- ${picked}${m.decisionNote ? ` (${m.decisionNote})` : ""}`;
+    }
+    return `- ${m.body}`;
+  });
+  return `${header}\n\nDecision Log đã chốt:\n${summaryLines.join("\n")}\n\nHãy triển khai bám sát các quyết định trên.`;
+}
+
 export function VRDeskOSWorkspace({
   userKey,
   displayUserName,
+  teamMessagesOverride,
   orgId,
   clockText,
   bots,
@@ -241,6 +270,26 @@ export function VRDeskOSWorkspace({
     decisionCount: 0,
   });
   const [knownThreads, setKnownThreads] = useState<BaDevThread[]>([]);
+  const [teamMessagesByThread, setTeamMessagesByThread] = useState<Record<string, BaDevMessage[]>>({});
+  const [dismissedGateSuggestions, setDismissedGateSuggestions] = useState<Record<string, string>>({});
+  const [splitPanelIds, setSplitPanelIds] = useState<Record<string, boolean>>({});
+  const [orcaRepos, setOrcaRepos] = useState<OrcaRepo[]>([]);
+  const [sessionModal, setSessionModal] = useState<{
+    panelId: string;
+    botId: string;
+    repoPath: string;
+    prompt: string;
+    busy: boolean;
+    error: string;
+  } | null>(null);
+  const [gateApprovalModal, setGateApprovalModal] = useState<{
+    panelId: string;
+    gate: PendingGate;
+    resolution: string;
+    note: string;
+    baDecisionSummary: string;
+    repoPath?: string;
+  } | null>(null);
   const [aiPrefills, setAiPrefills] = useState<Record<string, { text: string; version: number }>>({});
   const [teamPrefills, setTeamPrefills] = useState<Record<string, ExternalTeamPrefill>>({});
   const [refreshTicks, setRefreshTicks] = useState<Record<string, number>>({});
@@ -327,7 +376,12 @@ export function VRDeskOSWorkspace({
             target.isContentEditable),
       );
       if (e.key === "Escape") {
-        if (addOpen) {
+        if (gateApprovalModal) {
+          return;
+        }
+        if (sessionModal) {
+          setSessionModal(null);
+        } else if (addOpen) {
           setAddOpen(false);
         } else if (presetsOpen) {
           setPresetsOpen(false);
@@ -354,7 +408,7 @@ export function VRDeskOSWorkspace({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [addOpen, maximizedId, presetsOpen, setPanels, visible]);
+  }, [addOpen, gateApprovalModal, maximizedId, presetsOpen, sessionModal, setPanels, visible]);
 
   const filteredKnownThreads = useMemo(() => {
     const q = addSearch.trim().toLowerCase();
@@ -454,6 +508,7 @@ export function VRDeskOSWorkspace({
 
   const handleSelectPanelTab = useCallback(
     (panelId: string, tab: TaskChatTabId) => {
+      setSplitPanelIds((prev) => (prev[panelId] ? { ...prev, [panelId]: false } : prev));
       setPanels((prev) => {
         let next = setTaskPanelTab(prev, panelId, tab, Date.now());
         if (tab === "ai" && bots[0]?.id) {
@@ -463,6 +518,25 @@ export function VRDeskOSWorkspace({
           }
         }
         return next;
+      });
+    },
+    [bots, setPanels],
+  );
+
+  const handleToggleSplitView = useCallback(
+    (panelId: string) => {
+      setSplitPanelIds((prev) => {
+        const nextVal = !prev[panelId];
+        if (nextVal && bots[0]?.id) {
+          setPanels((cur) => {
+            const target = cur.find((p) => p.id === panelId);
+            if (target && !target.botId) {
+              return linkTaskPanelBot(cur, panelId, bots[0].id);
+            }
+            return cur;
+          });
+        }
+        return { ...prev, [panelId]: nextVal };
       });
     },
     [bots, setPanels],
@@ -480,9 +554,10 @@ export function VRDeskOSWorkspace({
         onNotify?.(t(deskOsMsgs.noAiReadyToast));
         return;
       }
+      const isSplit = Boolean(splitPanelIds[panelId]);
       setPanels((prev) => {
         const linked = panel?.botId === targetBot.id ? prev : linkTaskPanelBot(prev, panelId, targetBot.id);
-        return setTaskPanelTab(linked, panelId, "ai", Date.now());
+        return isSplit ? linked : setTaskPanelTab(linked, panelId, "ai", Date.now());
       });
       setAiPrefills((prev) => ({
         ...prev,
@@ -493,12 +568,15 @@ export function VRDeskOSWorkspace({
       }));
       onNotify?.(t(deskOsMsgs.forwardTeamAiToast, { name: targetBot.name }));
     },
-    [botMap, bots, onNotify, panels, setPanels],
+    [botMap, bots, onNotify, panels, setPanels, splitPanelIds],
   );
 
   const handleForwardAiToTeam = useCallback(
     (panelId: string, payload: ForwardAiMessagePayload) => {
-      setPanels((prev) => setTaskPanelTab(prev, panelId, "team", Date.now()));
+      const isSplit = Boolean(splitPanelIds[panelId]);
+      if (!isSplit) {
+        setPanels((prev) => setTaskPanelTab(prev, panelId, "team", Date.now()));
+      }
       setTeamPrefills((prev) => ({
         ...prev,
         [panelId]: {
@@ -513,13 +591,26 @@ export function VRDeskOSWorkspace({
       }));
       onNotify?.(t(deskOsMsgs.forwardAiTeamToast));
     },
-    [onNotify, setPanels],
+    [onNotify, setPanels, splitPanelIds],
   );
 
   const handleForwardGateToBa = useCallback(
     (panelId: string, gate: PendingGate) => {
       const payload = buildGateDiscussionPayload(gate);
-      setPanels((prev) => setTaskPanelTab(prev, panelId, "team", Date.now()));
+      const isSplit = Boolean(splitPanelIds[panelId]);
+      setPanels((prev) => {
+        const withGate = prev.map((p) =>
+          p.id === panelId
+            ? {
+                ...p,
+                linkedGateId: gate.gateId,
+                linkedGateQuestion: gate.question,
+                linkedGateQuestionId: undefined,
+              }
+            : p,
+        );
+        return isSplit ? withGate : setTaskPanelTab(withGate, panelId, "team", Date.now());
+      });
       setTeamPrefills((prev) => ({
         ...prev,
         [panelId]: {
@@ -535,7 +626,134 @@ export function VRDeskOSWorkspace({
       }));
       onNotify?.(t(deskOsMsgs.forwardGateBaToast));
     },
-    [onNotify, setPanels],
+    [onNotify, setPanels, splitPanelIds],
+  );
+
+  const handleMessagesLoaded = useCallback((threadId: string, list: BaDevMessage[]) => {
+    setTeamMessagesByThread((prev) => ({ ...prev, [threadId]: list }));
+  }, []);
+
+  const handleQuestionSubmitted = useCallback(
+    (panelId: string, thread: BaDevThread, msgId: string, body: string) => {
+      setPanels((prev) =>
+        prev.map((p) => {
+          if (p.id !== panelId) return p;
+          const shouldLink =
+            Boolean(p.linkedGateId) && (!p.linkedGateQuestionId || body.includes(p.linkedGateId!));
+          if (!shouldLink && p.threadId === thread.id) return p;
+          return {
+            ...p,
+            threadId: thread.id,
+            ...(shouldLink ? { linkedGateQuestionId: msgId } : {}),
+          };
+        }),
+      );
+    },
+    [setPanels],
+  );
+
+  const handleConfirmGateSuggestion = useCallback(
+    async (panelId: string, gate: PendingGate, resolution: string, note?: string) => {
+      try {
+        await onResolveGate(gate, resolution, note);
+        setPanels((prev) =>
+          prev.map((p) =>
+            p.id === panelId && p.linkedGateId === gate.gateId
+              ? {
+                  ...p,
+                  linkedGateId: undefined,
+                  linkedGateQuestionId: undefined,
+                  linkedGateQuestion: undefined,
+                }
+              : p,
+          ),
+        );
+        setGateApprovalModal(null);
+        onNotify?.(t(deskOsMsgs.gateConfirmedToast));
+      } catch (err) {
+        const error = err instanceof Error ? err.message : String(err);
+        onNotify?.(t(deskOsMsgs.gateConfirmErrToast, { error }));
+        throw err;
+      }
+    },
+    [onNotify, onResolveGate, setPanels],
+  );
+
+  const handleOpenSessionLaunchModal = useCallback(
+    (panel: TaskChatPanelItem, botId?: string) => {
+      const targetBotId = botId || panel.botId || bots[0]?.id || "";
+      const targetBot = targetBotId ? botMap.get(targetBotId) : bots[0];
+      const msgs = panel.threadId
+        ? (teamMessagesOverride?.[panel.threadId] ?? teamMessagesByThread[panel.threadId] ?? [])
+        : [];
+      setSessionModal({
+        panelId: panel.id,
+        botId: targetBotId,
+        repoPath: targetBot?.repo || "",
+        prompt: buildDefaultSessionPrompt(panel, msgs),
+        busy: false,
+        error: "",
+      });
+      if (typeof fetchOrcaRepos === "function") {
+        void fetchOrcaRepos()
+          .then((repos) => {
+            if (Array.isArray(repos)) {
+              setOrcaRepos(repos);
+            }
+          })
+          .catch(() => {
+            /* ignore unavailable repo listing */
+          });
+      }
+    },
+    [botMap, bots, teamMessagesByThread, teamMessagesOverride],
+  );
+
+  const handleSubmitSessionLaunch = useCallback(
+    async (e: FormEvent) => {
+      e.preventDefault();
+      if (!sessionModal || !sessionModal.botId) return;
+      const chosenBot = botMap.get(sessionModal.botId);
+      const agentName = chosenBot?.sessions?.find((s) => s.agent)?.agent || chosenBot?.id || sessionModal.botId;
+      const selectedRepo = orcaRepos.find((r) => r.path === sessionModal.repoPath);
+      const env = selectedRepo?.environment || selectedRepo?._env || chosenBot?.environment || undefined;
+      const trimmedRepo = sessionModal.repoPath.trim();
+      const worktree = trimmedRepo
+        ? trimmedRepo.startsWith("/")
+          ? `path:${trimmedRepo}`
+          : trimmedRepo
+        : undefined;
+      const trimmedPrompt = sessionModal.prompt.trim();
+
+      setSessionModal((prev) => (prev ? { ...prev, busy: true, error: "" } : null));
+      try {
+        const res = (await launchBot({
+          agent: agentName,
+          ...(worktree ? { worktree } : {}),
+          ...(env ? { environment: env } : {}),
+          ...(trimmedPrompt ? { prompt: trimmedPrompt } : {}),
+        })) as { id?: string; orcaSessionId?: string } | null;
+        const newSessionId = res?.orcaSessionId || res?.id;
+        setPanels((prev) =>
+          prev.map((p) =>
+            p.id === sessionModal.panelId
+              ? {
+                  ...p,
+                  botId: sessionModal.botId,
+                  ...(newSessionId ? { sessionId: newSessionId } : {}),
+                }
+              : p,
+          ),
+        );
+        onNotify?.(t(deskOsMsgs.sessionLaunchedToast, { bot: chosenBot?.name || agentName }));
+        setSessionModal(null);
+      } catch (err) {
+        const error = err instanceof Error ? err.message : String(err);
+        setSessionModal((prev) => (prev ? { ...prev, busy: false, error } : null));
+        onNotify?.(t(deskOsMsgs.sessionLaunchErrToast, { error }));
+      }
+    },
+    [botMap, onNotify, orcaRepos, sessionModal, setPanels],
   );
 
   const handleMinimize = useCallback(
@@ -1254,6 +1472,146 @@ export function VRDeskOSWorkspace({
                     !isMax && visible.length === 4 && idx < 3;
 
                   const activeTab = getTaskPanelTab(panel);
+                  const canSplit = span >= 3 || isMax;
+                  const isSplit = canSplit && Boolean(splitPanelIds[panel.id]);
+                  const linkedGate = panel.linkedGateId
+                    ? gates.find((g) => g.gateId === panel.linkedGateId)
+                    : undefined;
+                  const threadMsgs = panel.threadId
+                    ? (teamMessagesOverride?.[panel.threadId] ?? teamMessagesByThread[panel.threadId] ?? [])
+                    : [];
+                  const rawGateSuggestion = linkedGate
+                    ? resolvePanelGateSuggestion(linkedGate, threadMsgs, panel.linkedGateQuestionId)
+                    : null;
+                  const gateSuggestion =
+                    rawGateSuggestion &&
+                    linkedGate &&
+                    dismissedGateSuggestions[`${panel.id}:${linkedGate.gateId}`] !== rawGateSuggestion.messageId
+                      ? rawGateSuggestion
+                      : null;
+                  const panelSessionId = panel.sessionId || (bot ? pickSessionForTaskPanel(bot, panels, panel.id) : undefined);
+                  const panelTasks = bot
+                    ? companyTasks.filter((tk) => tk.botId === bot.id)
+                    : [];
+                  const panelProgress = computePanelSubtaskProgress({
+                    threadMsgs,
+                    panelTasks,
+                  });
+
+                  const turnStatus = gateSuggestion
+                    ? { label: t(deskOsMsgs.turnNeedsApproval), tone: "bg-amber-500/20 text-amber-200 border-amber-400/40" }
+                    : (panel.linkedGateId && linkedGate) || (panel.openBlockers ?? 0) > 0
+                      ? { label: t(deskOsMsgs.turnWaitingBa), tone: "bg-rose-500/18 text-rose-200 border-rose-400/35" }
+                      : botGates.length > 0
+                        ? { label: t(deskOsMsgs.turnGatePending), tone: "bg-amber-500/15 text-amber-200 border-amber-400/30" }
+                        : bot?.status === "working"
+                          ? { label: t(deskOsMsgs.turnAiWorking), tone: "bg-sky-500/15 text-sky-200 border-sky-400/30" }
+                          : null;
+
+                  const teamPane = (
+                    <VRBaDevChatWidgetBody
+                      defaultJiraKey={panel.jiraKey}
+                      defaultTitle={panel.title}
+                      initialThreadId={panel.threadId ?? null}
+                      externalPrefill={teamPrefills[panel.id] ?? null}
+                      onThreadsLoaded={handleThreadsLoaded}
+                      onMessagesLoaded={handleMessagesLoaded}
+                      onThreadCreated={(threadId, title, jiraKey) =>
+                        handleThreadCreated(panel.id, threadId, title, jiraKey)
+                      }
+                      onQuestionSubmitted={(thread, msgId, body) =>
+                        handleQuestionSubmitted(panel.id, thread, msgId, body)
+                      }
+                      onForwardToAi={(prompt) => handleForwardTeamToAi(panel.id, prompt)}
+                      onSendContextToCenter={(prompt) => handleForwardTeamToAi(panel.id, prompt)}
+                      onSummaryChange={setBaSummary}
+                    />
+                  );
+
+                  const aiPane = bot ? (
+                    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                      {gateSuggestion && linkedGate && (
+                        <div
+                          data-testid={`desk-os-gate-suggestion-${panel.id}-${linkedGate.gateId}`}
+                          className="mb-2 flex shrink-0 items-center justify-between gap-2 rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1.5 text-xs text-amber-200"
+                        >
+                          <div className="min-w-0 truncate">
+                            <span className="font-semibold text-amber-100">{t(deskOsMsgs.gateBaSuggestion)}</span>
+                            <span>{gateSuggestion.decisionSummary}</span>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setGateApprovalModal({
+                                  panelId: panel.id,
+                                  gate: linkedGate,
+                                  resolution: gateSuggestion.resolution,
+                                  note: gateSuggestion.note ?? "",
+                                  baDecisionSummary: gateSuggestion.decisionSummary,
+                                  repoPath: bot?.repo,
+                                })
+                              }
+                              data-testid={`desk-os-gate-suggestion-confirm-${panel.id}-${linkedGate.gateId}`}
+                              className="rounded bg-amber-400/30 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-amber-400/50"
+                            >
+                              {t(deskOsMsgs.gateConfirmNow)}
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={t(deskOsMsgs.gateDismissAria)}
+                              data-testid={`desk-os-gate-suggestion-dismiss-${panel.id}-${linkedGate.gateId}`}
+                              onClick={() =>
+                                setDismissedGateSuggestions((prev) => ({
+                                  ...prev,
+                                  [`${panel.id}:${linkedGate.gateId}`]: gateSuggestion.messageId,
+                                }))
+                              }
+                              className="rounded px-1 py-0.5 text-xs text-amber-200/80 hover:bg-white/10 hover:text-white"
+                            >
+                              {"×"}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                      <SessionPanel
+                        bot={bot}
+                        activeSessionIdOverride={panelSessionId}
+                        panelMode
+                        refreshTrigger={refreshTicks[panel.id] ?? 0}
+                        prefillText={aiPrefills[panel.id]?.text}
+                        prefillVersion={aiPrefills[panel.id]?.version}
+                        onClose={() => handleClose(panel.id)}
+                        orgId={orgId}
+                        gates={botGates}
+                        sentGateIds={sentGateIds}
+                        gateDeliveries={gateDeliveries}
+                        onResolveGate={onResolveGate}
+                        onOpenTicket={onOpenTicket}
+                        onForwardToTeam={(payload) => handleForwardAiToTeam(panel.id, payload)}
+                        onForwardGateToBa={(gate) => handleForwardGateToBa(panel.id, gate)}
+                        headerActions={
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRefreshTicks((prev) => ({
+                                ...prev,
+                                [panel.id]: (prev[panel.id] ?? 0) + 1,
+                              }))
+                            }
+                            title={t(deskOsMsgs.refresh)}
+                            className="rounded px-1.5 py-0.5 text-[10px] text-slate-400 hover:bg-white/10 hover:text-white"
+                          >
+                            {"↻"}
+                          </button>
+                        }
+                      />
+                    </div>
+                  ) : (
+                    <div className="flex h-full items-center justify-center text-xs text-slate-500">
+                      {t(deskOsMsgs.noAiOnline)}
+                    </div>
+                  );
 
                   return (
                     <section
@@ -1263,6 +1621,7 @@ export function VRDeskOSWorkspace({
                       data-testid={`desk-os-panel-${panel.id}`}
                       data-col-span={span}
                       data-active-tab={activeTab}
+                      data-split-view={isSplit ? "true" : "false"}
                       data-mobile-active={isMobileActive ? "true" : "false"}
                     >
                     {/* Compact Task Chat Header */}
@@ -1279,6 +1638,25 @@ export function VRDeskOSWorkspace({
                         <span className="truncate text-xs font-medium text-slate-100">
                           {panel.title}
                         </span>
+                        {turnStatus && (
+                          <span
+                            data-testid={`desk-os-panel-status-${panel.id}`}
+                            className={`hidden shrink-0 rounded border px-1.5 py-0.25 text-[9.5px] font-medium sm:inline ${turnStatus.tone}`}
+                          >
+                            {turnStatus.label}
+                          </span>
+                        )}
+                        {panelProgress && (
+                          <TaskProgressBar
+                            completed={panelProgress.completed}
+                            total={panelProgress.total}
+                            percent={panelProgress.percent}
+                            hasFailure={panelProgress.hasFailure}
+                            compact
+                            className="hidden sm:flex"
+                            testId={`desk-os-panel-progress-${panel.id}`}
+                          />
+                        )}
                       </div>
 
                       <div className="flex shrink-0 items-center gap-0.5">
@@ -1338,7 +1716,7 @@ export function VRDeskOSWorkspace({
                       </div>
                     </div>
 
-                    {/* Two-Tab Task Switcher: Strictly one tab content mounted at a time */}
+                    {/* Two-Tab Task Switcher + optional Split View toggle for wide panels */}
                     <div
                       className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.07] bg-white/[0.015] px-2.5 py-1"
                       role="tablist"
@@ -1348,14 +1726,14 @@ export function VRDeskOSWorkspace({
                         <button
                           type="button"
                           role="tab"
-                          aria-selected={activeTab === "team"}
+                          aria-selected={!isSplit && activeTab === "team"}
                           onClick={(e) => {
                             e.stopPropagation();
                             handleSelectPanelTab(panel.id, "team");
                           }}
                           data-testid={`desk-os-panel-tab-team-${panel.id}`}
                           className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap transition-colors ${
-                            activeTab === "team"
+                            !isSplit && activeTab === "team"
                               ? "bg-violet-500/28 text-white"
                               : "text-slate-400 hover:text-slate-100"
                           }`}
@@ -1370,14 +1748,14 @@ export function VRDeskOSWorkspace({
                         <button
                           type="button"
                           role="tab"
-                          aria-selected={activeTab === "ai"}
+                          aria-selected={!isSplit && activeTab === "ai"}
                           onClick={(e) => {
                             e.stopPropagation();
                             handleSelectPanelTab(panel.id, "ai");
                           }}
                           data-testid={`desk-os-panel-tab-ai-${panel.id}`}
                           className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap transition-colors ${
-                            activeTab === "ai"
+                            !isSplit && activeTab === "ai"
                               ? "bg-sky-500/28 text-white"
                               : "text-slate-400 hover:text-slate-100"
                           }`}
@@ -1389,80 +1767,72 @@ export function VRDeskOSWorkspace({
                             </span>
                           )}
                         </button>
+                        {canSplit && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleToggleSplitView(panel.id);
+                            }}
+                            title={t(isSplit ? deskOsMsgs.splitViewExitTitle : deskOsMsgs.splitViewTitle)}
+                            data-testid={`desk-os-panel-split-${panel.id}`}
+                            className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap transition-colors ${
+                              isSplit
+                                ? "bg-emerald-500/28 text-emerald-100"
+                                : "text-slate-400 hover:text-slate-100"
+                            }`}
+                          >
+                            {t(deskOsMsgs.splitViewBtn)}
+                          </button>
+                        )}
                       </div>
 
-                      {activeTab === "ai" && bots.length > 0 && (
-                        <select
-                          aria-label={t(deskOsMsgs.selectBotAria)}
-                          value={bot?.id ?? ""}
-                          onChange={(e) => handleSelectPanelBot(panel.id, e.target.value)}
-                          onClick={(e) => e.stopPropagation()}
-                          data-testid={`desk-os-panel-bot-select-${panel.id}`}
-                          className="max-w-[130px] truncate rounded border border-white/10 bg-[#0d1527] px-1.5 py-0.5 text-[10px] text-sky-200 outline-none"
-                        >
-                          {bots.map((b) => (
-                            <option key={b.id} value={b.id}>
-                              {b.name}
-                            </option>
-                          ))}
-                        </select>
+                      {(isSplit || activeTab === "ai") && bots.length > 0 && (
+                        <div className="flex items-center gap-1">
+                          <select
+                            aria-label={t(deskOsMsgs.selectBotAria)}
+                            value={bot?.id ?? ""}
+                            onChange={(e) => handleSelectPanelBot(panel.id, e.target.value)}
+                            onClick={(e) => e.stopPropagation()}
+                            data-testid={`desk-os-panel-bot-select-${panel.id}`}
+                            className="max-w-[130px] truncate rounded border border-white/10 bg-[#0d1527] px-1.5 py-0.5 text-[10px] text-sky-200 outline-none"
+                          >
+                            {bots.map((b) => (
+                              <option key={b.id} value={b.id}>
+                                {b.name}
+                              </option>
+                            ))}
+                          </select>
+                          {bot && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenSessionLaunchModal(panel, bot.id)}
+                              title={t(deskOsMsgs.newSessionTitle)}
+                              data-testid={`desk-os-panel-new-session-${panel.id}`}
+                              className="rounded border border-sky-400/30 bg-sky-500/15 px-1.5 py-0.5 text-[10px] text-sky-200 hover:bg-sky-500/30"
+                            >
+                              {t(deskOsMsgs.newSessionBtn)}
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
 
-                    {/* Panel Body: Show ONLY selected tab content (Team OR AI Bot) */}
+                    {/* Panel Body: Split View side-by-side when toggled on wide panels, else strictly selected tab */}
                     <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-2">
-                      {activeTab === "ai" ? (
-                        bot ? (
-                          <SessionPanel
-                            bot={bot}
-                            panelMode
-                            refreshTrigger={refreshTicks[panel.id] ?? 0}
-                            prefillText={aiPrefills[panel.id]?.text}
-                            prefillVersion={aiPrefills[panel.id]?.version}
-                            onClose={() => handleClose(panel.id)}
-                            orgId={orgId}
-                            gates={botGates}
-                            sentGateIds={sentGateIds}
-                            gateDeliveries={gateDeliveries}
-                            onResolveGate={onResolveGate}
-                            onOpenTicket={onOpenTicket}
-                            onForwardToTeam={(payload) => handleForwardAiToTeam(panel.id, payload)}
-                            onForwardGateToBa={(gate) => handleForwardGateToBa(panel.id, gate)}
-                            headerActions={
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setRefreshTicks((prev) => ({
-                                    ...prev,
-                                    [panel.id]: (prev[panel.id] ?? 0) + 1,
-                                  }))
-                                }
-                                title={t(deskOsMsgs.refresh)}
-                                className="rounded px-1.5 py-0.5 text-[10px] text-slate-400 hover:bg-white/10 hover:text-white"
-                              >
-                                {"↻"}
-                              </button>
-                            }
-                          />
-                        ) : (
-                          <div className="flex h-full items-center justify-center text-xs text-slate-500">
-                            {t(deskOsMsgs.noAiOnline)}
+                      {isSplit ? (
+                        <div className="grid min-h-0 flex-1 grid-cols-1 gap-2 overflow-hidden lg:grid-cols-2">
+                          <div className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.015] p-1.5">
+                            {teamPane}
                           </div>
-                        )
+                          <div className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.015] p-1.5">
+                            {aiPane}
+                          </div>
+                        </div>
+                      ) : activeTab === "ai" ? (
+                        aiPane
                       ) : (
-                        <VRBaDevChatWidgetBody
-                          defaultJiraKey={panel.jiraKey}
-                          defaultTitle={panel.title}
-                          initialThreadId={panel.threadId ?? null}
-                          externalPrefill={teamPrefills[panel.id] ?? null}
-                          onThreadsLoaded={handleThreadsLoaded}
-                          onThreadCreated={(threadId, title, jiraKey) =>
-                            handleThreadCreated(panel.id, threadId, title, jiraKey)
-                          }
-                          onForwardToAi={(prompt) => handleForwardTeamToAi(panel.id, prompt)}
-                          onSendContextToCenter={(prompt) => handleForwardTeamToAi(panel.id, prompt)}
-                          onSummaryChange={setBaSummary}
-                        />
+                        teamPane
                       )}
                     </div>
                   </section>
@@ -1526,6 +1896,148 @@ export function VRDeskOSWorkspace({
             );
           })}
         </div>
+      )}
+      {/* Dedicated AI Session Launch Modal */}
+      {sessionModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+          onClick={() => !sessionModal.busy && setSessionModal(null)}
+          data-testid="desk-os-session-launch-modal"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => void handleSubmitSessionLaunch(e)}
+            className="w-full max-w-md space-y-3 rounded-xl border border-white/14 bg-[#0b1222] p-4 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-100">
+                  {t(deskOsMsgs.sessionModalTitle)}
+                </h3>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  {t(deskOsMsgs.sessionModalSub)}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={sessionModal.busy}
+                onClick={() => setSessionModal(null)}
+                aria-label={t(deskOsMsgs.sessionCancel)}
+                className="rounded px-1.5 py-0.5 text-sm text-slate-400 hover:bg-white/10 hover:text-white"
+              >
+                {"×"}
+              </button>
+            </div>
+
+            {sessionModal.error && (
+              <div className="rounded-lg border border-rose-400/35 bg-rose-500/12 px-2.5 py-1.5 text-[11px] text-rose-200">
+                {sessionModal.error}
+              </div>
+            )}
+
+            <div className="space-y-2.5 text-xs">
+              <label className="block space-y-1">
+                <span className="text-[11px] font-medium text-slate-300">
+                  {t(deskOsMsgs.sessionBotLabel)}
+                </span>
+                <select
+                  value={sessionModal.botId}
+                  onChange={(e) => {
+                    const nextBotId = e.target.value;
+                    const nextBot = botMap.get(nextBotId);
+                    setSessionModal((prev) =>
+                      prev ? { ...prev, botId: nextBotId, repoPath: prev.repoPath || nextBot?.repo || "" } : null,
+                    );
+                  }}
+                  data-testid="desk-os-session-bot-select"
+                  className="w-full rounded-lg border border-white/12 bg-[#0d1527] px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-400/60"
+                >
+                  {bots.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {`${b.name} (${b.kind})`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] font-medium text-slate-300">
+                  {t(deskOsMsgs.sessionRepoLabel)}
+                </span>
+                <select
+                  value={sessionModal.repoPath}
+                  onChange={(e) =>
+                    setSessionModal((prev) => (prev ? { ...prev, repoPath: e.target.value } : null))
+                  }
+                  data-testid="desk-os-session-repo-select"
+                  className="w-full rounded-lg border border-white/12 bg-[#0d1527] px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-400/60"
+                >
+                  <option value="">{t(deskOsMsgs.sessionRepoNone)}</option>
+                  {sessionModal.repoPath &&
+                    !orcaRepos.some((r) => r.path === sessionModal.repoPath) && (
+                      <option value={sessionModal.repoPath}>{sessionModal.repoPath}</option>
+                    )}
+                  {orcaRepos.map((repo) => (
+                    <option key={repo.orcaRepoId || repo.path} value={repo.path}>
+                      {repo.name || repo.path}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] font-medium text-slate-300">
+                  {t(deskOsMsgs.sessionPromptLabel)}
+                </span>
+                <textarea
+                  rows={4}
+                  value={sessionModal.prompt}
+                  onChange={(e) =>
+                    setSessionModal((prev) => (prev ? { ...prev, prompt: e.target.value } : null))
+                  }
+                  placeholder={t(deskOsMsgs.sessionPromptPh)}
+                  data-testid="desk-os-session-prompt-input"
+                  className="w-full resize-none rounded-lg border border-white/12 bg-[#0d1527] px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 outline-none focus:border-sky-400/60"
+                />
+              </label>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={sessionModal.busy}
+                onClick={() => setSessionModal(null)}
+                data-testid="desk-os-session-launch-cancel"
+                className="rounded-lg border border-white/12 px-3 py-1.5 text-xs text-slate-300 hover:bg-white/10 disabled:opacity-50"
+              >
+                {t(deskOsMsgs.sessionCancel)}
+              </button>
+              <button
+                type="submit"
+                disabled={sessionModal.busy || !sessionModal.botId}
+                data-testid="desk-os-session-launch-submit"
+                className="rounded-lg border border-sky-400/50 bg-sky-500/25 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-sky-500/35 disabled:opacity-50"
+              >
+                {sessionModal.busy ? t(deskOsMsgs.sessionLaunching) : t(deskOsMsgs.sessionLaunch)}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {gateApprovalModal && (
+        <GateApproveModal
+          gate={gateApprovalModal.gate}
+          resolution={gateApprovalModal.resolution}
+          initialNote={gateApprovalModal.note}
+          baDecisionSummary={gateApprovalModal.baDecisionSummary}
+          repoPath={gateApprovalModal.repoPath}
+          onOpenTicket={onOpenTicket}
+          onCancel={() => setGateApprovalModal(null)}
+          onConfirm={(gate, resolution, note) =>
+            handleConfirmGateSuggestion(gateApprovalModal.panelId, gate, resolution, note)
+          }
+        />
       )}
     </div>
   );

@@ -64,9 +64,10 @@ export interface VRBaDevChatWidgetBodyProps {
   initialThreadId?: string | null;
   externalPrefill?: ExternalTeamPrefill | null;
   onThreadsLoaded?: (threads: BaDevThread[]) => void;
+  onMessagesLoaded?: (threadId: string, messages: BaDevMessage[]) => void;
   onThreadCreated?: (threadId: string, title: string, jiraKey: string) => void;
   onSendContextToCenter?: (prompt: string, thread: BaDevThread) => void;
-  onForwardToAi?: (prompt: string, thread: BaDevThread | null, message: BaDevMessage) => void;
+  onForwardToAi?: (prompt: string, thread: BaDevThread | null, message?: BaDevMessage | null) => void;
   onQuestionSubmitted?: (thread: BaDevThread, messageId: string, body: string) => void;
   onSummaryChange?: (summary: BaDevDeskSummary) => void;
 }
@@ -167,6 +168,7 @@ function VRBaDevChatInner({
   initialThreadId = null,
   externalPrefill = null,
   onThreadsLoaded,
+  onMessagesLoaded,
   onThreadCreated,
   onSendContextToCenter,
   onForwardToAi,
@@ -308,13 +310,14 @@ function VRBaDevChatInner({
       activeThreadId,
       (list) => {
         setMessages(list);
+        onMessagesLoaded?.(activeThreadId, list);
       },
       (err) => {
         setUiError(formatReadableError(err));
       },
     );
     return () => unsub();
-  }, [activeThreadId, user]);
+  }, [activeThreadId, user, onMessagesLoaded]);
 
   useEffect(() => {
     streamEndRef.current?.scrollIntoView({ block: "end" });
@@ -343,6 +346,14 @@ function VRBaDevChatInner({
       cancelled = true;
     };
   }, [inviteOpen, activeThread, memberProfiles]);
+
+  const lockedDecisionCount = useMemo(
+    () =>
+      messages.filter(
+        (m) => m.kind === "decision" || (m.kind === "question" && m.resolutionStatus === "resolved"),
+      ).length,
+    [messages],
+  );
 
   const filteredMessages = useMemo(() => {
     if (filter === "open_qa") {
@@ -969,28 +980,49 @@ function VRBaDevChatInner({
             </div>
           )}
 
-          {/* Underline Filter Tabs */}
-          <div className="flex shrink-0 items-center gap-3 border-b border-white/10 text-[10px]">
-            {(
-              [
-                { id: "all", label: t(baDevChatMsgs.filterAll) },
-                { id: "open_qa", label: t(baDevChatMsgs.filterOpenQa, { n: activeThread.openBlockerCount }) },
-                { id: "decisions", label: t(baDevChatMsgs.filterDecisions, { n: activeThread.decisionCount }) },
-              ] as Array<{ id: FeedFilter; label: string }>
-            ).map((tab) => (
+          {/* Underline Filter Tabs + Decision Log bundle action */}
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 text-[10px]">
+            <div className="flex items-center gap-3">
+              {(
+                [
+                  { id: "all", label: t(baDevChatMsgs.filterAll) },
+                  { id: "open_qa", label: t(baDevChatMsgs.filterOpenQa, { n: activeThread.openBlockerCount }) },
+                  { id: "decisions", label: t(baDevChatMsgs.filterDecisions, { n: activeThread.decisionCount }) },
+                ] as Array<{ id: FeedFilter; label: string }>
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setFilter(tab.id)}
+                  className={`border-b-2 pb-1 font-medium transition-colors ${
+                    filter === tab.id
+                      ? "border-sky-400 text-white"
+                      : "border-transparent text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            {(onForwardToAi || onSendContextToCenter) && lockedDecisionCount > 0 && (
               <button
-                key={tab.id}
                 type="button"
-                onClick={() => setFilter(tab.id)}
-                className={`border-b-2 pb-1 font-medium transition-colors ${
-                  filter === tab.id
-                    ? "border-sky-400 text-white"
-                    : "border-transparent text-slate-400 hover:text-slate-200"
-                }`}
+                data-testid="badev-forward-decision-log"
+                title={t(baDevChatMsgs.forwardDecisionLogTitle)}
+                onClick={() => {
+                  const md = buildJiraDecisionMarkdown(activeThread, messages);
+                  const prompt = `Ngữ cảnh Decision Log đã chốt từ Team:\n${md}\n\nHãy bám sát các quyết định trên khi triển khai và báo ngay nếu còn thiếu thông tin.`;
+                  if (onForwardToAi) {
+                    onForwardToAi(prompt, activeThread, null);
+                  } else {
+                    onSendContextToCenter?.(prompt, activeThread);
+                  }
+                }}
+                className="mb-1 shrink-0 rounded border border-sky-400/35 bg-sky-500/15 px-1.5 py-0.5 text-[9.5px] font-medium text-sky-200 transition-colors hover:bg-sky-500/28"
               >
-                {tab.label}
+                {t(baDevChatMsgs.forwardDecisionLog)}
               </button>
-            ))}
+            )}
           </div>
 
           {/* Message & Q&A Stream */}

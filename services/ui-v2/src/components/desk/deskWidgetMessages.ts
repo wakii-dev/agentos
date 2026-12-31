@@ -247,6 +247,8 @@ export const baDevChatMsgs = defineMessages({
   decidedPrefix: { id: "shell.deskui.ba.decided-prefix", defaultMessage: "Chốt: {note}", description: "Resolved decision note" },
   decidedBy: { id: "shell.deskui.ba.decided-by", defaultMessage: "bởi {name}", description: "Resolved by author" },
   forwardAi: { id: "shell.deskui.ba.forward-ai", defaultMessage: "Chuyển AI", description: "Forward message to AI tab button" },
+  forwardDecisionLog: { id: "shell.deskui.ba.forward-log", defaultMessage: "Nạp Decision Log → AI", description: "Bundle all locked decisions and forward to AI tab" },
+  forwardDecisionLogTitle: { id: "shell.deskui.ba.forward-log-title", defaultMessage: "Gom toàn bộ quyết định và Q&A đã chốt gửi sang AI Bot", description: "Tooltip for forward Decision Log button" },
   pickOther: { id: "shell.deskui.ba.pick-other", defaultMessage: "Khác", description: "Custom resolution option" },
   pickOpt: { id: "shell.deskui.ba.pick-opt", defaultMessage: "Chọn {opt}", description: "Option A/B resolution button" },
   resolveNotePh: { id: "shell.deskui.ba.resolve-ph", defaultMessage: "Ghi chú chốt cuối cùng…", description: "Final resolution note placeholder" },

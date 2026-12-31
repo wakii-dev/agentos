@@ -1312,6 +1312,91 @@ export function createMockApiMiddleware(orca = null, backend = null) {
       return sendJson(res, 200, { gateId });
     }
 
+    const gateDiffMatch = path.match(/^\/company\/gates\/([^/]+)\/diff-summary$/);
+    if (gateDiffMatch && method === "GET") {
+      const gateId = decodeURIComponent(gateDiffMatch[1]);
+      const repoPath = url.searchParams.get("repoPath") || "";
+      const filePath = url.searchParams.get("filePath") || "";
+      if (!orca || typeof orca.getGateDiffSummary !== "function") {
+        return sendJson(res, 200, {
+          available: false,
+          gateId,
+          repoPath: "",
+          repoName: "",
+          branch: "",
+          totalFiles: 0,
+          insertions: 0,
+          deletions: 0,
+          files: [],
+          patchExcerpt: "",
+          truncated: false,
+          reason: "Orca bridge unavailable",
+        });
+      }
+      try {
+        const summary = await orca.getGateDiffSummary({ gateId, repoPath, filePath });
+        return sendJson(res, 200, summary);
+      } catch (err) {
+        return sendJson(res, 200, {
+          available: false,
+          gateId,
+          repoPath: "",
+          repoName: "",
+          branch: "",
+          totalFiles: 0,
+          insertions: 0,
+          deletions: 0,
+          files: [],
+          patchExcerpt: "",
+          truncated: false,
+          reason: err instanceof Error ? err.message : "Could not read diff summary",
+        });
+      }
+    }
+
+    if (path === "/company/git/commits" && method === "GET") {
+      const repoPath = url.searchParams.get("repoPath") || "";
+      const limit = Number.parseInt(url.searchParams.get("limit") || "15", 10) || 15;
+      if (!orca || typeof orca.getGitCommitFeed !== "function") {
+        return sendJson(res, 200, {
+          available: false,
+          repoPath: "",
+          repoName: "",
+          branch: "",
+          dirtyCount: 0,
+          repos: [],
+          commits: [],
+          reason: "Orca bridge unavailable",
+        });
+      }
+      try {
+        const feed = await orca.getGitCommitFeed({ repoPath, limit });
+        return sendJson(res, 200, feed);
+      } catch (err) {
+        return sendJson(res, 200, {
+          available: false,
+          repoPath: "",
+          repoName: "",
+          branch: "",
+          dirtyCount: 0,
+          repos: [],
+          commits: [],
+          reason: err instanceof Error ? err.message : "Could not read git commits",
+        });
+      }
+    }
+
+    const commitDiffMatch = path.match(/^\/company\/git\/commits\/([^/]+)\/diff$/);
+    if (commitDiffMatch && method === "GET") {
+      const hash = decodeURIComponent(commitDiffMatch[1]);
+      const repoPath = url.searchParams.get("repoPath") || "";
+      if (!orca || typeof orca.getGitCommitDiff !== "function") {
+        return sendJson(res, 200, { available: false, hash, patchExcerpt: "", truncated: false, reason: "Orca bridge unavailable" });
+      }
+      const diff = await orca.getGitCommitDiff({ hash, repoPath });
+      return sendJson(res, 200, diff);
+    }
+
     const gateResolveMatch = path.match(/^\/company\/gates\/([^/]+)\/resolve$/);
     if (gateResolveMatch && method === "POST") {
       const gateId = decodeURIComponent(gateResolveMatch[1]);

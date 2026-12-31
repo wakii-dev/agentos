@@ -16,6 +16,8 @@ import {
 } from "@/lib/session";
 import type { BotBubble, BotSession, BotTask, PendingGate } from "@/lib/companyTypes";
 import { ChatMessage, MarkdownText, classify } from "@/components/company/ChatMessage";
+import { GateApproveModal } from "@/components/company/GateApproveModal";
+import { TaskProgressBar, computeTaskSubtaskProgress } from "@/components/company/TaskProgressBar";
 import type { GateDeliveryState } from "@/components/company/GatesBar";
 import { isRiskyTerminalCommand, type RiskyCommandCheck } from "@/lib/devDesk";
 
@@ -1228,6 +1230,7 @@ export function SessionPanel({
             {activeTask && (
               <TaskCardItem
                 task={activeTask}
+                allTasks={tasks ?? []}
                 busy={busyTaskId === activeTask.taskId}
                 onJumpToChat={jumpToTaskInChat}
                 onRetry={handleRetryTask}
@@ -1245,6 +1248,7 @@ export function SessionPanel({
               <TaskCardItem
                 key={task.taskId}
                 task={task}
+                allTasks={tasks ?? []}
                 busy={busyTaskId === task.taskId}
                 onJumpToChat={jumpToTaskInChat}
                 onRetry={handleRetryTask}
@@ -1262,6 +1266,7 @@ export function SessionPanel({
               <TaskCardItem
                 key={task.taskId}
                 task={task}
+                allTasks={tasks ?? []}
                 busy={busyTaskId === task.taskId}
                 onJumpToChat={jumpToTaskInChat}
                 onRetry={handleRetryTask}
@@ -1830,6 +1835,7 @@ export function SessionPanel({
 
 function TaskCardItem({
   task,
+  allTasks,
   busy,
   onJumpToChat,
   onRetry,
@@ -1838,6 +1844,7 @@ function TaskCardItem({
   onCancel,
 }: {
   task: BotTask;
+  allTasks?: BotTask[];
   busy: boolean;
   onJumpToChat: (task: BotTask) => void;
   onRetry: (task: BotTask) => Promise<void>;
@@ -1851,10 +1858,11 @@ function TaskCardItem({
   const isQueued = QUEUED_TASK_STATUSES.has(task.status);
   const isActive = ACTIVE_TASK_STATUSES.has(task.status);
   const isFailed = task.status === "failed";
+  const subtaskProgress = useMemo(() => computeTaskSubtaskProgress(task, allTasks), [allTasks, task]);
 
   return (
     <div className="bbgo-botd-task" data-status={task.status} data-testid={`task-card-${task.taskId}`}>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => onJumpToChat(task)}
@@ -1865,6 +1873,16 @@ function TaskCardItem({
           <span className={`bbgo-task-pill st-${task.status}`}>{task.status}</span>
           <span className="bbgo-text truncate text-xs font-semibold">{task.title}</span>
         </button>
+        {subtaskProgress && (
+          <TaskProgressBar
+            completed={subtaskProgress.completed}
+            total={subtaskProgress.total}
+            percent={subtaskProgress.percent}
+            hasFailure={subtaskProgress.hasFailure}
+            compact
+            testId={`task-progress-${task.taskId}`}
+          />
+        )}
       </div>
       {editing ? (
         <form
@@ -1993,10 +2011,6 @@ function TaskCardItem({
   );
 }
 
-function needsGateNote(opt: string): boolean {
-  return /reject|change|escalat|deny|block/i.test(opt);
-}
-
 function ChatRoomGates({
   gates,
   unassignedGates,
@@ -2015,8 +2029,7 @@ function ChatRoomGates({
   onForwardToBa?: (gate: PendingGate) => void;
 }) {
   const [error, setError] = useState<string | null>(null);
-  const [pendingNote, setPendingNote] = useState<{ gate: PendingGate; resolution: string } | null>(null);
-  const [noteDraft, setNoteDraft] = useState("");
+  const [pendingConfirm, setPendingConfirm] = useState<{ gate: PendingGate; resolution: string } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const allRoomGates = useMemo(
@@ -2043,13 +2056,13 @@ function ChatRoomGates({
   const submitResolution = async (gate: PendingGate, resolution: string, note?: string) => {
     if (!onResolveGate) return;
     setError(null);
-    setPendingNote(null);
-    setNoteDraft("");
     try {
       await onResolveGate(gate, resolution, note);
+      setPendingConfirm(null);
       setNowMs(Date.now());
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      throw e;
     }
   };
 
@@ -2121,14 +2134,7 @@ function ChatRoomGates({
                     type="button"
                     className="bbgo-gates-btn"
                     data-testid={`gate-btn-${gate.gateId}`}
-                    onClick={() => {
-                      if (needsGateNote(opt)) {
-                        setPendingNote({ gate, resolution: opt });
-                        setNoteDraft("");
-                      } else {
-                        void submitResolution(gate, opt);
-                      }
-                    }}
+                    onClick={() => setPendingConfirm({ gate, resolution: opt })}
                   >
                     {opt}
                   </button>
@@ -2138,7 +2144,7 @@ function ChatRoomGates({
                   type="button"
                   className="bbgo-gates-btn"
                   data-testid={`gate-btn-${gate.gateId}`}
-                  onClick={() => void submitResolution(gate, "approve")}
+                  onClick={() => setPendingConfirm({ gate, resolution: "approve" })}
                 >
                   {t(msgs.gateApprove)}
                 </button>
@@ -2157,48 +2163,14 @@ function ChatRoomGates({
           </div>
         );
       })}
-      {pendingNote && (
-        <form
-          className="flex flex-col gap-1.5 rounded-lg border border-rose-300/35 bg-black/35 p-2"
-          data-testid="gates-note-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submitResolution(pendingNote.gate, pendingNote.resolution, noteDraft.trim() || undefined);
-          }}
-        >
-          <span className="text-[11px] font-semibold text-rose-200">
-            {pendingNote.gate.botName ?? pendingNote.gate.gateId} · {pendingNote.resolution}:
-          </span>
-          <input
-            value={noteDraft}
-            onChange={(e) => setNoteDraft(e.target.value)}
-            placeholder={t(msgs.gateNotePh)}
-            className="w-full rounded-lg border border-rose-300/40 bg-black/40 px-2.5 py-1 text-xs bbgo-text outline-none focus:border-rose-300"
-            autoFocus
-          />
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button type="submit" className="bbgo-gates-btn">
-              {t(msgs.gateNoteSend)}
-            </button>
-            <button
-              type="button"
-              onClick={() => void submitResolution(pendingNote.gate, pendingNote.resolution)}
-              className="bbgo-task-mini-btn"
-            >
-              {t(msgs.gateNoteSkip)}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPendingNote(null);
-                setNoteDraft("");
-              }}
-              className="bbgo-task-mini-btn"
-            >
-              {t(msgs.gateNoteCancel)}
-            </button>
-          </div>
-        </form>
+      {pendingConfirm && (
+        <GateApproveModal
+          gate={pendingConfirm.gate}
+          resolution={pendingConfirm.resolution}
+          onOpenTicket={onOpenTicket}
+          onCancel={() => setPendingConfirm(null)}
+          onConfirm={(gate, resolution, note) => submitResolution(gate, resolution, note)}
+        />
       )}
       {error && <span className="bbgo-gates-error" role="alert">{error}</span>}
     </div>

@@ -6,9 +6,59 @@ import type { BaDevMessage } from "./vrBaDevSync";
 import { saveTaskChatPanels, type TaskChatPanelItem } from "./vrTaskChatGrid";
 
 const launchBotMock = vi.hoisted(() => vi.fn(async () => ({ id: "sess-new-77", orcaSessionId: "sess-new-77" })));
+const fetchOrcaReposMock = vi.hoisted(() =>
+  vi.fn(async () => [
+    { orcaRepoId: "r-1", name: "agentos", path: "/repos/agentos", url: "" },
+    { orcaRepoId: "r-2", name: "payments", path: "/repos/payments", url: "" },
+  ]),
+);
+
+const fetchGateDiffSummaryMock = vi.hoisted(() =>
+  vi.fn(async () => ({
+    available: true,
+    gateId: "gate-1",
+    repoPath: "/repos/agentos",
+    repoName: "agentos",
+    branch: "feat/pay-88",
+    totalFiles: 2,
+    insertions: 18,
+    deletions: 4,
+    files: [
+      { path: "src/payments/webhook.ts", status: "M", insertions: 14, deletions: 4 },
+      { path: "src/payments/webhook.test.ts", status: "A", insertions: 4, deletions: 0 },
+    ],
+    patchExcerpt: "diff --git a/src/payments/webhook.ts b/src/payments/webhook.ts\n@@ -10,2 +10,3 @@\n-oldRetry()\n+newRetry()",
+    truncated: false,
+  })),
+);
+
+const fetchGitCommitFeedMock = vi.hoisted(() =>
+  vi.fn(async () => ({
+    available: true,
+    repoPath: "/repos/agentos",
+    repoName: "agentos",
+    branch: "main",
+    dirtyCount: 0,
+    repos: [{ name: "agentos", path: "/repos/agentos" }],
+    commits: [],
+  })),
+);
+
+const fetchGitCommitDiffMock = vi.hoisted(() =>
+  vi.fn(async (hash: string) => ({
+    available: true,
+    hash,
+    patchExcerpt: "",
+    truncated: false,
+  })),
+);
 
 vi.mock("@/lib/session", () => ({
   launchBot: launchBotMock,
+  fetchOrcaRepos: fetchOrcaReposMock,
+  fetchGateDiffSummary: fetchGateDiffSummaryMock,
+  fetchGitCommitFeed: fetchGitCommitFeedMock,
+  fetchGitCommitDiff: fetchGitCommitDiffMock,
 }));
 
 vi.mock("./VRBaDevChatWidgetBody", () => ({
@@ -17,11 +67,15 @@ vi.mock("./VRBaDevChatWidgetBody", () => ({
     defaultJiraKey,
     externalPrefill,
     onForwardToAi,
+    onMessagesLoaded,
+    onQuestionSubmitted,
   }: {
     defaultTitle?: string;
     defaultJiraKey?: string;
     externalPrefill?: { body: string; kind: string; optionA?: string } | null;
     onForwardToAi?: (prompt: string) => void;
+    onMessagesLoaded?: (threadId: string, messages: BaDevMessage[]) => void;
+    onQuestionSubmitted?: (thread: { id: string; title: string; jiraKey: string }, msgId: string, body: string) => void;
   }) => (
     <div data-testid="mock-badev-body">
       <span>{`${defaultJiraKey ?? ""}:${defaultTitle ?? ""}`}</span>
@@ -35,6 +89,50 @@ vi.mock("./VRBaDevChatWidgetBody", () => ({
           onClick={() => onForwardToAi("Chốt dùng VNPay QR v2")}
         >
           Chuyển AI
+        </button>
+      )}
+      {onQuestionSubmitted && (
+        <button
+          type="button"
+          data-testid="mock-team-submit-gate-question"
+          onClick={() =>
+            onQuestionSubmitted(
+              { id: "th-live-1", title: "Live Gate Thread", jiraKey: "PAY-88" },
+              "q-live-1",
+              "Gate gate-1 đang chờ chốt với BA:\nDuyệt deploy?",
+            )
+          }
+        >
+          Submit Q
+        </button>
+      )}
+      {onMessagesLoaded && (
+        <button
+          type="button"
+          data-testid="mock-team-emit-resolved-gate"
+          onClick={() =>
+            onMessagesLoaded("th-live-1", [
+              {
+                id: "q-live-1",
+                threadId: "th-live-1",
+                senderUid: "u-dev",
+                senderName: "Dev",
+                senderRole: "dev",
+                kind: "question",
+                body: "Gate gate-1 đang chờ chốt với BA:\nDuyệt deploy?",
+                severity: "blocker",
+                optionA: "approve",
+                optionB: "reject",
+                resolutionStatus: "resolved",
+                selectedOption: "A",
+                decisionNote: "BA đồng ý deploy",
+                resolvedByUid: "u-ba",
+                resolvedByName: "Lan BA",
+              },
+            ])
+          }
+        >
+          Emit Resolved
         </button>
       )}
     </div>
@@ -191,6 +289,8 @@ describe("VRDeskOSWorkspace", () => {
     render(<VRDeskOSWorkspace {...props} />);
 
     expect(screen.getByTestId("desk-os-home-screen")).toBeTruthy();
+    expect(screen.getByTestId("desk-os-widget-hw_git_commits")).toBeTruthy();
+    expect(screen.getByTestId("desk-os-widget-hw_sessions")).toBeTruthy();
     expect(screen.getByTestId("desk-os-macos-dock")).toBeTruthy();
     expect(screen.queryByTestId("desk-os-switch-vr3d")).toBeNull();
     expect(screen.queryByTestId("desk-os-switch-2d")).toBeNull();
@@ -398,16 +498,83 @@ describe("VRDeskOSWorkspace", () => {
     expect(within(panel1).getByTestId("mock-session-id").textContent).toBe("sess-01");
     expect(within(panel2).getByTestId("mock-session-id").textContent).toBe("sess-02");
 
-    // Gate suggestion card appears in AI tab and resolves on confirmation click
+    // Gate suggestion card appears in AI tab and opens GateApproveModal with detailed diff open before resolving
     expect(screen.getByTestId("desk-os-gate-suggestion-tc_1-gate-1")).toBeTruthy();
     fireEvent.click(screen.getByTestId("desk-os-gate-suggestion-confirm-tc_1-gate-1"));
-    expect(onResolveGate).toHaveBeenCalledWith(sampleGate, "approve", "[BA Minh BA]: OK deploy lên staging");
+    expect(screen.getByTestId("gate-approve-modal")).toBeTruthy();
+    expect(await screen.findByTestId("gate-approve-diff-stats")).toBeTruthy();
+    expect(screen.getByTestId("gate-approve-diff-files").textContent).toContain("src/payments/webhook.ts");
+    expect(screen.getByTestId("gate-approve-diff-patch").textContent).toContain("newRetry()");
+    expect(onResolveGate).not.toHaveBeenCalled();
 
-    // Creating a dedicated session binds new session ID to panel 2
+    fireEvent.click(screen.getByTestId("gate-approve-confirm"));
+    await vi.waitFor(() => {
+      expect(onResolveGate).toHaveBeenCalledWith(sampleGate, "approve", "[BA Minh BA]: OK deploy lên staging");
+      expect(screen.queryByTestId("gate-approve-modal")).toBeNull();
+      expect(screen.queryByTestId("desk-os-gate-suggestion-tc_1-gate-1")).toBeNull();
+    });
+
+    // Creating a dedicated session opens the modal, lets user pick repo/prompt, and binds the new session ID
     fireEvent.click(screen.getByTestId("desk-os-panel-new-session-tc_2"));
+    expect(screen.getByTestId("desk-os-session-launch-modal")).toBeTruthy();
+    await screen.findByRole("option", { name: "payments" });
+    fireEvent.change(screen.getByTestId("desk-os-session-repo-select"), {
+      target: { value: "/repos/payments" },
+    });
+    fireEvent.change(screen.getByTestId("desk-os-session-prompt-input"), {
+      target: { value: "[PAY-89] Bám sát Decision Log" },
+    });
+    fireEvent.click(screen.getByTestId("desk-os-session-launch-submit"));
     await vi.waitFor(() => {
       expect(within(panel2).getByTestId("mock-session-id").textContent).toBe("sess-new-77");
     });
-    expect(launchBotMock).toHaveBeenCalledTimes(1);
+    expect(launchBotMock).toHaveBeenCalledWith({
+      agent: "bot-alpha",
+      worktree: "path:/repos/payments",
+      prompt: "[PAY-89] Bám sát Decision Log",
+    });
+  });
+
+  it("supports Split View on wide panels and closes live Gate -> BA -> AI loop via callbacks", async () => {
+    const onResolveGate = vi.fn(async () => {});
+    saveTaskChatPanels("dev@example.com", [
+      makePanel(1, { jiraKey: "PAY-88", botId: "bot-alpha", activeTab: "ai" }),
+    ]);
+
+    render(<VRDeskOSWorkspace {...makeProps({ onResolveGate })} />);
+
+    const panel = screen.getByTestId("desk-os-panel-tc_1");
+    expect(panel.getAttribute("data-col-span")).toBe("6");
+    expect(panel.getAttribute("data-split-view")).toBe("false");
+
+    // Enable Split View -> both Team and AI mounted side-by-side
+    fireEvent.click(screen.getByTestId("desk-os-panel-split-tc_1"));
+    expect(panel.getAttribute("data-split-view")).toBe("true");
+    expect(within(panel).getByTestId("mock-badev-body")).toBeTruthy();
+    expect(within(panel).getByTestId("mock-session-panel")).toBeTruthy();
+
+    // Forward Gate to BA while keeping Split View open
+    fireEvent.click(within(panel).getByTestId("mock-gate-forward-ba"));
+    expect(panel.getAttribute("data-split-view")).toBe("true");
+    expect(within(panel).getByTestId("mock-badev-prefill").textContent).toContain("Duyệt deploy?");
+    expect(within(panel).getByTestId("desk-os-panel-status-tc_1").textContent).toBe("Chờ BA");
+
+    // Submit question & receive live Firestore message update -> suggestion banner appears in AI pane
+    fireEvent.click(within(panel).getByTestId("mock-team-submit-gate-question"));
+    fireEvent.click(within(panel).getByTestId("mock-team-emit-resolved-gate"));
+
+    expect(screen.getByTestId("desk-os-gate-suggestion-tc_1-gate-1")).toBeTruthy();
+    expect(within(panel).getByTestId("desk-os-panel-status-tc_1").textContent).toBe("Cần duyệt");
+
+    // Confirm suggestion opens diff modal, then confirms and clears banner + linked gate state
+    fireEvent.click(screen.getByTestId("desk-os-gate-suggestion-confirm-tc_1-gate-1"));
+    expect(screen.getByTestId("gate-approve-modal")).toBeTruthy();
+    await screen.findByTestId("gate-approve-diff-stats");
+    fireEvent.click(screen.getByTestId("gate-approve-confirm"));
+    await vi.waitFor(() => {
+      expect(onResolveGate).toHaveBeenCalledWith(sampleGate, "approve", "[BA Lan BA]: BA đồng ý deploy");
+      expect(screen.queryByTestId("gate-approve-modal")).toBeNull();
+      expect(screen.queryByTestId("desk-os-gate-suggestion-tc_1-gate-1")).toBeNull();
+    });
   });
 });

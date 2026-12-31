@@ -5,6 +5,7 @@ import type { TicketBoardRow, WatchFinding } from "@/lib/session";
 import { normalizeDeskTaskBucket } from "@/lib/devDesk";
 import { deskOsMsgs } from "./deskMessages";
 import { DeskQuickNotesMarkdown } from "./DeskQuickNotesMarkdown";
+import { VRGitCommitFeedWidgetBody } from "./VRGitCommitFeedWidgetBody";
 import { VRJiraSyncWidgetBody } from "./VRJiraSyncWidgetBody";
 import type { BaDevThread } from "./vrBaDevSync";
 import {
@@ -115,6 +116,8 @@ function getBuiltInWidgetMeta(builtInId: HomeBuiltInWidgetId): { title: string; 
       return { title: t(deskOsMsgs.wNotesTitle), subtitle: t(deskOsMsgs.wNotesSub) };
     case "sessions":
       return { title: t(deskOsMsgs.wSessTitle), subtitle: t(deskOsMsgs.wSessSub) };
+    case "git_commits":
+      return { title: t(deskOsMsgs.wGitTitle), subtitle: t(deskOsMsgs.wGitSub) };
   }
 }
 
@@ -1027,6 +1030,9 @@ export function VRDeskOSHomeScreen({
             )}
           </div>
         );
+
+      case "git_commits":
+        return <VRGitCommitFeedWidgetBody bots={bots} onSelectBot={onOpenAiChat} />;
     }
   };
 
