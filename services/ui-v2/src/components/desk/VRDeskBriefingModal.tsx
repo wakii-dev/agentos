@@ -1,8 +1,9 @@
-/* eslint-disable formatjs/no-literal-string-in-jsx */
 import { useMemo, useState } from "react";
+import { t, useLocale } from "@/lib/i18n";
 import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
 import type { TicketBoardRow } from "@/lib/session";
 import { buildShiftBriefingText, type DeskTodoItem } from "./vrDeskTools";
+import { briefingMsgs } from "./deskWidgetMessages";
 
 interface VRDeskBriefingModalProps {
   open: boolean;
@@ -31,6 +32,7 @@ export function VRDeskBriefingModal({
   onSendToCenter,
   onCopySuccess,
 }: VRDeskBriefingModalProps) {
+  useLocale();
   const [mode, setMode] = useState<"start" | "end">(() => (new Date().getHours() < 15 ? "start" : "end"));
   const [customDraft, setCustomDraft] = useState<string | null>(null);
 
@@ -56,9 +58,9 @@ export function VRDeskBriefingModal({
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(displayedText);
-      onCopySuccess(mode === "start" ? "Đã sao chép tóm tắt đầu ca." : "Đã sao chép báo cáo cuối ngày.");
+      onCopySuccess(t(mode === "start" ? briefingMsgs.copiedStart : briefingMsgs.copiedEnd));
     } catch {
-      onCopySuccess("Không thể sao chép tự động — bạn có thể bôi đen và copy.");
+      onCopySuccess(t(briefingMsgs.copyError));
     }
   };
 
@@ -67,7 +69,7 @@ export function VRDeskBriefingModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#04070f]/75 p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Tóm tắt đầu ca và báo cáo cuối ngày"
+      aria-label={t(briefingMsgs.aria)}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -76,18 +78,18 @@ export function VRDeskBriefingModal({
       <div className="flex max-h-[82vh] w-full max-w-[660px] flex-col overflow-hidden rounded-2xl border border-slate-300/15 bg-[#0b1120] shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-200/10 px-4 py-3">
           <div>
-            <h2 className="text-sm font-semibold text-slate-100">Tóm tắt ca làm việc</h2>
+            <h2 className="text-sm font-semibold text-slate-100">{t(briefingMsgs.title)}</h2>
             <p className="mt-0.5 text-[11px] text-slate-400">
-              Tổng hợp trực tiếp từ dữ liệu Bot, Gate, Task, Ticket và danh sách việc của bạn.
+              {t(briefingMsgs.subtitle)}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Đóng bảng tóm tắt"
+            aria-label={t(briefingMsgs.closeAria)}
             className="rounded-lg px-2 py-1 text-base text-slate-400 hover:bg-white/10 hover:text-white"
           >
-            ×
+            {"×"}
           </button>
         </div>
 
@@ -106,7 +108,7 @@ export function VRDeskBriefingModal({
               }`}
               data-testid="vr-briefing-start-tab"
             >
-              Đầu ca
+              {t(briefingMsgs.tabStart)}
             </button>
             <button
               type="button"
@@ -121,7 +123,7 @@ export function VRDeskBriefingModal({
               }`}
               data-testid="vr-briefing-end-tab"
             >
-              Cuối ngày
+              {t(briefingMsgs.tabEnd)}
             </button>
           </div>
           {customDraft !== null && (
@@ -130,7 +132,7 @@ export function VRDeskBriefingModal({
               onClick={() => setCustomDraft(null)}
               className="text-[11px] text-slate-400 hover:text-slate-100"
             >
-              Tạo lại từ dữ liệu mới
+              {t(briefingMsgs.regenerate)}
             </button>
           )}
         </div>
@@ -151,7 +153,7 @@ export function VRDeskBriefingModal({
             onClick={() => void handleCopy()}
             className="rounded-lg border border-slate-200/15 bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-slate-100 hover:bg-white/12"
           >
-            Sao chép
+            {t(briefingMsgs.copy)}
           </button>
           <button
             type="button"
@@ -161,7 +163,7 @@ export function VRDeskBriefingModal({
             }}
             className="rounded-lg border border-sky-400/50 bg-sky-500/22 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-500/32"
           >
-            Đưa vào phiên chính
+            {t(briefingMsgs.sendMain)}
           </button>
         </div>
       </div>

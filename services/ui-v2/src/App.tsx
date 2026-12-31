@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { defineMessages, t, useLocale } from "@/lib/i18n";
 import { createOrg, fetchGates, fetchMe, fetchOrgs, fetchWatchdog, logout, resolveGate, type Me, type OrgRow, type WatchFinding } from "@/lib/session";
 import { useCompanySnapshot } from "@/lib/useCompanySnapshot";
@@ -16,7 +16,9 @@ import { isSoundMuted, setSoundMuted } from "@/lib/soundAlerts";
 import { Login } from "@/pages/Login";
 import { Settings } from "@/pages/Settings";
 import { TicketBoard } from "@/pages/TicketBoard";
-import { VirtualOffice } from "@/components/office/VirtualOffice";
+const VirtualOffice = lazy(() =>
+  import("@/components/office/VirtualOffice").then((m) => ({ default: m.VirtualOffice })),
+);
 import { TelemetryPiP } from "@/components/company/TelemetryPiP";
 import { SimulationOrchestrator } from "@/components/company/SimulationOrchestrator";
 import { AnalyticsDashboard } from "@/components/company/AnalyticsDashboard";
@@ -61,6 +63,7 @@ const msgs = defineMessages({
   healTrigger: { id: "shell.heal.trigger", defaultMessage: "Self-Heal", description: "Nút mở bảng Self-Healing Watchdog" },
   telemetryNav: { id: "shell.telemetry.nav", defaultMessage: "Telemetry", description: "Nút bật tắt cửa sổ thông số Telemetry Live" },
   inboxBell: { id: "shell.inbox.bell", defaultMessage: "Cảnh báo", description: "Nút chuông mở hộp cảnh báo & lịch sử hoạt động" },
+  loadingOffice: { id: "shell.office.loading", defaultMessage: "Đang tải Văn phòng 3D…", description: "Thông báo chờ khi tải lười module 3D VirtualOffice" },
 });
 
 const FILTERS: (OrcaStatus | "all")[] = ["all", "working", "blocked", "waiting", "done"];
@@ -137,11 +140,19 @@ export default function App() {
   }, [navMenuOpen]);
 
   const [deskUserPrefs, setDeskUserPrefs] = useState<DeskUserPreferences>(DEFAULT_USER_PREFS);
+  const [deskBackupVersion, setDeskBackupVersion] = useState(0);
   const deskUserKey = me?.email ?? null;
   useEffect(() => {
     if (!deskUserKey) return;
     setDeskState(loadDeskState(deskUserKey));
     setDeskUserPrefs(loadUserPreferences(deskUserKey));
+  }, [deskUserKey]);
+
+  const handleDeskBackupRestored = useCallback(() => {
+    if (deskUserKey) {
+      setDeskUserPrefs(loadUserPreferences(deskUserKey));
+    }
+    setDeskBackupVersion((v) => v + 1);
   }, [deskUserKey]);
 
   const updateDeskState = useCallback(
@@ -820,21 +831,29 @@ export default function App() {
         <div key="office" className="agentos-view-enter flex min-h-0 flex-1">
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             <div className="relative min-h-0 flex-1">
-              <VirtualOffice
-                bots={data?.bots ?? []}
-                source={data?.source}
-                selectedBotId={selectedId}
-                gateCounts={gateCounts}
-                selfHealCount={issueCount}
-                unreadAlertsCount={unreadInboxCount}
-                onNavigateView={(next) => navigateView(next)}
-                onOpenSelfHeal={() => setShowWatchdogModal(true)}
-                onOpenCommandPalette={() => setCmdPaletteOpen(true)}
-                onOpenInbox={() => setInboxOpen(true)}
-                onOpenChat={(botId) => openBotChat(botId)}
-                onCloseChat={() => handleSelectBot(null)}
-                onOpenSettings={() => navigateView("settings")}
-              />
+              <Suspense
+                fallback={
+                  <div className="flex h-full items-center justify-center text-sm bbgo-muted" data-testid="office-lazy-fallback">
+                    {t(msgs.loadingOffice)}
+                  </div>
+                }
+              >
+                <VirtualOffice
+                  bots={data?.bots ?? []}
+                  source={data?.source}
+                  selectedBotId={selectedId}
+                  gateCounts={gateCounts}
+                  selfHealCount={issueCount}
+                  unreadAlertsCount={unreadInboxCount}
+                  onNavigateView={(next) => navigateView(next)}
+                  onOpenSelfHeal={() => setShowWatchdogModal(true)}
+                  onOpenCommandPalette={() => setCmdPaletteOpen(true)}
+                  onOpenInbox={() => setInboxOpen(true)}
+                  onOpenChat={(botId) => openBotChat(botId)}
+                  onCloseChat={() => handleSelectBot(null)}
+                  onOpenSettings={() => navigateView("settings")}
+                />
+              </Suspense>
             </div>
           </div>
           {!isMobile && sessionPanelNode && (
@@ -858,6 +877,7 @@ export default function App() {
             onChangeDeskState={updateDeskState}
             userPrefs={deskUserPrefs}
             onChangeUserPrefs={updateDeskUserPrefs}
+            backupVersion={deskBackupVersion}
             onResolveGate={handleResolveGate}
             onOpenTicket={(ticketId) => {
               setCameFromDesk(true);
@@ -904,6 +924,7 @@ export default function App() {
             onChangeDeskUserPrefs={updateDeskUserPrefs}
             bots={data?.bots ?? []}
             onApplyDeskPreset={handleApplyDeskPreset}
+            onDeskBackupRestored={handleDeskBackupRestored}
           />
         </div>
       ) : (

@@ -1,8 +1,9 @@
-/* eslint-disable formatjs/no-literal-string-in-jsx */
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
 import { isRiskyTerminalCommand } from "@/lib/devDesk";
+import { t, useLocale } from "@/lib/i18n";
 import { sendChat } from "@/lib/session";
+import { bulkLauncherMsgs } from "./deskWidgetMessages";
 import { expandQuickPrompt, type DeskQuickPrompt } from "./vrDeskTools";
 import {
   clampLauncherPosition,
@@ -37,12 +38,12 @@ interface VRBulkCommandLauncherProps {
   onAfterBulkAction: (toastText: string) => void;
 }
 
-const PRESET_CHIPS: Array<{ id: BulkTargetPreset; label: string }> = [
-  { id: "all", label: "Tất cả" },
-  { id: "working", label: "Đang chạy" },
-  { id: "attention", label: "Cần xử lý" },
-  { id: "idle", label: "Rảnh" },
-  { id: "chat", label: "Chat" },
+const PRESET_CHIPS: Array<{ id: BulkTargetPreset; msg: (typeof bulkLauncherMsgs)[keyof typeof bulkLauncherMsgs] }> = [
+  { id: "all", msg: bulkLauncherMsgs.presetAll },
+  { id: "working", msg: bulkLauncherMsgs.presetWorking },
+  { id: "attention", msg: bulkLauncherMsgs.presetAttention },
+  { id: "idle", msg: bulkLauncherMsgs.presetIdle },
+  { id: "chat", msg: bulkLauncherMsgs.presetChat },
 ];
 
 type PendingConfirmAction = "approve_gates" | "cancel_queued" | "risky_command" | null;
@@ -79,6 +80,7 @@ export function VRBulkCommandLauncher({
   onStartQuickFocus,
   onAfterBulkAction,
 }: VRBulkCommandLauncherProps) {
+  useLocale();
   const [pos, setPos] = useState<BulkLauncherPosition | null>(() => loadLauncherPosition(userKey));
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef<{
@@ -210,14 +212,14 @@ export function VRBulkCommandLauncher({
     setBusy(true);
     setConfirmAction(null);
     const summary = await executeBulkTargets(
-      "Chạy lại task lỗi",
+      t(bulkLauncherMsgs.actRetryLabel),
       counts.failedTasks,
-      (t) => ({ id: t.taskId, label: t.title || t.taskId }),
-      (t) => onTaskAction("retry", t),
+      (task) => ({ id: task.taskId, label: task.title || task.taskId }),
+      (task) => onTaskAction("retry", task),
     );
     setLastRun(summary);
     setBusy(false);
-    onAfterBulkAction(`Đã thử lại ${summary.succeeded}/${summary.total} task lỗi.`);
+    onAfterBulkAction(t(bulkLauncherMsgs.toastRetry, { ok: summary.succeeded, total: summary.total }));
   };
 
   const runForceQueued = async () => {
@@ -225,14 +227,14 @@ export function VRBulkCommandLauncher({
     setBusy(true);
     setConfirmAction(null);
     const summary = await executeBulkTargets(
-      "Chạy ngay hàng chờ",
+      t(bulkLauncherMsgs.actForceLabel),
       counts.queuedTasks,
-      (t) => ({ id: t.taskId, label: t.title || t.taskId }),
-      (t) => onTaskAction("force", t),
+      (task) => ({ id: task.taskId, label: task.title || task.taskId }),
+      (task) => onTaskAction("force", task),
     );
     setLastRun(summary);
     setBusy(false);
-    onAfterBulkAction(`Đã kích hoạt ${summary.succeeded}/${summary.total} task chờ.`);
+    onAfterBulkAction(t(bulkLauncherMsgs.toastForce, { ok: summary.succeeded, total: summary.total }));
   };
 
   const runCancelQueued = async () => {
@@ -244,14 +246,14 @@ export function VRBulkCommandLauncher({
     setBusy(true);
     setConfirmAction(null);
     const summary = await executeBulkTargets(
-      "Hủy task hàng chờ",
+      t(bulkLauncherMsgs.actCancelLabel),
       counts.queuedTasks,
-      (t) => ({ id: t.taskId, label: t.title || t.taskId }),
-      (t) => onTaskAction("cancel", t),
+      (task) => ({ id: task.taskId, label: task.title || task.taskId }),
+      (task) => onTaskAction("cancel", task),
     );
     setLastRun(summary);
     setBusy(false);
-    onAfterBulkAction(`Đã hủy ${summary.succeeded}/${summary.total} task chờ.`);
+    onAfterBulkAction(t(bulkLauncherMsgs.toastCancel, { ok: summary.succeeded, total: summary.total }));
   };
 
   const runApproveAllGates = async () => {
@@ -263,14 +265,14 @@ export function VRBulkCommandLauncher({
     setBusy(true);
     setConfirmAction(null);
     const summary = await executeBulkTargets(
-      "Duyệt nhanh Gate",
+      t(bulkLauncherMsgs.actApproveLabel),
       counts.pendingGates,
       (g) => ({ id: g.gateId, label: g.botName || g.question.slice(0, 32) || g.gateId }),
       (g) => onResolveGate(g, "approve"),
     );
     setLastRun(summary);
     setBusy(false);
-    onAfterBulkAction(`Đã duyệt ${summary.succeeded}/${summary.total} gate chờ.`);
+    onAfterBulkAction(t(bulkLauncherMsgs.toastApprove, { ok: summary.succeeded, total: summary.total }));
   };
 
   const handleBulkSubmit = async (e: FormEvent) => {
@@ -287,7 +289,7 @@ export function VRBulkCommandLauncher({
       setBusy(true);
       setConfirmAction(null);
       const summary = await executeBulkTargets(
-        "Gửi lệnh hàng loạt",
+        t(bulkLauncherMsgs.actChatLabel),
         effectiveSelectedBots,
         (b) => ({ id: b.id, label: b.name }),
         async (b) => {
@@ -303,7 +305,7 @@ export function VRBulkCommandLauncher({
       setLastRun(summary);
       setBusy(false);
       if (summary.succeeded > 0) setCommandText("");
-      onAfterBulkAction(`Đã gửi lệnh tới ${summary.succeeded}/${summary.total} agent.`);
+      onAfterBulkAction(t(bulkLauncherMsgs.toastChat, { ok: summary.succeeded, total: summary.total }));
       return;
     }
 
@@ -312,7 +314,7 @@ export function VRBulkCommandLauncher({
     setConfirmAction(null);
     const baseTitle = taskTitle.trim();
     const summary = await executeBulkTargets(
-      "Giao task hàng loạt",
+      t(bulkLauncherMsgs.actTaskLabel),
       effectiveSelectedBots,
       (b) => ({ id: b.id, label: b.name }),
       async (b) => {
@@ -334,7 +336,7 @@ export function VRBulkCommandLauncher({
       setTaskTitle("");
       setCommandText("");
     }
-    onAfterBulkAction(`Đã giao task tới ${summary.succeeded}/${summary.total} agent.`);
+    onAfterBulkAction(t(bulkLauncherMsgs.toastTask, { ok: summary.succeeded, total: summary.total }));
   };
 
   const bgPanel = `rgba(9, 14, 27, ${Math.min(0.97, uiOpacity + 0.04).toFixed(2)})`;
@@ -355,7 +357,7 @@ export function VRBulkCommandLauncher({
           type="button"
           data-no-drag
           onClick={onToggleOpen}
-          title="Mở bảng thực thi lệnh nhanh hàng loạt (Alt+B)"
+          title={t(bulkLauncherMsgs.pillTitle)}
           className="flex items-center gap-2 text-xs font-semibold text-slate-100 hover:text-white"
         >
           <svg
@@ -366,7 +368,7 @@ export function VRBulkCommandLauncher({
           >
             <path d="M9.4 1.2 3.2 9h4.1l-.7 5.8L12.8 7H8.7l.7-5.8Z" />
           </svg>
-          <span>Lệnh nhanh</span>
+          <span>{t(bulkLauncherMsgs.pillLabel)}</span>
           {counts.actionableTotal > 0 && (
             <span
               className="rounded-full bg-amber-500/25 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-amber-200"
@@ -387,7 +389,7 @@ export function VRBulkCommandLauncher({
       ref={panelRef}
       style={{ ...stylePos, width: "min(430px, calc(100vw - 24px))", maxHeight: "min(620px, calc(100vh - 96px))" }}
       className="fixed z-40 flex flex-col overflow-hidden rounded-2xl border border-sky-400/35 shadow-2xl"
-      aria-label="Bảng thực thi lệnh nhanh hàng loạt cho AI agent"
+      aria-label={t(bulkLauncherMsgs.panelAria)}
       data-testid="vr-bulk-launcher-panel"
     >
       {/* Draggable header */}
@@ -406,10 +408,10 @@ export function VRBulkCommandLauncher({
           </svg>
           <div className="min-w-0">
             <h2 className="truncate text-[12.5px] font-semibold text-slate-100">
-              Thực thi nhanh hàng loạt
+              {t(bulkLauncherMsgs.heading)}
             </h2>
             <p className="truncate text-[10px] text-slate-400">
-              {`${bots.length} agent · ${counts.workingBots.length} đang chạy · Kéo thả để di chuyển (Alt+B)`}
+              {t(bulkLauncherMsgs.subheading, { total: bots.length, working: counts.workingBots.length })}
             </p>
           </div>
         </div>
@@ -422,20 +424,20 @@ export function VRBulkCommandLauncher({
                 setPos(null);
                 saveLauncherPosition(userKey, null);
               }}
-              title="Đặt lại góc mặc định"
+              title={t(bulkLauncherMsgs.resetPosTitle)}
               className="rounded px-1.5 py-0.5 text-[10px] text-slate-400 hover:bg-white/10 hover:text-slate-100"
             >
-              Đặt lại
+              {t(bulkLauncherMsgs.resetPos)}
             </button>
           )}
           <button
             type="button"
             data-no-drag
             onClick={onClose}
-            aria-label="Thu gọn bảng lệnh nhanh"
+            aria-label={t(bulkLauncherMsgs.collapseAria)}
             className="rounded px-1.5 py-0.5 text-sm text-slate-400 hover:bg-white/10 hover:text-white"
           >
-            ×
+            {"×"}
           </button>
         </div>
       </div>
@@ -444,7 +446,7 @@ export function VRBulkCommandLauncher({
         {/* Instant 1-click Bulk Operations Grid */}
         <div className="flex flex-col gap-1.5">
           <div className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-400">
-            Thao tác 1 chạm
+            {t(bulkLauncherMsgs.oneClickTitle)}
           </div>
           <div className="grid grid-cols-2 gap-1.5">
             <button
@@ -454,7 +456,7 @@ export function VRBulkCommandLauncher({
               data-testid="vr-bulk-retry-failed"
               className="flex items-center justify-between rounded-xl border border-rose-400/30 bg-rose-500/12 px-2.5 py-2 text-left text-[11px] font-medium text-rose-100 hover:bg-rose-500/22 disabled:opacity-40"
             >
-              <span>Chạy lại task lỗi</span>
+              <span>{t(bulkLauncherMsgs.retryFailed)}</span>
               <span className="font-mono text-[10.5px] tabular-nums">{counts.failedTasks.length}</span>
             </button>
             <button
@@ -464,7 +466,7 @@ export function VRBulkCommandLauncher({
               data-testid="vr-bulk-force-queued"
               className="flex items-center justify-between rounded-xl border border-sky-400/30 bg-sky-500/12 px-2.5 py-2 text-left text-[11px] font-medium text-sky-100 hover:bg-sky-500/22 disabled:opacity-40"
             >
-              <span>Chạy hàng chờ</span>
+              <span>{t(bulkLauncherMsgs.forceQueued)}</span>
               <span className="font-mono text-[10.5px] tabular-nums">{counts.queuedTasks.length}</span>
             </button>
             <button
@@ -474,7 +476,7 @@ export function VRBulkCommandLauncher({
               data-testid="vr-bulk-approve-gates"
               className="flex items-center justify-between rounded-xl border border-emerald-400/30 bg-emerald-500/12 px-2.5 py-2 text-left text-[11px] font-medium text-emerald-100 hover:bg-emerald-500/22 disabled:opacity-40"
             >
-              <span>Duyệt hết Gate</span>
+              <span>{t(bulkLauncherMsgs.approveAllGates)}</span>
               <span className="font-mono text-[10.5px] tabular-nums">{counts.pendingGates.length}</span>
             </button>
             <button
@@ -484,7 +486,7 @@ export function VRBulkCommandLauncher({
               data-testid="vr-bulk-cancel-queued"
               className="flex items-center justify-between rounded-xl border border-amber-400/28 bg-amber-500/10 px-2.5 py-2 text-left text-[11px] font-medium text-amber-100 hover:bg-amber-500/20 disabled:opacity-40"
             >
-              <span>Hủy hàng chờ</span>
+              <span>{t(bulkLauncherMsgs.cancelQueued)}</span>
               <span className="font-mono text-[10.5px] tabular-nums">{counts.queuedTasks.length}</span>
             </button>
             <button
@@ -503,7 +505,7 @@ export function VRBulkCommandLauncher({
               data-testid="vr-bulk-spawn-grid"
               className="rounded-xl border border-slate-200/12 bg-white/[0.04] px-2.5 py-2 text-left text-[11px] font-medium text-slate-200 hover:border-sky-400/35 hover:bg-sky-500/12 disabled:opacity-40"
             >
-              Mở lưới màn Agent
+              {t(bulkLauncherMsgs.spawnGrid)}
             </button>
             <button
               type="button"
@@ -511,7 +513,7 @@ export function VRBulkCommandLauncher({
               data-testid="vr-bulk-focus-sweep"
               className="rounded-xl border border-slate-200/12 bg-white/[0.04] px-2.5 py-2 text-left text-[11px] font-medium text-slate-200 hover:border-sky-400/35 hover:bg-sky-500/12"
             >
-              Tập trung 25p + Im lặng
+              {t(bulkLauncherMsgs.focus25)}
             </button>
           </div>
 
@@ -523,8 +525,8 @@ export function VRBulkCommandLauncher({
             >
               <span>
                 {confirmAction === "approve_gates"
-                  ? `Xác nhận duyệt cả ${counts.pendingGates.length} gate đang chờ?`
-                  : `Xác nhận hủy cả ${counts.queuedTasks.length} task trong hàng chờ?`}
+                  ? t(bulkLauncherMsgs.confirmApproveGates, { n: counts.pendingGates.length })
+                  : t(bulkLauncherMsgs.confirmCancelQueued, { n: counts.queuedTasks.length })}
               </span>
               <div className="flex shrink-0 items-center gap-1">
                 <button
@@ -535,14 +537,14 @@ export function VRBulkCommandLauncher({
                   className="rounded-md bg-amber-500/35 px-2 py-0.5 font-semibold text-white hover:bg-amber-500/50"
                   data-testid="vr-bulk-confirm-yes"
                 >
-                  Xác nhận
+                  {t(bulkLauncherMsgs.confirmYes)}
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmAction(null)}
                   className="rounded-md px-1.5 py-0.5 text-amber-200 hover:bg-white/10"
                 >
-                  Hủy
+                  {t(bulkLauncherMsgs.cancel)}
                 </button>
               </div>
             </div>
@@ -553,7 +555,7 @@ export function VRBulkCommandLauncher({
         <form onSubmit={(e) => void handleBulkSubmit(e)} className="flex flex-col gap-2.5 border-t border-slate-200/10 pt-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-400">
-              {`Chạy lệnh / task (${effectiveSelectedBots.length}/${bots.length})`}
+              {t(bulkLauncherMsgs.runHeading, { sel: effectiveSelectedBots.length, total: bots.length })}
             </span>
             <div className="flex rounded-lg border border-slate-200/12 bg-white/[0.03] p-0.5 text-[10.5px]">
               <button
@@ -567,7 +569,7 @@ export function VRBulkCommandLauncher({
                   mode === "chat" ? "bg-sky-500/30 text-white" : "text-slate-400 hover:text-slate-200"
                 }`}
               >
-                Gửi lệnh
+                {t(bulkLauncherMsgs.modeChat)}
               </button>
               <button
                 type="button"
@@ -580,7 +582,7 @@ export function VRBulkCommandLauncher({
                   mode === "task" ? "bg-sky-500/30 text-white" : "text-slate-400 hover:text-slate-200"
                 }`}
               >
-                Giao task
+                {t(bulkLauncherMsgs.modeTask)}
               </button>
             </div>
           </div>
@@ -601,7 +603,7 @@ export function VRBulkCommandLauncher({
                       : "border-slate-200/10 bg-white/[0.03] text-slate-300 hover:bg-white/10"
                   }`}
                 >
-                  {`${p.label} (${count})`}
+                  {`${t(p.msg)} (${count})`}
                 </button>
               );
             })}
@@ -655,7 +657,7 @@ export function VRBulkCommandLauncher({
             <input
               value={taskTitle}
               onChange={(e) => setTaskTitle(e.target.value)}
-              placeholder="Tiêu đề chung (tự gắn tên từng agent)…"
+              placeholder={t(bulkLauncherMsgs.taskTitlePh)}
               className="rounded-lg border border-slate-200/12 bg-[#0d1527] px-2.5 py-1.5 text-[11.5px] text-slate-100 placeholder:text-slate-500 outline-none focus:border-sky-400/60"
             />
           )}
@@ -669,8 +671,8 @@ export function VRBulkCommandLauncher({
             }}
             placeholder={
               mode === "chat"
-                ? "Nhập lệnh gửi đồng thời (hỗ trợ {bot}, {task}, {date})…"
-                : "Mô tả task giao đồng thời tới các agent đã chọn…"
+                ? t(bulkLauncherMsgs.cmdChatPh)
+                : t(bulkLauncherMsgs.cmdTaskPh)
             }
             data-testid="vr-bulk-command-input"
             className="resize-none rounded-lg border border-slate-200/12 bg-[#0d1527] px-2.5 py-1.5 text-[11.5px] text-slate-100 placeholder:text-slate-500 outline-none focus:border-sky-400/60"
@@ -681,20 +683,20 @@ export function VRBulkCommandLauncher({
               className="flex items-center justify-between gap-2 rounded-lg border border-rose-400/45 bg-rose-500/18 px-2.5 py-1.5 text-[11px] text-rose-100"
               data-testid="vr-bulk-risky-confirm"
             >
-              <span>Lệnh rủi ro tới terminal agent!</span>
+              <span>{t(bulkLauncherMsgs.riskyBanner)}</span>
               <div className="flex items-center gap-1">
                 <button
                   type="submit"
                   className="rounded bg-rose-500/40 px-2 py-0.5 font-semibold text-white hover:bg-rose-500/55"
                 >
-                  Vẫn chạy
+                  {t(bulkLauncherMsgs.riskyProceed)}
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmAction(null)}
                   className="rounded px-1.5 py-0.5 text-rose-200 hover:bg-white/10"
                 >
-                  Hủy
+                  {t(bulkLauncherMsgs.cancel)}
                 </button>
               </div>
             </div>
@@ -711,10 +713,10 @@ export function VRBulkCommandLauncher({
               className="rounded-xl border border-sky-400/55 bg-sky-500/24 py-2 text-[11.5px] font-semibold text-white hover:bg-sky-500/34 disabled:opacity-40"
             >
               {busy
-                ? "Đang thực thi đồng loạt…"
+                ? t(bulkLauncherMsgs.busySubmit)
                 : mode === "chat"
-                  ? `Thực thi ngay (${effectiveSelectedBots.length} agent)`
-                  : `Giao task ngay (${effectiveSelectedBots.length} agent)`}
+                  ? t(bulkLauncherMsgs.submitChat, { n: effectiveSelectedBots.length })
+                  : t(bulkLauncherMsgs.submitTask, { n: effectiveSelectedBots.length })}
             </button>
           )}
         </form>
@@ -735,7 +737,7 @@ export function VRBulkCommandLauncher({
               <div className="flex flex-wrap gap-1 text-rose-200">
                 {failedResultItems.slice(0, 4).map((item) => (
                   <span key={item.id} className="rounded bg-rose-500/15 px-1.5 py-0.5">
-                    {`Lỗi: ${item.label}`}
+                    {t(bulkLauncherMsgs.errItem, { label: item.label })}
                   </span>
                 ))}
               </div>

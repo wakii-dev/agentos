@@ -1,5 +1,5 @@
-/* eslint-disable formatjs/no-literal-string-in-jsx */
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { t, useLocale } from "@/lib/i18n";
 import {
   buildJiraDispatchPrompt,
   fetchJiraSyncState,
@@ -9,21 +9,22 @@ import {
   type JiraSyncState,
   type JiraSyncStatus,
 } from "./vrJiraSync";
+import { jiraSyncMsgs } from "./deskWidgetMessages";
 
 interface VRJiraSyncWidgetBodyProps {
   onSendIssueToCenter: (prompt: string, issue: JiraSyncedIssue) => void;
   onSyncComplete?: (state: JiraSyncState) => void;
 }
 
-const STATUS_BADGE: Record<JiraSyncStatus, { label: string; cls: string }> = {
-  ok: { label: "Đã kết nối", cls: "bg-emerald-500/20 text-emerald-200 border-emerald-400/35" },
-  idle: { label: "Sẵn sàng", cls: "bg-sky-500/20 text-sky-200 border-sky-400/35" },
-  not_configured: { label: "Chưa JWT", cls: "bg-amber-500/20 text-amber-200 border-amber-400/35" },
-  disabled: { label: "Đang tắt", cls: "bg-slate-500/25 text-slate-300 border-white/15" },
-  auth_expired: { label: "Hết hạn JWT", cls: "bg-rose-500/20 text-rose-200 border-rose-400/35" },
-  timeout: { label: "Timeout", cls: "bg-amber-500/20 text-amber-200 border-amber-400/35" },
-  unreachable: { label: "Mất kết nối", cls: "bg-rose-500/20 text-rose-200 border-rose-400/35" },
-  upstream_error: { label: "Lỗi RAI MCP", cls: "bg-rose-500/20 text-rose-200 border-rose-400/35" },
+const STATUS_BADGE: Record<JiraSyncStatus, { msg: (typeof jiraSyncMsgs)[keyof typeof jiraSyncMsgs]; cls: string }> = {
+  ok: { msg: jiraSyncMsgs.statusOk, cls: "bg-emerald-500/20 text-emerald-200 border-emerald-400/35" },
+  idle: { msg: jiraSyncMsgs.statusIdle, cls: "bg-sky-500/20 text-sky-200 border-sky-400/35" },
+  not_configured: { msg: jiraSyncMsgs.statusNotConfigured, cls: "bg-amber-500/20 text-amber-200 border-amber-400/35" },
+  disabled: { msg: jiraSyncMsgs.statusDisabled, cls: "bg-slate-500/25 text-slate-300 border-white/15" },
+  auth_expired: { msg: jiraSyncMsgs.statusAuthExpired, cls: "bg-rose-500/20 text-rose-200 border-rose-400/35" },
+  timeout: { msg: jiraSyncMsgs.statusTimeout, cls: "bg-amber-500/20 text-amber-200 border-amber-400/35" },
+  unreachable: { msg: jiraSyncMsgs.statusUnreachable, cls: "bg-rose-500/20 text-rose-200 border-rose-400/35" },
+  upstream_error: { msg: jiraSyncMsgs.statusUpstreamError, cls: "bg-rose-500/20 text-rose-200 border-rose-400/35" },
 };
 
 function priorityClass(priority: string): string {
@@ -35,6 +36,7 @@ function priorityClass(priority: string): string {
 }
 
 export function VRJiraSyncWidgetBody({ onSendIssueToCenter, onSyncComplete }: VRJiraSyncWidgetBodyProps) {
+  useLocale();
   const [state, setState] = useState<JiraSyncState | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -62,7 +64,7 @@ export function VRJiraSyncWidgetBody({ onSendIssueToCenter, onSyncComplete }: VR
         if (active) hydrate(res);
       })
       .catch((err: unknown) => {
-        if (active) setError(err instanceof Error ? err.message : "Không tải được trạng thái đồng bộ.");
+        if (active) setError(err instanceof Error ? err.message : t(jiraSyncMsgs.errLoad));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -81,7 +83,7 @@ export function VRJiraSyncWidgetBody({ onSendIssueToCenter, onSyncComplete }: VR
       hydrate(next);
       onSyncComplete?.(next);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Đồng bộ thất bại.");
+      setError(err instanceof Error ? err.message : t(jiraSyncMsgs.errSync));
     } finally {
       setSyncing(false);
     }
@@ -100,14 +102,14 @@ export function VRJiraSyncWidgetBody({ onSendIssueToCenter, onSyncComplete }: VR
       hydrate(next);
       setConfigOpen(false);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Không lưu được cấu hình.");
+      setError(err instanceof Error ? err.message : t(jiraSyncMsgs.errSave));
     }
   };
 
   if (loading && !state) {
     return (
       <div className="flex h-full items-center justify-center text-[11px] text-slate-400">
-        Đang kiểm tra RAI MCP…
+        {t(jiraSyncMsgs.loading)}
       </div>
     );
   }
@@ -123,7 +125,7 @@ export function VRJiraSyncWidgetBody({ onSendIssueToCenter, onSyncComplete }: VR
           className={`rounded border px-1.5 py-0.5 text-[9.5px] font-semibold ${badge.cls}`}
           data-testid="jira-sync-status-badge"
         >
-          {badge.label}
+          {t(badge.msg)}
         </span>
         <div className="flex items-center gap-1">
           <button
@@ -133,18 +135,18 @@ export function VRJiraSyncWidgetBody({ onSendIssueToCenter, onSyncComplete }: VR
             data-testid="jira-sync-now-btn"
             className="rounded-lg border border-sky-400/40 bg-sky-500/18 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-sky-500/30 disabled:opacity-45"
           >
-            {syncing ? "Đang sync…" : "Sync ngay"}
+            {t(syncing ? jiraSyncMsgs.syncing : jiraSyncMsgs.syncNow)}
           </button>
           <button
             type="button"
-            aria-label="Cấu hình đồng bộ Jira"
+            aria-label={t(jiraSyncMsgs.configAria)}
             onClick={() => setConfigOpen((v) => !v)}
             data-testid="jira-sync-config-btn"
             className={`rounded px-1.5 py-0.5 text-[10.5px] ${
               configOpen ? "bg-white/18 text-white" : "text-slate-300 hover:bg-white/10 hover:text-white"
             }`}
           >
-            ⚙
+            {"⚙"}
           </button>
         </div>
       </div>
@@ -157,7 +159,7 @@ export function VRJiraSyncWidgetBody({ onSendIssueToCenter, onSyncComplete }: VR
           data-testid="jira-sync-config-form"
         >
           <label className="flex flex-col gap-0.5 text-slate-300">
-            <span>JQL lọc task</span>
+            <span>{t(jiraSyncMsgs.jqlLabel)}</span>
             <input
               type="text"
               value={jqlDraft}
@@ -168,7 +170,7 @@ export function VRJiraSyncWidgetBody({ onSendIssueToCenter, onSyncComplete }: VR
           </label>
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5 text-slate-300">
-              <span>MCP tool</span>
+              <span>{t(jiraSyncMsgs.toolLabel)}</span>
               <input
                 type="text"
                 value={toolDraft}
@@ -177,17 +179,17 @@ export function VRJiraSyncWidgetBody({ onSendIssueToCenter, onSyncComplete }: VR
               />
             </label>
             <label className="flex flex-col gap-0.5 text-slate-300">
-              <span>Tự động sync</span>
+              <span>{t(jiraSyncMsgs.autoSyncLabel)}</span>
               <select
                 value={intervalDraft}
                 onChange={(e) => setIntervalDraft(Number(e.target.value))}
                 className="rounded border border-white/12 bg-[#0d1628] px-1.5 py-0.5 text-[10px] text-slate-100 outline-none"
               >
-                <option value={0}>Tắt</option>
-                <option value={2}>2 phút</option>
-                <option value={5}>5 phút</option>
-                <option value={15}>15 phút</option>
-                <option value={30}>30 phút</option>
+                <option value={0}>{t(jiraSyncMsgs.autoOff)}</option>
+                <option value={2}>{t(jiraSyncMsgs.autoMin, { m: 2 })}</option>
+                <option value={5}>{t(jiraSyncMsgs.autoMin, { m: 5 })}</option>
+                <option value={15}>{t(jiraSyncMsgs.autoMin, { m: 15 })}</option>
+                <option value={30}>{t(jiraSyncMsgs.autoMin, { m: 30 })}</option>
               </select>
             </label>
           </div>
@@ -198,7 +200,7 @@ export function VRJiraSyncWidgetBody({ onSendIssueToCenter, onSyncComplete }: VR
               onChange={(e) => setAutoUpsertDraft(e.target.checked)}
               className="accent-sky-400"
             />
-            <span>Tự đẩy task mới vào bảng Ticket</span>
+            <span>{t(jiraSyncMsgs.autoUpsert)}</span>
           </label>
           <div className="flex justify-end gap-1 pt-0.5">
             <button
@@ -206,14 +208,14 @@ export function VRJiraSyncWidgetBody({ onSendIssueToCenter, onSyncComplete }: VR
               onClick={() => setConfigOpen(false)}
               className="rounded px-2 py-0.5 text-slate-400 hover:text-white"
             >
-              Đóng
+              {t(jiraSyncMsgs.close)}
             </button>
             <button
               type="submit"
               data-testid="jira-sync-save-config"
               className="rounded border border-sky-400/45 bg-sky-500/20 px-2 py-0.5 font-semibold text-white hover:bg-sky-500/32"
             >
-              Lưu
+              {t(jiraSyncMsgs.save)}
             </button>
           </div>
         </form>
@@ -230,12 +232,12 @@ export function VRJiraSyncWidgetBody({ onSendIssueToCenter, onSyncComplete }: VR
         {issues.length === 0 ? (
           <div className="flex flex-col gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] p-2.5 text-[10.5px] leading-relaxed text-slate-300">
             <div className="font-semibold text-slate-100">
-              {state?.tokenConfigured ? "Chưa có task Jira nào được kéo về" : "Chưa kết nối JWT trên máy chủ"}
+              {t(state?.tokenConfigured ? jiraSyncMsgs.emptyConfiguredTitle : jiraSyncMsgs.emptyUnconfiguredTitle)}
             </div>
             <p className="text-slate-400">
               {state?.tokenConfigured
-                ? state.lastDetail || "Bấm Sync ngay để tải task khớp JQL từ RAI MCP."
-                : "Đặt biến môi trường AGENTOS_RAI_MCP_JWT trên máy chủ (tùy chọn AGENTOS_RAI_MCP_URL & AGENTOS_RAI_JIRA_TOOL), sau đó bấm Sync ngay."}
+                ? state.lastDetail || t(jiraSyncMsgs.emptyConfiguredDesc)
+                : t(jiraSyncMsgs.emptyUnconfiguredDesc)}
             </p>
             {state?.mcpUrl && (
               <div className="truncate font-mono text-[9.5px] text-slate-500">{state.mcpUrl}</div>
@@ -266,7 +268,7 @@ export function VRJiraSyncWidgetBody({ onSendIssueToCenter, onSyncComplete }: VR
                         rel="noopener noreferrer"
                         className="rounded border border-white/12 px-1.5 py-0.5 text-[9.5px] text-slate-300 hover:bg-white/10 hover:text-white"
                       >
-                        Mở
+                        {t(jiraSyncMsgs.openExternal)}
                       </a>
                     )}
                     <button
@@ -275,7 +277,7 @@ export function VRJiraSyncWidgetBody({ onSendIssueToCenter, onSyncComplete }: VR
                       data-testid={`jira-dispatch-${issue.key}`}
                       className="rounded border border-sky-400/40 bg-sky-500/18 px-2 py-0.5 text-[9.5px] font-semibold text-sky-100 hover:bg-sky-500/30"
                     >
-                      Giao AI
+                      {t(jiraSyncMsgs.dispatchAi)}
                     </button>
                   </div>
                 </div>
@@ -287,7 +289,11 @@ export function VRJiraSyncWidgetBody({ onSendIssueToCenter, onSyncComplete }: VR
 
       {/* Footer */}
       <div className="flex shrink-0 items-center justify-between border-t border-white/10 pt-1 font-mono text-[9.5px] tabular-nums text-slate-400">
-        <span>{`${issues.length} task · ${state?.autoSyncMin ? `mỗi ${state.autoSyncMin}p` : "thủ công"}`}</span>
+        <span>
+          {state?.autoSyncMin
+            ? t(jiraSyncMsgs.footerAuto, { n: issues.length, m: state.autoSyncMin })
+            : t(jiraSyncMsgs.footerManual, { n: issues.length })}
+        </span>
         {state?.lastSyncAt && (
           <span>
             {new Date(state.lastSyncAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}

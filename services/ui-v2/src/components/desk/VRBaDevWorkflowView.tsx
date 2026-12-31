@@ -1,5 +1,5 @@
-/* eslint-disable formatjs/no-literal-string-in-jsx */
 import { useState } from "react";
+import { t, useLocale } from "@/lib/i18n";
 import type { BaDevThread } from "./vrBaDevSync";
 import {
   BA_DEV_ROLE_MATRIX,
@@ -9,6 +9,7 @@ import {
   getPhaseIndex,
   type BaDevWorkflowPhaseId,
 } from "./vrBaDevWorkflow";
+import { baDevWfMsgs } from "./deskWidgetMessages";
 
 export function BaDevPhaseStepper({
   thread,
@@ -27,6 +28,7 @@ export function BaDevPhaseStepper({
   onReopen: () => void;
   onExportMarkdown: () => void;
 }) {
+  useLocale();
   const currentPhase = deriveThreadWorkflowPhase(thread, messageCount);
   const activeIdx = getPhaseIndex(currentPhase);
   const isBlocked = thread.openBlockerCount > 0;
@@ -54,7 +56,7 @@ export function BaDevPhaseStepper({
           return (
             <div
               key={phase.id}
-              title={`${phase.step}. ${phase.title} · Owner: ${phase.owner} · SLA: ${phase.sla}`}
+              title={t(baDevWfMsgs.phaseTip, { step: phase.step, title: phase.title, owner: phase.owner, sla: phase.sla })}
               className={`flex min-w-0 flex-1 items-center justify-center truncate rounded border px-1 py-0.5 text-[8.5px] font-semibold ${cls}`}
             >
               <span className="truncate">{`${phase.step}.${phase.shortLabel.split(" ")[0]}`}</span>
@@ -66,19 +68,19 @@ export function BaDevPhaseStepper({
       <div className="flex items-center justify-between gap-1 text-[9.5px]">
         <span className="min-w-0 truncate text-slate-400">
           {isBlocked
-            ? `Gate 1: đang kẹt ${thread.openBlockerCount} Blocker`
+            ? t(baDevWfMsgs.blockedStatus, { n: thread.openBlockerCount })
             : isResolved
-              ? "Gate 2: đã nghiệm thu & đóng"
+              ? t(baDevWfMsgs.resolvedStatus)
               : `${BA_DEV_WORKFLOW_PHASES[activeIdx]?.title ?? ""}`}
         </span>
         <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
             onClick={onExportMarkdown}
-            title="Sao chép tóm tắt Decision Log dạng Markdown để dán vào Jira"
+            title={t(baDevWfMsgs.exportTitle)}
             className="rounded border border-white/12 bg-white/[0.04] px-1.5 py-0.5 text-[9px] text-slate-200 hover:bg-white/10"
           >
-            {exported ? "Đã chép MD" : "Xuất Jira"}
+            {t(exported ? baDevWfMsgs.exportedMd : baDevWfMsgs.exportJira)}
           </button>
           {isResolved ? (
             <button
@@ -87,17 +89,17 @@ export function BaDevPhaseStepper({
               onClick={onReopen}
               className="rounded border border-amber-400/35 bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-medium text-amber-200 hover:bg-amber-500/25 disabled:opacity-50"
             >
-              Mở lại
+              {t(baDevWfMsgs.reopen)}
             </button>
           ) : (
             <button
               type="button"
               disabled={busy || isBlocked}
               onClick={onMarkResolved}
-              title={isBlocked ? "Cần chốt hết Blocker trước khi đóng Gate 2" : "Xác nhận nghiệm thu & đóng kênh (Gate 2)"}
+              title={t(isBlocked ? baDevWfMsgs.closeGate2BlockedTitle : baDevWfMsgs.closeGate2Title)}
               className="rounded border border-emerald-400/40 bg-emerald-500/18 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-100 hover:bg-emerald-500/28 disabled:opacity-40"
             >
-              Chốt Gate 2
+              {t(baDevWfMsgs.closeGate2)}
             </button>
           )}
         </div>
@@ -111,6 +113,7 @@ export function BaDevWorkflowBlueprint({
 }: {
   onStartThread?: () => void;
 }) {
+  useLocale();
   const [selectedPhaseId, setSelectedPhaseId] = useState<BaDevWorkflowPhaseId>("gate1_qa");
   const selected =
     BA_DEV_WORKFLOW_PHASES.find((p) => p.id === selectedPhaseId) ?? BA_DEV_WORKFLOW_PHASES[0];
@@ -123,8 +126,8 @@ export function BaDevWorkflowBlueprint({
       {/* Interactive 5-phase pipeline */}
       <div className="space-y-1">
         <div className="flex items-center justify-between">
-          <span className="font-semibold text-slate-100">Luồng 5 giai đoạn · 2 Gate</span>
-          <span className="text-[9.5px] text-slate-400">Bấm từng bước để xem chi tiết</span>
+          <span className="font-semibold text-slate-100">{t(baDevWfMsgs.blueprintHeading)}</span>
+          <span className="text-[9.5px] text-slate-400">{t(baDevWfMsgs.blueprintHint)}</span>
         </div>
         <div className="grid grid-cols-5 gap-1">
           {BA_DEV_WORKFLOW_PHASES.map((phase) => {
@@ -164,15 +167,13 @@ export function BaDevWorkflowBlueprint({
           </span>
         </div>
         <div className="flex items-center justify-between border-y border-white/8 py-1 text-[9.5px]">
-          <span className="text-slate-400">{`SLA: `}
-            <span className="font-mono text-slate-200">{selected.sla}</span>
-          </span>
-          <span className="truncate pl-2 text-emerald-300">{`Exit: ${selected.exitGate}`}</span>
+          <span className="font-mono text-slate-200">{t(baDevWfMsgs.slaLabel, { sla: selected.sla })}</span>
+          <span className="truncate pl-2 text-emerald-300">{t(baDevWfMsgs.exitLabel, { exit: selected.exitGate })}</span>
         </div>
         <ul className="space-y-0.5 text-[10px] text-slate-300">
           {selected.checklist.map((item) => (
             <li key={item} className="flex items-start gap-1.5">
-              <span className="mt-[2px] text-emerald-400">✓</span>
+              <span className="mt-[2px] text-emerald-400">{"✓"}</span>
               <span>{item}</span>
             </li>
           ))}
@@ -181,7 +182,7 @@ export function BaDevWorkflowBlueprint({
 
       {/* SLA & Escalation Rules */}
       <div className="space-y-1">
-        <div className="font-semibold text-slate-200">Quy tắc SLA & Phân loại Q&A</div>
+        <div className="font-semibold text-slate-200">{t(baDevWfMsgs.slaRulesHeading)}</div>
         <div className="space-y-1">
           {BA_DEV_SLA_RULES.map((rule) => {
             const borderCls =
@@ -211,7 +212,7 @@ export function BaDevWorkflowBlueprint({
 
       {/* Role Responsibility Matrix */}
       <div className="space-y-1">
-        <div className="font-semibold text-slate-200">Phân vai trên bàn làm việc</div>
+        <div className="font-semibold text-slate-200">{t(baDevWfMsgs.roleMatrixHeading)}</div>
         <div className="grid grid-cols-1 gap-1">
           {BA_DEV_ROLE_MATRIX.map((r) => (
             <div key={r.role} className="flex items-start gap-2 rounded-md border border-white/8 bg-white/[0.02] px-2 py-1">
@@ -233,7 +234,7 @@ export function BaDevWorkflowBlueprint({
           onClick={onStartThread}
           className="mt-auto shrink-0 rounded-lg border border-sky-400/45 bg-sky-500/22 py-1.5 text-[10.5px] font-semibold text-white hover:bg-sky-500/32"
         >
-          + Mở kênh theo quy trình này
+          {t(baDevWfMsgs.startThreadCta)}
         </button>
       )}
     </div>

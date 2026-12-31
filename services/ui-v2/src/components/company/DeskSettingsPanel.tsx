@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import { defineMessages, t } from "@/lib/i18n";
+import { useRef, useState, useMemo } from "react";
+import { defineMessages, t, useLocale } from "@/lib/i18n";
 import type { BotBubble } from "@/lib/companyTypes";
 import {
   toggleDeskPin,
@@ -7,7 +7,11 @@ import {
   type DeskState,
 } from "@/lib/devDesk";
 
-import type { DeskUserPreferences } from "@/components/desk/vrDeskTools";
+import {
+  exportDeskProfileBackup,
+  importDeskProfileBackup,
+  type DeskUserPreferences,
+} from "@/components/desk/vrDeskTools";
 
 const msgs = defineMessages({
   title: { id: "shell.deskcfg.title", defaultMessage: "Desk OS & Công việc hằng ngày", description: "Tiêu đề mục cài đặt Bàn làm việc Dev" },
@@ -34,6 +38,15 @@ const msgs = defineMessages({
   shortcutSwitch: { id: "shell.deskcfg.sc-switch", defaultMessage: "Mở / thu gọn bảng lệnh nhanh hàng loạt", description: "Mô tả phím tắt Alt+B" },
   shortcutClose: { id: "shell.deskcfg.sc-close", defaultMessage: "Mở nhanh Kho Widget cá nhân", description: "Mô tả phím tắt Alt+W" },
   shortcutGrid: { id: "shell.deskcfg.sc-grid", defaultMessage: "Phóng to / thu gọn khung Task Chat 1–6", description: "Mô tả phím tắt Alt+1..6" },
+  backupTitle: { id: "shell.deskcfg.backup-title", defaultMessage: "Sao lưu & Khôi phục cấu hình (JSON)", description: "Tiêu đề mục sao lưu cấu hình Desk OS" },
+  backupDesc: { id: "shell.deskcfg.backup-desc", defaultMessage: "Xuất toàn bộ tùy chọn, widget, ghi chú, lệnh mẫu, tab chat và preset thành file JSON, hoặc nhập lại để khôi phục ngay.", description: "Mô tả mục sao lưu JSON Desk OS" },
+  backupExportBtn: { id: "shell.deskcfg.backup-export", defaultMessage: "Xuất file JSON", description: "Nút tải xuống file JSON sao lưu" },
+  backupImportBtn: { id: "shell.deskcfg.backup-import", defaultMessage: "Nhập file JSON", description: "Nút chọn file JSON để khôi phục" },
+  backupExportOk: { id: "shell.deskcfg.backup-export-ok", defaultMessage: "Đã xuất tệp sao lưu {file}.", description: "Thông báo xuất JSON thành công" },
+  backupImportOk: { id: "shell.deskcfg.backup-import-ok", defaultMessage: "Đã khôi phục cấu hình Desk OS thành công.", description: "Thông báo nhập JSON thành công" },
+  backupImportErrJson: { id: "shell.deskcfg.backup-err-json", defaultMessage: "Tệp JSON không hợp lệ hoặc bị hỏng.", description: "Lỗi cú pháp JSON khi khôi phục" },
+  backupImportErrVersion: { id: "shell.deskcfg.backup-err-ver", defaultMessage: "Phiên bản tệp sao lưu không được hỗ trợ (cần version 1).", description: "Lỗi sai phiên bản file backup" },
+  backupImportErrPayload: { id: "shell.deskcfg.backup-err-payload", defaultMessage: "Cấu trúc tệp sao lưu không đúng định dạng Desk OS.", description: "Lỗi cấu trúc payload file backup" },
 });
 
 export function DeskSettingsPanel({
@@ -42,14 +55,21 @@ export function DeskSettingsPanel({
   userPrefs,
   onChangeUserPrefs,
   bots,
+  userKey,
+  onBackupRestored,
 }: {
   deskState: DeskState;
   onChangeDeskState: (updater: (prev: DeskState) => DeskState) => void;
   userPrefs?: DeskUserPreferences;
   onChangeUserPrefs?: (updater: (prev: DeskUserPreferences) => DeskUserPreferences) => void;
   bots: BotBubble[];
+  userKey?: string | null;
   onApplyPreset?: (preset: DeskLayoutPreset) => void;
+  onBackupRestored?: () => void;
 }) {
+  useLocale();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [backupStatus, setBackupStatus] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const allRepos = useMemo(() => {
     const set = new Set<string>();
     for (const b of bots) {
@@ -315,6 +335,83 @@ export function DeskSettingsPanel({
             </dd>
           </div>
         </dl>
+      </section>
+
+      {/* JSON Backup & Restore */}
+      <section className="bbgo-card p-5" data-testid="settings-desk-backup-section">
+        <div className="bbgo-card-head">
+          <h3 className="bbgo-text">{t(msgs.backupTitle)}</h3>
+        </div>
+        <p className="mt-1 text-xs bbgo-muted">{t(msgs.backupDesc)}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const bundle = exportDeskProfileBackup(userKey);
+              const datePart = new Date().toISOString().slice(0, 10);
+              const fileName = `desk-os-backup-${datePart}.json`;
+              const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement("a");
+              link.href = url;
+              link.download = fileName;
+              document.body.appendChild(link);
+              link.click();
+              link.remove();
+              URL.revokeObjectURL(url);
+              setBackupStatus({ kind: "ok", text: t(msgs.backupExportOk, { file: fileName }) });
+            }}
+            className="bbgo-chip cursor-pointer"
+            data-testid="settings-desk-export-json"
+          >
+            {t(msgs.backupExportBtn)}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="bbgo-chip cursor-pointer"
+            data-testid="settings-desk-import-btn"
+          >
+            {t(msgs.backupImportBtn)}
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            data-testid="settings-desk-import-json"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (!file) return;
+              void file.text().then((raw) => {
+                const res = importDeskProfileBackup(userKey, raw);
+                if (!res.ok) {
+                  const errMsg =
+                    res.error === "invalid_version"
+                      ? msgs.backupImportErrVersion
+                      : res.error === "invalid_payload"
+                        ? msgs.backupImportErrPayload
+                        : msgs.backupImportErrJson;
+                  setBackupStatus({ kind: "err", text: t(errMsg) });
+                  return;
+                }
+                setBackupStatus({ kind: "ok", text: t(msgs.backupImportOk) });
+                onBackupRestored?.();
+              });
+            }}
+          />
+        </div>
+        {backupStatus && (
+          <p
+            role={backupStatus.kind === "err" ? "alert" : "status"}
+            className={`mt-2.5 text-xs ${backupStatus.kind === "err" ? "text-rose-300" : "text-emerald-300"}`}
+            data-testid="settings-desk-backup-status"
+          >
+            {backupStatus.text}
+          </p>
+        )}
       </section>
     </div>
   );

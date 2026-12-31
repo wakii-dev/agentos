@@ -263,6 +263,58 @@ export function saveTaskChatPanels(userKey: string | null | undefined, panels: T
   }
 }
 
+export const MAX_TASK_CHAT_PRESETS = 12;
+
+export interface TaskChatPreset {
+  id: string;
+  name: string;
+  panels: TaskChatPanelItem[];
+  updatedAt: string;
+}
+
+function presetsStorageKey(userKey?: string | null): string {
+  return `agentos.desk_os.presets.v1.${(userKey || "anon").trim().toLowerCase()}`;
+}
+
+export function sanitizeTaskChatPresets(raw: unknown): TaskChatPreset[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: TaskChatPreset[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Partial<TaskChatPreset>;
+    if (typeof rec.id !== "string" || !rec.id.trim() || seen.has(rec.id)) continue;
+    if (typeof rec.name !== "string" || !rec.name.trim()) continue;
+    seen.add(rec.id);
+    out.push({
+      id: rec.id.trim().slice(0, 64),
+      name: rec.name.trim().slice(0, 60),
+      panels: sanitizeTaskChatPanels(rec.panels).slice(0, MAX_VISIBLE_TASK_CHATS),
+      updatedAt: typeof rec.updatedAt === "string" && rec.updatedAt ? rec.updatedAt : new Date().toISOString(),
+    });
+    if (out.length >= MAX_TASK_CHAT_PRESETS) break;
+  }
+  return out;
+}
+
+export function loadTaskChatPresets(userKey?: string | null): TaskChatPreset[] {
+  try {
+    const raw = window.localStorage.getItem(presetsStorageKey(userKey));
+    if (!raw) return [];
+    return sanitizeTaskChatPresets(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+export function saveTaskChatPresets(userKey: string | null | undefined, presets: TaskChatPreset[]): void {
+  try {
+    window.localStorage.setItem(presetsStorageKey(userKey), JSON.stringify(presets.slice(0, MAX_TASK_CHAT_PRESETS)));
+  } catch {
+    /* ignore quota errors */
+  }
+}
+
 /* -------------------------------------------------------------------------- */
 /* macOS Sonoma-style Home Screen Widget Desktop Configuration                */
 /* -------------------------------------------------------------------------- */

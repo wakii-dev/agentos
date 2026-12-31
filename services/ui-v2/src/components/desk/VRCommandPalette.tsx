@@ -1,7 +1,8 @@
-/* eslint-disable formatjs/no-literal-string-in-jsx */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { t, useLocale } from "@/lib/i18n";
 import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
 import type { TicketBoardRow } from "@/lib/session";
+import { cmdPaletteMsgs } from "./deskWidgetMessages";
 
 export interface PaletteAction {
   id: string;
@@ -38,6 +39,7 @@ export function VRCommandPalette({
   onSelectTicket,
   onSelectTask,
 }: VRCommandPaletteProps) {
+  useLocale();
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -59,7 +61,7 @@ export function VRCommandPalette({
       if (match(`${b.name} ${b.id} ${b.repo} ${b.kind} ${b.status}`)) {
         out.push({
           id: `bot-${b.id}`,
-          group: "Agent / Bot",
+          group: t(cmdPaletteMsgs.groupBot),
           title: b.name,
           subtitle: `${b.kind} · ${b.status}${b.repo ? ` · ${b.repo}` : ""}`,
           run: () => onSelectBot(b.id),
@@ -70,7 +72,7 @@ export function VRCommandPalette({
       if (match(`${g.question} ${g.botName ?? ""} ${g.gateId}`)) {
         out.push({
           id: `gate-${g.gateId}`,
-          group: "Gate chờ duyệt",
+          group: t(cmdPaletteMsgs.groupGate),
           title: g.question,
           subtitle: g.botName ?? g.gateId,
           run: () => onSelectGate(g),
@@ -81,7 +83,7 @@ export function VRCommandPalette({
       if (match(`${tk.title} ${tk.taskId} ${tk.botName ?? ""} ${tk.status}`)) {
         out.push({
           id: `task-${tk.taskId}`,
-          group: "Task",
+          group: t(cmdPaletteMsgs.groupTask),
           title: tk.title || tk.taskId,
           subtitle: `${tk.status}${tk.botName ? ` · ${tk.botName}` : ""}`,
           run: () => onSelectTask(tk),
@@ -92,7 +94,7 @@ export function VRCommandPalette({
       if (match(`${row.title} ${row.id} ${row.botName ?? ""} ${row.status}`)) {
         out.push({
           id: `ticket-${row.id}`,
-          group: "Ticket",
+          group: t(cmdPaletteMsgs.groupTicket),
           title: row.title || row.id,
           subtitle: `${row.status}${row.botName ? ` · ${row.botName}` : ""}`,
           run: () => onSelectTicket(row.id),
@@ -127,17 +129,17 @@ export function VRCommandPalette({
                 onClose();
               }
             }}
-            placeholder="Tìm nhanh bot, task, gate, ticket hoặc lệnh…"
+            placeholder={t(cmdPaletteMsgs.placeholder)}
             className="min-w-0 flex-1 bg-transparent text-xs text-slate-100 placeholder:text-slate-500 outline-none"
             data-testid="vr-palette-input"
           />
           <kbd className="rounded border border-white/15 bg-white/6 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
-            Esc
+            {t(cmdPaletteMsgs.escKey)}
           </kbd>
         </div>
         <div className="max-h-[54vh] overflow-y-auto p-1.5">
           {items.length === 0 ? (
-            <p className="py-6 text-center text-xs text-slate-500">Không tìm thấy kết quả phù hợp.</p>
+            <p className="py-6 text-center text-xs text-slate-500">{t(cmdPaletteMsgs.empty)}</p>
           ) : (
             items.map((item) => (
               <button

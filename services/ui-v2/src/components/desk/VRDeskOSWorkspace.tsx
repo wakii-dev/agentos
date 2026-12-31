@@ -19,6 +19,8 @@ import {
   linkTaskPanelBot,
   loadHomeDesktopConfig,
   loadTaskChatPanels,
+  loadTaskChatPresets,
+  MAX_TASK_CHAT_PRESETS,
   MAX_VISIBLE_TASK_CHATS,
   minimizeTaskChatPanel,
   openTaskChatPanel,
@@ -26,9 +28,11 @@ import {
   restoreTaskChatPanel,
   saveHomeDesktopConfig,
   saveTaskChatPanels,
+  saveTaskChatPresets,
   setTaskPanelTab,
   type HomeDesktopConfig,
   type TaskChatPanelItem,
+  type TaskChatPreset,
   type TaskChatSource,
   type TaskChatTabId,
 } from "./vrTaskChatGrid";
@@ -77,6 +81,8 @@ export interface VRDeskOSWorkspaceProps {
   onDeleteCustomWidgetDef?: (id: string) => void;
   panels?: TaskChatPanelItem[];
   onChangePanels?: (updater: (prev: TaskChatPanelItem[]) => TaskChatPanelItem[]) => void;
+  taskChatPresets?: TaskChatPreset[];
+  onChangeTaskChatPresets?: (updater: (prev: TaskChatPreset[]) => TaskChatPreset[]) => void;
   homeConfig?: HomeDesktopConfig;
   onChangeHomeConfig?: (updater: (prev: HomeDesktopConfig) => HomeDesktopConfig) => void;
   openWidgetPickerSignal?: number;
@@ -175,6 +181,8 @@ export function VRDeskOSWorkspace({
   onDeleteCustomWidgetDef,
   panels: controlledPanels,
   onChangePanels: onControlledPanelsChange,
+  taskChatPresets: controlledPresets,
+  onChangeTaskChatPresets: onControlledPresetsChange,
   homeConfig: controlledHomeConfig,
   onChangeHomeConfig: onControlledHomeConfigChange,
   openWidgetPickerSignal = 0,
@@ -200,13 +208,28 @@ export function VRDeskOSWorkspace({
     },
     [onControlledPanelsChange],
   );
+  const [localPresets, setLocalPresets] = useState<TaskChatPreset[]>(() => loadTaskChatPresets(userKey));
+  const taskChatPresets = controlledPresets ?? localPresets;
+  const setTaskChatPresets = useCallback(
+    (updater: (prev: TaskChatPreset[]) => TaskChatPreset[]) => {
+      if (onControlledPresetsChange) {
+        onControlledPresetsChange(updater);
+      } else {
+        setLocalPresets(updater);
+      }
+    },
+    [onControlledPresetsChange],
+  );
   const [screen, setScreen] = useState<DeskOSScreen>(
     () => initialScreen ?? (panels.some((p) => !p.minimized) ? "work" : "home"),
   );
   const [localHomeConfig, setLocalHomeConfig] = useState<HomeDesktopConfig>(() => loadHomeDesktopConfig(userKey));
   const [localCustomDefs, setLocalCustomDefs] = useState<CustomWidgetDefinition[]>([]);
   const [maximizedId, setMaximizedId] = useState<string | null>(null);
+  const [activeMobilePanelId, setActiveMobilePanelId] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [presetsOpen, setPresetsOpen] = useState(false);
+  const [newPresetName, setNewPresetName] = useState("");
   const [addKind, setAddKind] = useState<"firebase" | "ai">("firebase");
   const [addSearch, setAddSearch] = useState("");
   const [newTitle, setNewTitle] = useState("");
@@ -222,6 +245,7 @@ export function VRDeskOSWorkspace({
   const [teamPrefills, setTeamPrefills] = useState<Record<string, ExternalTeamPrefill>>({});
   const [refreshTicks, setRefreshTicks] = useState<Record<string, number>>({});
   const addMenuRef = useRef<HTMLDivElement>(null);
+  const presetsMenuRef = useRef<HTMLDivElement>(null);
 
   const effectiveCustomDefs = customWidgetDefs ?? localCustomDefs;
   const effectiveHomeConfig = controlledHomeConfig ?? localHomeConfig;
@@ -250,6 +274,12 @@ export function VRDeskOSWorkspace({
   }, [controlledHomeConfig, localHomeConfig, userKey]);
 
   useEffect(() => {
+    if (!controlledPresets) {
+      saveTaskChatPresets(userKey, localPresets);
+    }
+  }, [controlledPresets, localPresets, userKey]);
+
+  useEffect(() => {
     if (openWidgetPickerSignal > 0) {
       setScreen("home");
     }
@@ -262,20 +292,29 @@ export function VRDeskOSWorkspace({
   }, [bots, selectedBotId]);
 
   useEffect(() => {
-    if (!addOpen) return undefined;
+    if (!addOpen && !presetsOpen) return undefined;
     const onDocClick = (e: MouseEvent) => {
-      if (addMenuRef.current && !addMenuRef.current.contains(e.target as Node)) {
+      if (addOpen && addMenuRef.current && !addMenuRef.current.contains(e.target as Node)) {
         setAddOpen(false);
+      }
+      if (presetsOpen && presetsMenuRef.current && !presetsMenuRef.current.contains(e.target as Node)) {
+        setPresetsOpen(false);
       }
     };
     window.addEventListener("click", onDocClick);
     return () => window.removeEventListener("click", onDocClick);
-  }, [addOpen]);
+  }, [addOpen, presetsOpen]);
 
   const { visible, minimized, placement } = useMemo(
     () => partitionTaskChatPanels(panels),
     [panels],
   );
+
+  const effectiveMobilePanelId = useMemo(() => {
+    if (maximizedId && visible.some((p) => p.id === maximizedId)) return maximizedId;
+    if (activeMobilePanelId && visible.some((p) => p.id === activeMobilePanelId)) return activeMobilePanelId;
+    return visible[0]?.id ?? null;
+  }, [activeMobilePanelId, maximizedId, visible]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -290,6 +329,8 @@ export function VRDeskOSWorkspace({
       if (e.key === "Escape") {
         if (addOpen) {
           setAddOpen(false);
+        } else if (presetsOpen) {
+          setPresetsOpen(false);
         } else if (maximizedId) {
           setMaximizedId(null);
         }
@@ -313,7 +354,7 @@ export function VRDeskOSWorkspace({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [addOpen, maximizedId, setPanels, visible]);
+  }, [addOpen, maximizedId, presetsOpen, setPanels, visible]);
 
   const filteredKnownThreads = useMemo(() => {
     const q = addSearch.trim().toLowerCase();
@@ -700,11 +741,146 @@ export function VRDeskOSWorkspace({
             </span>
           )}
 
+          <div ref={presetsMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setAddOpen(false);
+                setPresetsOpen((v) => !v);
+              }}
+              title={t(deskOsMsgs.presetsBtnTitle)}
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-white/14 bg-white/[0.04] px-2.5 text-[11px] font-medium text-slate-200 whitespace-nowrap transition-colors hover:bg-white/[0.1]"
+              data-testid="desk-os-presets-btn"
+            >
+              <span>{t(deskOsMsgs.presetsBtn)}</span>
+              {taskChatPresets.length > 0 && (
+                <span className="font-mono text-[10px] tabular-nums text-sky-300">
+                  {taskChatPresets.length}
+                </span>
+              )}
+            </button>
+
+            {presetsOpen && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute right-0 top-full z-40 mt-1.5 w-72 rounded-xl border border-white/12 bg-[#0d1424] p-3 shadow-2xl"
+                data-testid="desk-os-presets-menu"
+              >
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-slate-100">
+                    {t(deskOsMsgs.presetsHeading)}
+                  </span>
+                  <span className="font-mono text-[10px] tabular-nums text-slate-400">
+                    {`${taskChatPresets.length}/${MAX_TASK_CHAT_PRESETS}`}
+                  </span>
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const trimmed = newPresetName.trim();
+                    if (!trimmed || visible.length === 0) return;
+                    if (taskChatPresets.length >= MAX_TASK_CHAT_PRESETS) {
+                      onNotify?.(t(deskOsMsgs.presetsMaxToast, { max: MAX_TASK_CHAT_PRESETS }));
+                      return;
+                    }
+                    const nextPreset: TaskChatPreset = {
+                      id: `preset_${Date.now()}`,
+                      name: trimmed.slice(0, 60),
+                      panels: visible.slice(0, MAX_VISIBLE_TASK_CHATS).map((p) => ({
+                        ...p,
+                        minimized: false,
+                      })),
+                      updatedAt: new Date().toISOString(),
+                    };
+                    setTaskChatPresets((prev) => [nextPreset, ...prev].slice(0, MAX_TASK_CHAT_PRESETS));
+                    setNewPresetName("");
+                    onNotify?.(t(deskOsMsgs.presetsSavedToast, { name: nextPreset.name, n: nextPreset.panels.length }));
+                  }}
+                  className="mb-2.5 flex items-center gap-1.5"
+                >
+                  <input
+                    value={newPresetName}
+                    onChange={(e) => setNewPresetName(e.target.value)}
+                    placeholder={t(deskOsMsgs.presetsNamePh)}
+                    className="min-w-0 flex-1 rounded-md border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] text-slate-100 placeholder:text-slate-500 outline-none focus:border-sky-400/60"
+                    data-testid="desk-os-preset-name-input"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!newPresetName.trim() || visible.length === 0}
+                    className="shrink-0 rounded-md border border-sky-400/45 bg-sky-500/20 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-sky-500/30 disabled:opacity-40"
+                    data-testid="desk-os-preset-save-btn"
+                  >
+                    {t(deskOsMsgs.presetsSaveBtn)}
+                  </button>
+                </form>
+
+                {taskChatPresets.length === 0 ? (
+                  <p className="py-2 text-[11px] leading-relaxed text-slate-400" data-testid="desk-os-presets-empty">
+                    {t(deskOsMsgs.presetsEmpty)}
+                  </p>
+                ) : (
+                  <div className="max-h-56 space-y-1 overflow-y-auto">
+                    {taskChatPresets.map((preset) => (
+                      <div
+                        key={preset.id}
+                        className="flex items-center gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.03] px-2 py-1.5"
+                        data-testid={`desk-os-preset-row-${preset.id}`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const cloned = preset.panels.slice(0, MAX_VISIBLE_TASK_CHATS).map((p, i) => ({
+                              ...p,
+                              minimized: false,
+                              lastActiveAt: Date.now() + i,
+                            }));
+                            setPanels(() => cloned);
+                            setMaximizedId(null);
+                            setActiveMobilePanelId(cloned[0]?.id ?? null);
+                            setScreen("work");
+                            setPresetsOpen(false);
+                            onNotify?.(t(deskOsMsgs.presetsAppliedToast, { name: preset.name }));
+                          }}
+                          className="min-w-0 flex-1 text-left"
+                          data-testid={`desk-os-preset-apply-${preset.id}`}
+                        >
+                          <div className="truncate text-[11px] font-medium text-slate-100 hover:text-sky-200">
+                            {preset.name}
+                          </div>
+                          <div className="font-mono text-[10px] tabular-nums text-slate-400">
+                            {t(deskOsMsgs.presetsCount, { n: preset.panels.length })}
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTaskChatPresets((prev) => prev.filter((item) => item.id !== preset.id));
+                            onNotify?.(t(deskOsMsgs.presetsDeletedToast, { name: preset.name }));
+                          }}
+                          aria-label={t(deskOsMsgs.presetsDeleteAria, { name: preset.name })}
+                          title={t(deskOsMsgs.presetsDeleteAria, { name: preset.name })}
+                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-xs text-slate-400 hover:bg-rose-500/20 hover:text-rose-200"
+                          data-testid={`desk-os-preset-delete-${preset.id}`}
+                        >
+                          {"×"}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           <div ref={addMenuRef} className="relative">
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
+                setPresetsOpen(false);
                 setAddOpen((v) => !v);
               }}
               className="inline-flex h-7 items-center gap-1 rounded-md border border-sky-400/45 bg-sky-500/18 px-2.5 text-[11px] font-medium text-sky-50 whitespace-nowrap transition-colors hover:bg-sky-500/28"
@@ -1016,34 +1192,79 @@ export function VRDeskOSWorkspace({
               </div>
             </div>
           ) : (
-            <div
-              className={`grid min-h-0 flex-1 grid-cols-6 gap-2.5 overflow-hidden ${gridRowsClass}`}
-              data-testid="desk-os-chat-grid"
-              data-layout-count={visible.length}
-            >
-              {renderedPanels.map((panel, idx) => {
-                const isMax = maximizedId === panel.id;
-                const span = isMax ? 6 : placement.colSpans[idx] ?? 2;
-                const spanClass = getColSpanClass(span);
-                const meta = sourceBadgeMeta(panel.source);
-                const bot = panel.botId ? botMap.get(panel.botId) : bots[0];
-                const botGates = bot
-                  ? gates.filter((g) => (g.botId ? (sessionToBotId.get(g.botId) ?? g.botId) : null) === bot.id)
-                  : [];
-                const canPromoteBottom =
-                  !isMax && visible.length === 4 && idx < 3;
+            <>
+              {/* Mobile horizontal tab switcher (< md): shows one full-width chat at a time */}
+              {visible.length > 1 && (
+                <div
+                  role="tablist"
+                  aria-label={t(deskOsMsgs.mobileTabsAria)}
+                  data-testid="desk-os-mobile-panel-tabs"
+                  className="mb-2 flex shrink-0 items-center gap-1.5 overflow-x-auto pb-0.5 md:hidden"
+                >
+                  {visible.map((panel) => {
+                    const isActive = panel.id === effectiveMobilePanelId;
+                    const meta = sourceBadgeMeta(panel.source);
+                    return (
+                      <button
+                        key={panel.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        onClick={() => setActiveMobilePanelId(panel.id)}
+                        data-testid={`desk-os-mobile-tab-${panel.id}`}
+                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                          isActive
+                            ? "border-sky-400/50 bg-sky-500/20 text-white"
+                            : "border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]"
+                        }`}
+                      >
+                        <span className={`font-mono text-[9px] font-semibold ${meta.chip}`}>
+                          {meta.label}
+                        </span>
+                        <span className="max-w-[140px] truncate">
+                          {panel.jiraKey ? `${panel.jiraKey} · ${panel.title}` : panel.title}
+                        </span>
+                        {(panel.openBlockers ?? 0) > 0 && (
+                          <span className="font-mono text-[9.5px] font-semibold tabular-nums text-rose-300">
+                            {panel.openBlockers}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
-                const activeTab = getTaskPanelTab(panel);
+              <div
+                className={`grid min-h-0 flex-1 grid-cols-6 gap-2.5 overflow-hidden ${gridRowsClass}`}
+                data-testid="desk-os-chat-grid"
+                data-layout-count={visible.length}
+              >
+                {renderedPanels.map((panel, idx) => {
+                  const isMax = maximizedId === panel.id;
+                  const isMobileActive = panel.id === effectiveMobilePanelId;
+                  const span = isMax ? 6 : placement.colSpans[idx] ?? 2;
+                  const spanClass = getColSpanClass(span);
+                  const meta = sourceBadgeMeta(panel.source);
+                  const bot = panel.botId ? botMap.get(panel.botId) : bots[0];
+                  const botGates = bot
+                    ? gates.filter((g) => (g.botId ? (sessionToBotId.get(g.botId) ?? g.botId) : null) === bot.id)
+                    : [];
+                  const canPromoteBottom =
+                    !isMax && visible.length === 4 && idx < 3;
 
-                return (
-                  <section
-                    key={panel.id}
-                    onPointerDown={() => handleTouchPanel(panel.id)}
-                    className={`flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-white/[0.1] bg-[#0b1120]/92 ${spanClass}`}
-                    data-testid={`desk-os-panel-${panel.id}`}
-                    data-col-span={span}
-                    data-active-tab={activeTab}
-                  >
+                  const activeTab = getTaskPanelTab(panel);
+
+                  return (
+                    <section
+                      key={panel.id}
+                      onPointerDown={() => handleTouchPanel(panel.id)}
+                      className={`${isMobileActive ? "flex" : "hidden md:flex"} min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-white/[0.1] bg-[#0b1120]/92 ${spanClass}`}
+                      data-testid={`desk-os-panel-${panel.id}`}
+                      data-col-span={span}
+                      data-active-tab={activeTab}
+                      data-mobile-active={isMobileActive ? "true" : "false"}
+                    >
                     {/* Compact Task Chat Header */}
                     <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-white/[0.02] px-2.5">
                       <div className="flex min-w-0 items-center gap-1.5">
@@ -1247,7 +1468,8 @@ export function VRDeskOSWorkspace({
                   </section>
                 );
               })}
-            </div>
+              </div>
+            </>
           )}
         </main>
       )}

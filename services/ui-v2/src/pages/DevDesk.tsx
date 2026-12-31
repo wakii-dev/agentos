@@ -29,6 +29,7 @@ export function DevDesk({
   onChangeDeskState,
   userPrefs,
   onChangeUserPrefs,
+  backupVersion,
   onResolveGate,
   onOpenTicket,
   onJump3D,
@@ -51,6 +52,7 @@ export function DevDesk({
     updater: (prev: DeskUserPreferences) => DeskUserPreferences,
     options?: { bumpLocalTimestamp?: boolean },
   ) => void;
+  backupVersion?: number;
   onResolveGate: (gate: PendingGate, resolution: string, note?: string) => Promise<void>;
   onOpenTicket: (ticketId: string) => void;
   onJump3D: (botId: string) => void;
@@ -111,6 +113,7 @@ export function DevDesk({
         deskState={deskState}
         userPrefs={userPrefs}
         onChangeUserPrefs={onChangeUserPrefs}
+        backupVersion={backupVersion}
         busyTaskId={busyId}
         onChangeDeskState={onChangeDeskState}
         onTogglePinBot={(botId) =>

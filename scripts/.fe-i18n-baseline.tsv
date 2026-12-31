@@ -9,14 +9,8 @@ services/ui-v2/src/components/company/SessionPanel.tsx	7
 services/ui-v2/src/components/company/SimulationOrchestrator.tsx	15
 services/ui-v2/src/components/company/TelemetryPiP.tsx	5
 services/ui-v2/src/components/company/WebhookSettingsPanel.tsx	19
-services/ui-v2/src/components/desk/VRBaDevChatWidgetBody.tsx	73
-services/ui-v2/src/components/desk/VRBaDevWorkflowView.tsx	14
-services/ui-v2/src/components/desk/VRBulkCommandLauncher.tsx	46
-services/ui-v2/src/components/desk/VRCommandPalette.tsx	3
-services/ui-v2/src/components/desk/VRDeskBriefingModal.tsx	12
+services/ui-v2/src/components/desk/VRBaDevChatWidgetBody.tsx	7
 services/ui-v2/src/components/desk/VRDeskOSWorkspace.tsx	2
-services/ui-v2/src/components/desk/VRDeskPromptLibraryModal.tsx	34
-services/ui-v2/src/components/desk/VRJiraSyncWidgetBody.tsx	30
 services/ui-v2/src/components/desk/vrBaDevSync.ts	39
 services/ui-v2/src/components/desk/vrBaDevWorkflow.ts	69
 services/ui-v2/src/components/desk/vrDeskTools.ts	45

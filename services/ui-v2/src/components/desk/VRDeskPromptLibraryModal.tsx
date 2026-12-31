@@ -1,10 +1,11 @@
-/* eslint-disable formatjs/no-literal-string-in-jsx */
 import { useMemo, useState } from "react";
+import { t, useLocale } from "@/lib/i18n";
 import {
   DEFAULT_PROMPT_CATEGORIES,
   DEFAULT_QUICK_PROMPTS,
   type DeskQuickPrompt,
 } from "./vrDeskTools";
+import { promptLibMsgs } from "./deskWidgetMessages";
 
 interface VRDeskPromptLibraryModalProps {
   open: boolean;
@@ -15,11 +16,11 @@ interface VRDeskPromptLibraryModalProps {
 }
 
 const VARIABLES = [
-  { token: "{bot}", desc: "Tên agent đang mở" },
-  { token: "{task}", desc: "Task đang chạy" },
-  { token: "{user}", desc: "Tên hiển thị của bạn" },
-  { token: "{date}", desc: "Ngày hôm nay" },
-  { token: "{time}", desc: "Giờ hiện tại" },
+  { token: "{bot}", descMsg: promptLibMsgs.varBot },
+  { token: "{task}", descMsg: promptLibMsgs.varTask },
+  { token: "{user}", descMsg: promptLibMsgs.varUser },
+  { token: "{date}", descMsg: promptLibMsgs.varDate },
+  { token: "{time}", descMsg: promptLibMsgs.varTime },
 ];
 
 export function VRDeskPromptLibraryModal({
@@ -29,11 +30,12 @@ export function VRDeskPromptLibraryModal({
   onSavePrompts,
   onUsePrompt,
 }: VRDeskPromptLibraryModalProps) {
+  useLocale();
   const [search, setSearch] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("Tất cả");
+  const [categoryFilter, setCategoryFilter] = useState("__all__");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftLabel, setDraftLabel] = useState("");
-  const [draftCategory, setDraftCategory] = useState("Chung");
+  const [draftCategory, setDraftCategory] = useState(() => DEFAULT_PROMPT_CATEGORIES[0]);
   const [draftPrompt, setDraftPrompt] = useState("");
 
   const categories = useMemo(() => {
@@ -41,13 +43,13 @@ export function VRDeskPromptLibraryModal({
     prompts.forEach((p) => {
       if (p.category) set.add(p.category);
     });
-    return ["Tất cả", ...Array.from(set)];
+    return ["__all__", ...Array.from(set)];
   }, [prompts]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return prompts.filter((p) => {
-      if (categoryFilter !== "Tất cả" && (p.category || "Chung") !== categoryFilter) return false;
+      if (categoryFilter !== "__all__" && (p.category || DEFAULT_PROMPT_CATEGORIES[0]) !== categoryFilter) return false;
       if (!q) return true;
       return `${p.label} ${p.category ?? ""} ${p.prompt}`.toLowerCase().includes(q);
     });
@@ -58,14 +60,14 @@ export function VRDeskPromptLibraryModal({
   const startNew = () => {
     setEditingId("__new__");
     setDraftLabel("");
-    setDraftCategory("Chung");
+    setDraftCategory(DEFAULT_PROMPT_CATEGORIES[0]);
     setDraftPrompt("");
   };
 
   const startEdit = (item: DeskQuickPrompt) => {
     setEditingId(item.id);
     setDraftLabel(item.label);
-    setDraftCategory(item.category || "Chung");
+    setDraftCategory(item.category || DEFAULT_PROMPT_CATEGORIES[0]);
     setDraftPrompt(item.prompt);
   };
 
@@ -77,7 +79,7 @@ export function VRDeskPromptLibraryModal({
       const created: DeskQuickPrompt = {
         id: `qp_${Date.now()}`,
         label,
-        category: draftCategory.trim() || "Chung",
+        category: draftCategory.trim() || DEFAULT_PROMPT_CATEGORIES[0],
         prompt,
       };
       onSavePrompts([created, ...prompts]);
@@ -85,7 +87,7 @@ export function VRDeskPromptLibraryModal({
       onSavePrompts(
         prompts.map((p) =>
           p.id === editingId
-            ? { ...p, label, category: draftCategory.trim() || "Chung", prompt }
+            ? { ...p, label, category: draftCategory.trim() || DEFAULT_PROMPT_CATEGORIES[0], prompt }
             : p,
         ),
       );
@@ -101,8 +103,8 @@ export function VRDeskPromptLibraryModal({
   const handleDuplicate = (item: DeskQuickPrompt) => {
     const copy: DeskQuickPrompt = {
       id: `qp_${Date.now()}`,
-      label: `${item.label} (bản sao)`,
-      category: item.category || "Chung",
+      label: `${item.label} ${t(promptLibMsgs.duplicateSuffix)}`,
+      category: item.category || DEFAULT_PROMPT_CATEGORIES[0],
       prompt: item.prompt,
     };
     onSavePrompts([copy, ...prompts]);
@@ -123,7 +125,7 @@ export function VRDeskPromptLibraryModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#04070f]/75 p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Thư viện lệnh mẫu nhanh"
+      aria-label={t(promptLibMsgs.aria)}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -132,9 +134,9 @@ export function VRDeskPromptLibraryModal({
       <div className="flex max-h-[84vh] w-full max-w-[780px] flex-col overflow-hidden rounded-2xl border border-slate-300/15 bg-[#0b1120] shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-200/10 px-4 py-3">
           <div>
-            <h2 className="text-sm font-semibold text-slate-100">Thư viện lệnh mẫu cá nhân</h2>
+            <h2 className="text-sm font-semibold text-slate-100">{t(promptLibMsgs.title)}</h2>
             <p className="mt-0.5 text-[11px] text-slate-400">
-              Lưu riêng theo tài khoản của bạn. Hỗ trợ biến động như {"{bot}"}, {"{task}"}, {"{date}"}.
+              {t(promptLibMsgs.subtitle)}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -143,7 +145,7 @@ export function VRDeskPromptLibraryModal({
               onClick={() => onSavePrompts([...DEFAULT_QUICK_PROMPTS])}
               className="rounded-lg border border-slate-200/12 bg-white/[0.03] px-2.5 py-1 text-[11px] text-slate-300 hover:bg-white/10 hover:text-white"
             >
-              Khôi phục mặc định
+              {t(promptLibMsgs.resetDefaults)}
             </button>
             <button
               type="button"
@@ -151,15 +153,15 @@ export function VRDeskPromptLibraryModal({
               className="rounded-lg border border-sky-400/45 bg-sky-500/20 px-2.5 py-1 text-[11px] font-medium text-sky-50 hover:bg-sky-500/30"
               data-testid="vr-prompt-new-btn"
             >
-              + Thêm mẫu mới
+              {t(promptLibMsgs.addNew)}
             </button>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Đóng thư viện lệnh mẫu"
+              aria-label={t(promptLibMsgs.closeAria)}
               className="rounded-lg px-2 py-1 text-base text-slate-400 hover:bg-white/10 hover:text-white"
             >
-              ×
+              {"×"}
             </button>
           </div>
         </div>
@@ -170,7 +172,7 @@ export function VRDeskPromptLibraryModal({
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm lệnh mẫu…"
+              placeholder={t(promptLibMsgs.searchPh)}
               className="w-full rounded-lg border border-slate-200/12 bg-[#0f172a] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 outline-none focus:border-sky-400/60"
             />
             <div className="flex flex-wrap gap-1">
@@ -185,14 +187,14 @@ export function VRDeskPromptLibraryModal({
                       : "border-slate-200/10 bg-white/[0.02] text-slate-400 hover:text-slate-200"
                   }`}
                 >
-                  {cat}
+                  {cat === "__all__" ? t(promptLibMsgs.allCat) : cat}
                 </button>
               ))}
             </div>
 
             <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1">
               {filtered.length === 0 ? (
-                <p className="py-6 text-center text-xs text-slate-500">Không có mẫu lệnh phù hợp.</p>
+                <p className="py-6 text-center text-xs text-slate-500">{t(promptLibMsgs.empty)}</p>
               ) : (
                 filtered.map((item) => (
                   <div
@@ -206,24 +208,24 @@ export function VRDeskPromptLibraryModal({
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0">
                         <span className="text-xs font-semibold text-slate-100">{item.label}</span>
-                        <span className="ml-2 text-[10px] text-slate-400">{item.category || "Chung"}</span>
+                        <span className="ml-2 text-[10px] text-slate-400">{item.category || t(promptLibMsgs.defaultCat)}</span>
                       </div>
                       <div className="flex shrink-0 items-center gap-0.5">
                         <button
                           type="button"
                           onClick={() => handleMove(item.id, -1)}
-                          title="Đưa lên"
+                          title={t(promptLibMsgs.moveUp)}
                           className="rounded px-1 text-[11px] text-slate-400 hover:bg-white/10 hover:text-white"
                         >
-                          ↑
+                          {"↑"}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleMove(item.id, 1)}
-                          title="Đưa xuống"
+                          title={t(promptLibMsgs.moveDown)}
                           className="rounded px-1 text-[11px] text-slate-400 hover:bg-white/10 hover:text-white"
                         >
-                          ↓
+                          {"↓"}
                         </button>
                       </div>
                     </div>
@@ -237,28 +239,28 @@ export function VRDeskPromptLibraryModal({
                         }}
                         className="rounded-md border border-sky-400/40 bg-sky-500/18 px-2 py-0.5 text-[10.5px] font-medium text-sky-100 hover:bg-sky-500/28"
                       >
-                        Dùng ngay
+                        {t(promptLibMsgs.useNow)}
                       </button>
                       <button
                         type="button"
                         onClick={() => startEdit(item)}
                         className="rounded-md border border-slate-200/12 bg-white/[0.04] px-2 py-0.5 text-[10.5px] text-slate-200 hover:bg-white/10"
                       >
-                        Sửa
+                        {t(promptLibMsgs.edit)}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleDuplicate(item)}
                         className="rounded-md border border-slate-200/10 px-2 py-0.5 text-[10.5px] text-slate-400 hover:bg-white/8 hover:text-slate-100"
                       >
-                        Nhân bản
+                        {t(promptLibMsgs.duplicate)}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleDelete(item.id)}
                         className="ml-auto rounded-md px-2 py-0.5 text-[10.5px] text-slate-400 hover:bg-rose-500/20 hover:text-rose-200"
                       >
-                        Xóa
+                        {t(promptLibMsgs.remove)}
                       </button>
                     </div>
                   </div>
@@ -272,20 +274,20 @@ export function VRDeskPromptLibraryModal({
             {editingId ? (
               <>
                 <div className="text-xs font-semibold text-slate-100">
-                  {editingId === "__new__" ? "Tạo lệnh mẫu mới" : "Chỉnh sửa lệnh mẫu"}
+                  {t(editingId === "__new__" ? promptLibMsgs.editorNew : promptLibMsgs.editorEdit)}
                 </div>
                 <label className="flex flex-col gap-1 text-[11px] text-slate-300">
-                  <span>Tên nút ngắn gọn</span>
+                  <span>{t(promptLibMsgs.fieldLabel)}</span>
                   <input
                     value={draftLabel}
                     onChange={(e) => setDraftLabel(e.target.value)}
-                    placeholder="vd: Kiểm tra PR"
+                    placeholder={t(promptLibMsgs.fieldLabelPh)}
                     className="rounded-lg border border-slate-200/14 bg-[#0f172a] px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-400/60"
                     data-testid="vr-prompt-label-input"
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-[11px] text-slate-300">
-                  <span>Nhóm phân loại</span>
+                  <span>{t(promptLibMsgs.fieldCategory)}</span>
                   <input
                     list="vr-prompt-categories"
                     value={draftCategory}
@@ -299,24 +301,24 @@ export function VRDeskPromptLibraryModal({
                   </datalist>
                 </label>
                 <label className="flex flex-col gap-1 text-[11px] text-slate-300">
-                  <span>Nội dung lệnh</span>
+                  <span>{t(promptLibMsgs.fieldBody)}</span>
                   <textarea
                     rows={5}
                     value={draftPrompt}
                     onChange={(e) => setDraftPrompt(e.target.value)}
-                    placeholder="Nhập câu lệnh mẫu…"
+                    placeholder={t(promptLibMsgs.fieldBodyPh)}
                     className="resize-y rounded-lg border border-slate-200/14 bg-[#0f172a] px-2.5 py-2 text-xs leading-relaxed text-slate-100 outline-none focus:border-sky-400/60"
                     data-testid="vr-prompt-body-input"
                   />
                 </label>
                 <div className="flex flex-col gap-1">
-                  <span className="text-[10.5px] text-slate-400">Chèn biến động nhanh:</span>
+                  <span className="text-[10.5px] text-slate-400">{t(promptLibMsgs.insertVar)}</span>
                   <div className="flex flex-wrap gap-1">
                     {VARIABLES.map((v) => (
                       <button
                         key={v.token}
                         type="button"
-                        title={v.desc}
+                        title={t(v.descMsg)}
                         onClick={() => setDraftPrompt((prev) => (prev ? `${prev} ${v.token}` : v.token))}
                         className="rounded border border-slate-200/14 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10.5px] text-sky-200 hover:border-sky-400/45 hover:bg-sky-500/15"
                       >
@@ -333,20 +335,20 @@ export function VRDeskPromptLibraryModal({
                     className="flex-1 rounded-lg border border-sky-400/50 bg-sky-500/25 py-1.5 text-xs font-semibold text-white hover:bg-sky-500/35 disabled:opacity-45"
                     data-testid="vr-prompt-save-btn"
                   >
-                    Lưu mẫu
+                    {t(promptLibMsgs.save)}
                   </button>
                   <button
                     type="button"
                     onClick={() => setEditingId(null)}
                     className="rounded-lg border border-slate-200/14 bg-white/[0.04] px-3 py-1.5 text-xs text-slate-300 hover:bg-white/10"
                   >
-                    Huỷ
+                    {t(promptLibMsgs.cancel)}
                   </button>
                 </div>
               </>
             ) : (
               <div className="flex h-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-200/12 p-4 text-center text-xs text-slate-400">
-                <p>Chọn một lệnh bên trái để sửa hoặc nhấn &ldquo;+ Thêm mẫu mới&rdquo;.</p>
+                <p>{t(promptLibMsgs.emptyEditor)}</p>
               </div>
             )}
           </div>

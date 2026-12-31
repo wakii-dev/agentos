@@ -1,6 +1,5 @@
-/* eslint-disable formatjs/no-literal-string-in-jsx */
 import { useEffect, useState } from "react";
-import { defineMessages, t } from "@/lib/i18n";
+import { defineMessages, t, useLocale } from "@/lib/i18n";
 import { isSoundMuted, setSoundMuted } from "@/lib/soundAlerts";
 import { ACCENT_SWATCHES, loadThemePrefs, saveThemePrefs, type AccentPreset, type ThemePrefs } from "@/lib/themePrefs";
 import { createUser, fetchOrcaRepos, listUsers, type Me, type OrcaRepo, type UserRow } from "@/lib/session";
@@ -48,6 +47,8 @@ const msgs = defineMessages({
   themeOledLabel: { id: "shell.settings.theme-oled", defaultMessage: "Chế độ nền đen OLED thuần (#000)", description: "Nhãn bật tắt OLED true black" },
   themeOledOn: { id: "shell.settings.theme-oled-on", defaultMessage: "OLED Đen thuần: Bật", description: "Trạng thái OLED bật" },
   themeOledOff: { id: "shell.settings.theme-oled-off", defaultMessage: "OLED Đen thuần: Tắt", description: "Trạng thái OLED tắt" },
+  hostBadge: { id: "shell.settings.host-badge", defaultMessage: "Host: {host}", description: "Nhãn máy chủ chạy repo Orca" },
+  hostLocal: { id: "shell.settings.host-local", defaultMessage: "Local", description: "Giá trị host cục bộ" },
 });
 
 const ACCENT_KEYS: AccentPreset[] = ["cyan", "emerald", "violet", "amber", "rose"];
@@ -69,6 +70,7 @@ export function Settings({
   onChangeDeskUserPrefs,
   bots,
   onApplyDeskPreset,
+  onDeskBackupRestored,
 }: {
   me: Me;
   orgId?: string;
@@ -81,7 +83,9 @@ export function Settings({
   onChangeDeskUserPrefs?: (updater: (prev: DeskUserPreferences) => DeskUserPreferences) => void;
   bots?: BotBubble[];
   onApplyDeskPreset?: (preset: DeskLayoutPreset) => void;
+  onDeskBackupRestored?: () => void;
 }) {
+  useLocale();
   const isAdmin = me.role === "admin";
   const [section, setSection] = useState<Section>(initialSection ?? "orgs");
   const [localMuted, setLocalMuted] = useState<boolean>(() => isSoundMuted());
@@ -161,7 +165,9 @@ export function Settings({
               userPrefs={deskUserPrefs}
               onChangeUserPrefs={onChangeDeskUserPrefs}
               bots={bots ?? []}
+              userKey={me.email}
               onApplyPreset={onApplyDeskPreset}
+              onBackupRestored={onDeskBackupRestored}
             />
           )}
 
@@ -341,7 +347,7 @@ export function Settings({
                           <span className="bbgo-text flex items-center justify-between gap-2">
                             <span className="truncate">{rp.name}</span>
                             <span className={`bbgo-chip text-[10px] py-0.5 px-1.5 shrink-0 ${host ? "bbgo-chip-mock" : ""}`}>
-                              {host ? `Host: ${host}` : "Host: Local"}
+                              {t(msgs.hostBadge, { host: host || t(msgs.hostLocal) })}
                             </span>
                           </span>
                           <span className="bbgo-muted block truncate text-xs">{rp.path}</span>

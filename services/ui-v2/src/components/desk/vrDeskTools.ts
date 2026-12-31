@@ -2,7 +2,26 @@ import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
 import type { TicketBoardRow, WatchFinding } from "@/lib/session";
 import { normalizeDeskTaskBucket } from "@/lib/devDesk";
 import type { FocusSoundId } from "./vrFocusAudio";
-import type { HomeDesktopConfig, TaskChatPanelItem } from "./vrTaskChatGrid";
+import {
+  loadHomeDesktopConfig,
+  loadTaskChatPanels,
+  loadTaskChatPresets,
+  sanitizeHomeDesktopConfig,
+  sanitizeTaskChatPanels,
+  sanitizeTaskChatPresets,
+  saveHomeDesktopConfig,
+  saveTaskChatPanels,
+  saveTaskChatPresets,
+  type HomeDesktopConfig,
+  type TaskChatPanelItem,
+  type TaskChatPreset,
+} from "./vrTaskChatGrid";
+import {
+  loadCustomWidgetDefs,
+  sanitizeCustomWidgetDefs,
+  saveCustomWidgetDefs,
+  type CustomWidgetDefinition,
+} from "./vrWidgets";
 
 export interface DeskTodoItem {
   id: string;
@@ -214,11 +233,139 @@ export interface DeskUserProfileBundle {
   windowLayout?: unknown;
   multiScreen?: unknown;
   widgets?: unknown;
-  customWidgets?: unknown;
+  customWidgets?: CustomWidgetDefinition[];
   homeConfig?: HomeDesktopConfig;
   taskChatPanels?: TaskChatPanelItem[];
+  taskChatPresets?: TaskChatPreset[];
   todos: DeskTodoItem[];
   notes: string;
+}
+
+export function sanitizeUserPreferences(raw: unknown): DeskUserPreferences {
+  if (!raw || typeof raw !== "object") return { ...DEFAULT_USER_PREFS };
+  const p = raw as Partial<DeskUserPreferences>;
+  const sound: FocusSoundId =
+    p.focusSound === "rain" || p.focusSound === "brown" || p.focusSound === "breeze" ? p.focusSound : "off";
+  return {
+    displayName: typeof p.displayName === "string" ? p.displayName.slice(0, 60) : "",
+    gateWarnMin:
+      typeof p.gateWarnMin === "number" && Number.isFinite(p.gateWarnMin)
+        ? Math.max(1, Math.min(240, Math.round(p.gateWarnMin)))
+        : DEFAULT_USER_PREFS.gateWarnMin,
+    gateSlaMin:
+      typeof p.gateSlaMin === "number" && Number.isFinite(p.gateSlaMin)
+        ? Math.max(5, Math.min(480, Math.round(p.gateSlaMin)))
+        : DEFAULT_USER_PREFS.gateSlaMin,
+    breakIntervalMin:
+      typeof p.breakIntervalMin === "number" && Number.isFinite(p.breakIntervalMin)
+        ? Math.max(15, Math.min(180, Math.round(p.breakIntervalMin)))
+        : DEFAULT_USER_PREFS.breakIntervalMin,
+    focusSound: sound,
+    focusVolume:
+      typeof p.focusVolume === "number" && Number.isFinite(p.focusVolume)
+        ? Math.max(0, Math.min(1, p.focusVolume))
+        : DEFAULT_USER_PREFS.focusVolume,
+    chimeEnabled: p.chimeEnabled !== false,
+  };
+}
+
+export function exportDeskProfileBackup(userKey?: string | null): DeskUserProfileBundle {
+  const nowIso = new Date().toISOString();
+  return {
+    version: 1,
+    exportedAt: nowIso,
+    updatedAt: loadLocalProfileUpdatedAt(userKey) ?? nowIso,
+    userKey: (userKey || "anon").trim().toLowerCase(),
+    userPrefs: loadUserPreferences(userKey),
+    quickPrompts: loadQuickPrompts(userKey),
+    customWidgets: loadCustomWidgetDefs(userKey),
+    homeConfig: loadHomeDesktopConfig(userKey),
+    taskChatPanels: loadTaskChatPanels(userKey),
+    taskChatPresets: loadTaskChatPresets(userKey),
+    todos: loadDeskTodos(userKey),
+    notes: loadDeskNotes(userKey),
+  };
+}
+
+export function importDeskProfileBackup(
+  userKey: string | null | undefined,
+  rawJson: string,
+): { ok: true; bundle: DeskUserProfileBundle } | { ok: false; error: "invalid_json" | "invalid_version" | "invalid_payload" } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    return { ok: false, error: "invalid_json" };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false, error: "invalid_payload" };
+  }
+  const src = parsed as Partial<DeskUserProfileBundle>;
+  if (src.version !== 1) {
+    return { ok: false, error: "invalid_version" };
+  }
+
+  const nowIso = new Date().toISOString();
+  const userPrefs = sanitizeUserPreferences(src.userPrefs);
+  const quickPrompts = Array.isArray(src.quickPrompts)
+    ? src.quickPrompts
+        .filter(
+          (x): x is DeskQuickPrompt =>
+            Boolean(x && typeof x.id === "string" && typeof x.label === "string" && typeof x.prompt === "string"),
+        )
+        .slice(0, 60)
+        .map((x) => ({
+          id: x.id.slice(0, 64),
+          label: x.label.slice(0, 80),
+          category: typeof x.category === "string" ? x.category.slice(0, 40) : "Chung",
+          prompt: x.prompt.slice(0, 4000),
+        }))
+    : loadQuickPrompts(userKey);
+  const customWidgets = Array.isArray(src.customWidgets)
+    ? sanitizeCustomWidgetDefs(src.customWidgets)
+    : loadCustomWidgetDefs(userKey);
+  const homeConfig = src.homeConfig && typeof src.homeConfig === "object"
+    ? sanitizeHomeDesktopConfig(src.homeConfig)
+    : loadHomeDesktopConfig(userKey);
+  const taskChatPanels = Array.isArray(src.taskChatPanels)
+    ? sanitizeTaskChatPanels(src.taskChatPanels)
+    : loadTaskChatPanels(userKey);
+  const taskChatPresets = Array.isArray(src.taskChatPresets)
+    ? sanitizeTaskChatPresets(src.taskChatPresets)
+    : loadTaskChatPresets(userKey);
+  const todos = Array.isArray(src.todos)
+    ? src.todos
+        .filter((x): x is DeskTodoItem => Boolean(x && typeof x.id === "string" && typeof x.text === "string"))
+        .slice(0, 200)
+        .map((x) => ({ id: x.id.slice(0, 64), text: x.text.slice(0, 500), done: Boolean(x.done) }))
+    : loadDeskTodos(userKey);
+  const notes = typeof src.notes === "string" ? src.notes.slice(0, 50000) : loadDeskNotes(userKey);
+
+  saveUserPreferences(userKey, userPrefs);
+  saveQuickPrompts(userKey, quickPrompts.length > 0 ? quickPrompts : [...DEFAULT_QUICK_PROMPTS]);
+  saveCustomWidgetDefs(userKey, customWidgets);
+  saveHomeDesktopConfig(userKey, homeConfig);
+  saveTaskChatPanels(userKey, taskChatPanels);
+  saveTaskChatPresets(userKey, taskChatPresets);
+  saveDeskTodos(userKey, todos);
+  saveDeskNotes(userKey, notes);
+  saveLocalProfileUpdatedAt(userKey, nowIso);
+
+  const bundle: DeskUserProfileBundle = {
+    version: 1,
+    exportedAt: typeof src.exportedAt === "string" ? src.exportedAt : nowIso,
+    updatedAt: nowIso,
+    userKey: (userKey || "anon").trim().toLowerCase(),
+    userPrefs,
+    quickPrompts: quickPrompts.length > 0 ? quickPrompts : [...DEFAULT_QUICK_PROMPTS],
+    customWidgets,
+    homeConfig,
+    taskChatPanels,
+    taskChatPresets,
+    todos,
+    notes,
+  };
+  return { ok: true, bundle };
 }
 
 export function loadLocalProfileUpdatedAt(userKey?: string | null): string | null {

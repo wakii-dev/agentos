@@ -1,6 +1,7 @@
-/* eslint-disable formatjs/no-literal-string-in-jsx */
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
+import { t, useLocale } from "@/lib/i18n";
+import { baDevChatMsgs } from "./deskWidgetMessages";
 import {
   auth,
   authorizeGoogleMeetToken,
@@ -136,14 +137,14 @@ class BaDevErrorBoundary extends Component<
     if (this.state.hasError) {
       return (
         <div className="flex h-full flex-col items-center justify-center gap-2 p-3 text-center text-[11px]">
-          <span className="font-semibold text-rose-200">Kết nối BA ↔ DEV gặp lỗi</span>
-          <span className="text-slate-400">{this.state.message || "Vui lòng thử tải lại widget."}</span>
+          <span className="font-semibold text-rose-200">{t(baDevChatMsgs.errBoundaryTitle)}</span>
+          <span className="text-slate-400">{this.state.message || t(baDevChatMsgs.errBoundarySub)}</span>
           <button
             type="button"
             onClick={() => this.setState({ hasError: false, message: "" })}
             className="rounded-lg border border-sky-400/40 bg-sky-500/20 px-3 py-1 text-[11px] font-medium text-white hover:bg-sky-500/30"
           >
-            Thử lại
+            {t(baDevChatMsgs.retry)}
           </button>
         </div>
       );
@@ -172,6 +173,7 @@ function VRBaDevChatInner({
   onQuestionSubmitted,
   onSummaryChange,
 }: VRBaDevChatWidgetBodyProps) {
+  useLocale();
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserPublicProfile | null>(null);
@@ -371,7 +373,7 @@ function VRBaDevChatInner({
       setCopiedUid(true);
       window.setTimeout(() => setCopiedUid(false), 1600);
     } catch {
-      setUiError(`UID của bạn: ${user.uid}`);
+      setUiError(t(baDevChatMsgs.errUidFallback, { uid: user.uid }));
     }
   };
 
@@ -462,7 +464,7 @@ function VRBaDevChatInner({
       setExportedMd(true);
       window.setTimeout(() => setExportedMd(false), 1800);
     } catch {
-      setUiError("Không thể sao chép tự động. Vui lòng cấp quyền clipboard.");
+      setUiError(t(baDevChatMsgs.errClipboard));
     }
   };
 
@@ -472,7 +474,7 @@ function VRBaDevChatInner({
       setCopiedMeetUrl(url);
       window.setTimeout(() => setCopiedMeetUrl((prev) => (prev === url ? null : prev)), 1600);
     } catch {
-      setUiError(`Link Google Meet: ${url}`);
+      setUiError(t(baDevChatMsgs.errMeetFallback, { url }));
     }
   };
 
@@ -504,7 +506,7 @@ function VRBaDevChatInner({
         thread: activeThread,
         user,
         profile,
-        body: `Mời họp Google Meet cho ${topic}\n${space.meetingUri}`,
+        body: `${t(baDevChatMsgs.meetInviteBody, { topic })}\n${space.meetingUri}`,
       });
       setMeetConfirmOpen(false);
     } catch (err) {
@@ -578,7 +580,7 @@ function VRBaDevChatInner({
   if (!authReady) {
     return (
       <div className="flex h-full items-center justify-center text-[11px] text-slate-400">
-        Đang kết nối kênh BA ↔ DEV…
+        {t(baDevChatMsgs.connecting)}
       </div>
     );
   }
@@ -588,13 +590,13 @@ function VRBaDevChatInner({
       return (
         <div className="flex h-full min-h-0 flex-col gap-1.5 text-[11px]" data-testid="badev-signedout-workflow">
           <div className="flex shrink-0 items-center justify-between border-b border-white/10 pb-1">
-            <span className="font-semibold text-slate-100">Quy trình BA ↔ DEV</span>
+            <span className="font-semibold text-slate-100">{t(baDevChatMsgs.wfHeader)}</span>
             <button
               type="button"
               onClick={() => setSignedOutWorkflow(false)}
               className="rounded border border-white/12 px-1.5 py-0.5 text-[9.5px] text-slate-300 hover:bg-white/10"
             >
-              ← Đăng nhập
+              {t(baDevChatMsgs.backToLogin)}
             </button>
           </div>
           <BaDevWorkflowBlueprint onStartThread={() => void handleSignIn()} />
@@ -604,9 +606,9 @@ function VRBaDevChatInner({
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 px-3 text-center">
         <div className="space-y-1">
-          <div className="text-[12px] font-semibold text-slate-100">Giao tiếp BA ↔ DEV trực tiếp</div>
+          <div className="text-[12px] font-semibold text-slate-100">{t(baDevChatMsgs.loginTitle)}</div>
           <p className="text-[10.5px] leading-relaxed text-slate-400">
-            Đăng nhập Google để mở kênh hỏi đáp theo task Jira, đánh dấu Blocker/Non-blocker và lưu Decision Log thời gian thực.
+            {t(baDevChatMsgs.loginDesc)}
           </p>
         </div>
         {uiError && (
@@ -628,7 +630,7 @@ function VRBaDevChatInner({
               <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
               <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
             </svg>
-            <span>{signingIn ? "Đang mở Google…" : "Sign in with Google"}</span>
+            <span>{signingIn ? t(baDevChatMsgs.openingGoogle) : t(baDevChatMsgs.googleSignIn)}</span>
           </button>
           <button
             type="button"
@@ -636,7 +638,7 @@ function VRBaDevChatInner({
             data-testid="badev-open-workflow-guest"
             className="rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-white/12"
           >
-            Xem quy trình
+            {t(baDevChatMsgs.viewWorkflow)}
           </button>
         </div>
       </div>
@@ -648,9 +650,9 @@ function VRBaDevChatInner({
       {/* Compact User & Role Bar */}
       <div className="flex shrink-0 items-center justify-between gap-1 border-b border-white/10 pb-1.5">
         <div className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate font-semibold text-slate-100">{profile?.displayName || "Tôi"}</span>
+          <span className="truncate font-semibold text-slate-100">{profile?.displayName || t(baDevChatMsgs.meLabel)}</span>
           <select
-            aria-label="Vai trò trên bàn làm việc"
+            aria-label={t(baDevChatMsgs.roleAria)}
             value={profile?.role ?? "dev"}
             disabled={busy}
             onChange={(e) => void handleRoleChange(e.target.value as TeamRole)}
@@ -666,19 +668,19 @@ function VRBaDevChatInner({
         <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
-            title={`Sao chép mã bàn để đồng nghiệp mời vào thread: ${user.uid}`}
+            title={t(baDevChatMsgs.copyUidTitle, { uid: user.uid })}
             onClick={() => void handleCopyUid()}
             className="rounded border border-white/12 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[9.5px] text-slate-300 hover:bg-white/10 hover:text-white"
           >
-            {copiedUid ? "Đã chép" : "Mã bàn"}
+            {copiedUid ? t(baDevChatMsgs.copiedShort) : t(baDevChatMsgs.deskCode)}
           </button>
           <button
             type="button"
-            title="Đăng xuất kênh BA ↔ DEV"
+            title={t(baDevChatMsgs.signOutTitle)}
             onClick={() => void signOutDesk()}
             className="rounded border border-white/10 px-1.5 py-0.5 text-[9.5px] text-slate-400 hover:bg-rose-500/15 hover:text-rose-200"
           >
-            Thoát
+            {t(baDevChatMsgs.signOut)}
           </button>
         </div>
       </div>
@@ -687,7 +689,7 @@ function VRBaDevChatInner({
         <div className="flex shrink-0 items-center justify-between gap-2 rounded-md border border-rose-400/35 bg-rose-500/12 px-2 py-1 text-[10px] text-rose-200">
           <span className="min-w-0 truncate">{uiError}</span>
           <button type="button" onClick={() => setUiError("")} className="shrink-0 text-rose-300 hover:text-white">
-            ×
+            {"×"}
           </button>
         </div>
       )}
@@ -706,7 +708,7 @@ function VRBaDevChatInner({
                     : "border-transparent text-slate-400 hover:text-slate-200"
                 }`}
               >
-                {`Kênh (${threads.length})`}
+                {t(baDevChatMsgs.threadsTab, { n: threads.length })}
               </button>
               <button
                 type="button"
@@ -718,7 +720,7 @@ function VRBaDevChatInner({
                     : "border-transparent text-slate-400 hover:text-slate-200"
                 }`}
               >
-                Quy trình
+                {t(baDevChatMsgs.workflowTab)}
               </button>
             </div>
             {listView === "threads" && (
@@ -727,7 +729,7 @@ function VRBaDevChatInner({
                 onClick={() => setCreateOpen((v) => !v)}
                 className="mb-1 rounded border border-sky-400/40 bg-sky-500/20 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-sky-500/30"
               >
-                {createOpen ? "Đóng" : "+ Tạo kênh"}
+                {createOpen ? t(baDevChatMsgs.close) : t(baDevChatMsgs.createThreadBtn)}
               </button>
             )}
           </div>
@@ -747,7 +749,7 @@ function VRBaDevChatInner({
                     value={newTitle}
                     onChange={(e) => setNewTitle(e.target.value)}
                     maxLength={120}
-                    placeholder="Tiêu đề (vd: Chốt luồng hủy đơn)"
+                    placeholder={t(baDevChatMsgs.newTitlePh)}
                     className="rounded border border-white/12 bg-[#0d1527] px-2 py-1 text-[10.5px] text-slate-100 outline-none"
                   />
                   <div className="flex gap-1">
@@ -755,7 +757,7 @@ function VRBaDevChatInner({
                       value={newJiraKey}
                       onChange={(e) => setNewJiraKey(e.target.value.toUpperCase())}
                       maxLength={32}
-                      placeholder="Mã Jira (vd: PROJ-123)"
+                      placeholder={t(baDevChatMsgs.newJiraPh)}
                       className="min-w-0 flex-1 rounded border border-white/12 bg-[#0d1527] px-2 py-1 font-mono text-[10px] uppercase text-slate-100 outline-none"
                     />
                     <button
@@ -763,7 +765,7 @@ function VRBaDevChatInner({
                       disabled={busy || !newTitle.trim()}
                       className="rounded border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-1 text-[10.5px] font-semibold text-emerald-100 disabled:opacity-50"
                     >
-                      Tạo
+                      {t(baDevChatMsgs.createSubmit)}
                     </button>
                   </div>
                 </form>
@@ -772,39 +774,39 @@ function VRBaDevChatInner({
               <div className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-0.5">
                 {threads.length === 0 ? (
                   <div className="flex h-full flex-col items-center justify-center gap-1 py-6 text-center text-[10.5px] text-slate-400">
-                    <span>Chưa có kênh BA ↔ DEV nào.</span>
-                    <span className="text-[10px] text-slate-500">Tạo kênh mới hoặc gửi Mã bàn cho cộng sự mời vào.</span>
+                    <span>{t(baDevChatMsgs.emptyThreads)}</span>
+                    <span className="text-[10px] text-slate-500">{t(baDevChatMsgs.emptyThreadsHint)}</span>
                   </div>
                 ) : (
-                  threads.map((t) => {
-                    const phase = deriveThreadWorkflowPhase(t);
+                  threads.map((th) => {
+                    const phase = deriveThreadWorkflowPhase(th);
                     const phaseMeta = BA_DEV_WORKFLOW_PHASES.find((p) => p.id === phase);
                     return (
                       <button
-                        key={t.id}
+                        key={th.id}
                         type="button"
                         onClick={() => {
-                          setActiveThreadId(t.id);
+                          setActiveThreadId(th.id);
                           setInviteOpen(false);
                         }}
                         className="flex w-full flex-col gap-0.5 rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1.5 text-left hover:border-sky-400/45 hover:bg-sky-500/10"
                       >
                         <div className="flex items-center justify-between gap-1">
                           <div className="flex min-w-0 items-center gap-1">
-                            {t.jiraKey && (
+                            {th.jiraKey && (
                               <span className="shrink-0 rounded bg-sky-500/18 px-1 font-mono text-[9.5px] font-semibold text-sky-200">
-                                {t.jiraKey}
+                                {th.jiraKey}
                               </span>
                             )}
-                            <span className="truncate font-medium text-slate-100">{t.title}</span>
+                            <span className="truncate font-medium text-slate-100">{th.title}</span>
                           </div>
-                          {t.openBlockerCount > 0 ? (
+                          {th.openBlockerCount > 0 ? (
                             <span className="shrink-0 rounded bg-rose-500/25 px-1 font-mono text-[9px] font-semibold text-rose-200">
-                              {`${t.openBlockerCount} block`}
+                              {t(baDevChatMsgs.blockerBadge, { n: th.openBlockerCount })}
                             </span>
-                          ) : t.status === "resolved" ? (
+                          ) : th.status === "resolved" ? (
                             <span className="shrink-0 rounded bg-emerald-500/20 px-1 font-mono text-[9px] font-semibold text-emerald-200">
-                              Gate 2 ✓
+                              {t(baDevChatMsgs.gate2Done)}
                             </span>
                           ) : phaseMeta ? (
                             <span className="shrink-0 rounded bg-white/[0.06] px-1 font-mono text-[8.5px] text-slate-300">
@@ -813,8 +815,8 @@ function VRBaDevChatInner({
                           ) : null}
                         </div>
                         <div className="flex items-center justify-between gap-2 text-[9.5px] text-slate-400">
-                          <span className="truncate">{t.lastMessagePreview || "Bắt đầu trao đổi…"}</span>
-                          <span className="shrink-0 font-mono">{`${t.memberUids.length} TV`}</span>
+                          <span className="truncate">{th.lastMessagePreview || t(baDevChatMsgs.startChatHint)}</span>
+                          <span className="shrink-0 font-mono">{t(baDevChatMsgs.memberShort, { n: th.memberUids.length })}</span>
                         </div>
                       </button>
                     );
@@ -838,7 +840,7 @@ function VRBaDevChatInner({
                 }}
                 className="shrink-0 rounded border border-white/12 px-1.5 py-0.5 text-[10px] text-slate-300 hover:bg-white/10"
               >
-                ←
+                {"←"}
               </button>
               {activeThread.jiraKey && (
                 <span className="shrink-0 rounded bg-sky-500/18 px-1 font-mono text-[9.5px] font-semibold text-sky-200">
@@ -856,11 +858,11 @@ function VRBaDevChatInner({
                   setMeetConfirmOpen((v) => !v);
                   setInviteOpen(false);
                 }}
-                title="Tạo phòng gọi Google Meet và gửi link vào kênh"
+                title={t(baDevChatMsgs.meetBtnTitle)}
                 data-testid="badev-meet-button"
                 className="rounded border border-emerald-400/40 bg-emerald-500/18 px-1.5 py-0.5 text-[9.5px] font-semibold text-emerald-100 hover:bg-emerald-500/30"
               >
-                Meet
+                {t(baDevChatMsgs.meetBtn)}
               </button>
               <button
                 type="button"
@@ -870,7 +872,7 @@ function VRBaDevChatInner({
                 }}
                 className="rounded border border-white/12 bg-white/[0.04] px-1.5 py-0.5 text-[9.5px] text-slate-200 hover:bg-white/10"
               >
-                {`Mời (${activeThread.memberUids.length})`}
+                {t(baDevChatMsgs.inviteBtn, { n: activeThread.memberUids.length })}
               </button>
             </div>
           </div>
@@ -882,7 +884,7 @@ function VRBaDevChatInner({
               data-testid="badev-meet-confirm"
             >
               <div className="text-emerald-100">
-                Tạo phòng họp <span className="font-semibold">Google Meet</span> mới và gửi link mời cho tất cả thành viên trong kênh này?
+                {t(baDevChatMsgs.meetConfirmText)}
               </div>
               <div className="flex gap-1">
                 <button
@@ -892,7 +894,7 @@ function VRBaDevChatInner({
                   data-testid="badev-meet-confirm-submit"
                   className="flex-1 rounded border border-emerald-400/50 bg-emerald-500/28 py-1 font-semibold text-white hover:bg-emerald-500/40 disabled:opacity-50"
                 >
-                  {creatingMeet ? "Đang tạo phòng…" : "Xác nhận & Tạo phòng"}
+                  {creatingMeet ? t(baDevChatMsgs.meetCreating) : t(baDevChatMsgs.meetConfirmBtn)}
                 </button>
                 <button
                   type="button"
@@ -900,7 +902,7 @@ function VRBaDevChatInner({
                   onClick={() => setMeetConfirmOpen(false)}
                   className="rounded border border-white/15 px-2.5 py-1 text-slate-200 hover:bg-white/10"
                 >
-                  Hủy
+                  {t(baDevChatMsgs.cancel)}
                 </button>
               </div>
             </div>
@@ -925,7 +927,7 @@ function VRBaDevChatInner({
                   <input
                     value={inviteUid}
                     onChange={(e) => setInviteUid(e.target.value)}
-                    placeholder="Dán Mã bàn (UID) của cộng sự…"
+                    placeholder={t(baDevChatMsgs.inviteUidPh)}
                     className="min-w-0 flex-1 rounded border border-white/12 bg-[#0d1527] px-2 py-1 font-mono text-[10px] text-slate-100 outline-none"
                   />
                   <button
@@ -933,11 +935,11 @@ function VRBaDevChatInner({
                     disabled={busy || !inviteUid.trim() || activeThread.memberUids.length >= MAX_THREAD_MEMBERS}
                     className="rounded border border-sky-400/40 bg-sky-500/20 px-2 py-1 text-[10px] font-semibold text-white disabled:opacity-50"
                   >
-                    Thêm
+                    {t(baDevChatMsgs.add)}
                   </button>
                 </form>
               ) : (
-                <div className="text-[10px] text-slate-400">Chỉ người tạo kênh mới thêm/gỡ thành viên.</div>
+                <div className="text-[10px] text-slate-400">{t(baDevChatMsgs.ownerOnly)}</div>
               )}
               <div className="flex max-h-20 flex-wrap gap-1 overflow-y-auto">
                 {activeThread.memberUids.map((uid) => {
@@ -957,7 +959,7 @@ function VRBaDevChatInner({
                           onClick={() => void handleRemoveMember(uid)}
                           className="text-slate-400 hover:text-rose-300"
                         >
-                          ×
+                          {"×"}
                         </button>
                       )}
                     </span>
@@ -971,9 +973,9 @@ function VRBaDevChatInner({
           <div className="flex shrink-0 items-center gap-3 border-b border-white/10 text-[10px]">
             {(
               [
-                { id: "all", label: "Tất cả" },
-                { id: "open_qa", label: `Q&A Mở (${activeThread.openBlockerCount})` },
-                { id: "decisions", label: `Decision (${activeThread.decisionCount})` },
+                { id: "all", label: t(baDevChatMsgs.filterAll) },
+                { id: "open_qa", label: t(baDevChatMsgs.filterOpenQa, { n: activeThread.openBlockerCount }) },
+                { id: "decisions", label: t(baDevChatMsgs.filterDecisions, { n: activeThread.decisionCount }) },
               ] as Array<{ id: FeedFilter; label: string }>
             ).map((tab) => (
               <button
@@ -995,7 +997,7 @@ function VRBaDevChatInner({
           <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5">
             {filteredMessages.length === 0 ? (
               <div className="py-6 text-center text-[10.5px] text-slate-500">
-                Chưa có nội dung trong mục này.
+                {t(baDevChatMsgs.emptyMessages)}
               </div>
             ) : (
               filteredMessages.map((msg) => {
@@ -1021,7 +1023,11 @@ function VRBaDevChatInner({
                           </span>
                           <span className="font-medium text-slate-200">{msg.senderName}</span>
                           <span className={`font-semibold ${isResolved ? "text-emerald-300" : isBlocker ? "text-rose-300" : "text-amber-300"}`}>
-                            {isResolved ? "ĐÃ CHỐT" : isBlocker ? "BLOCKER" : "HỎI"}
+                            {isResolved
+                              ? t(baDevChatMsgs.statusResolved)
+                              : isBlocker
+                                ? t(baDevChatMsgs.statusBlocker)
+                                : t(baDevChatMsgs.statusQuestion)}
                           </span>
                         </div>
                         <span className="text-slate-500">{formatBaDevTimestamp(msg.createdAt)}</span>
@@ -1031,21 +1037,21 @@ function VRBaDevChatInner({
                         <div className="grid grid-cols-1 gap-0.5 text-[10px] text-slate-300">
                           {msg.optionA && (
                             <div className={`rounded px-1.5 py-0.5 ${msg.selectedOption === "A" ? "bg-emerald-500/20 text-emerald-100" : "bg-white/[0.04]"}`}>
-                              {`A: ${msg.optionA}`}
+                              {["A", msg.optionA].join(": ")}
                             </div>
                           )}
                           {msg.optionB && (
                             <div className={`rounded px-1.5 py-0.5 ${msg.selectedOption === "B" ? "bg-emerald-500/20 text-emerald-100" : "bg-white/[0.04]"}`}>
-                              {`B: ${msg.optionB}`}
+                              {["B", msg.optionB].join(": ")}
                             </div>
                           )}
                         </div>
                       )}
                       {isResolved ? (
                         <div className="space-y-1 border-t border-white/10 pt-1 text-[10px]">
-                          <div className="text-emerald-200">{`Chốt: ${msg.decisionNote}`}</div>
+                          <div className="text-emerald-200">{t(baDevChatMsgs.decidedPrefix, { note: msg.decisionNote ?? "" })}</div>
                           <div className="flex items-center justify-between text-[9.5px] text-slate-400">
-                            <span>{`bởi ${msg.resolvedByName}`}</span>
+                            <span>{t(baDevChatMsgs.decidedBy, { name: msg.resolvedByName ?? "" })}</span>
                             {(onForwardToAi || onSendContextToCenter) && (
                               <button
                                 type="button"
@@ -1060,7 +1066,7 @@ function VRBaDevChatInner({
                                 }}
                                 className="rounded border border-sky-400/35 bg-sky-500/15 px-1.5 py-0.5 text-[9.5px] text-sky-200 hover:bg-sky-500/28"
                               >
-                                Chuyển AI
+                                {t(baDevChatMsgs.forwardAi)}
                               </button>
                             )}
                           </div>
@@ -1079,7 +1085,7 @@ function VRBaDevChatInner({
                                     : "border-white/12 text-slate-300"
                                 }`}
                               >
-                                {opt === "custom" ? "Khác" : `Chọn ${opt}`}
+                                {opt === "custom" ? t(baDevChatMsgs.pickOther) : t(baDevChatMsgs.pickOpt, { opt })}
                               </button>
                             ))}
                           </div>
@@ -1087,7 +1093,7 @@ function VRBaDevChatInner({
                             value={resolveNote}
                             onChange={(e) => setResolveNote(e.target.value)}
                             maxLength={600}
-                            placeholder="Ghi chú chốt cuối cùng…"
+                            placeholder={t(baDevChatMsgs.resolveNotePh)}
                             className="w-full rounded border border-white/15 bg-[#0d1527] px-2 py-1 text-[10px] text-slate-100 outline-none"
                           />
                           <div className="flex gap-1">
@@ -1097,7 +1103,7 @@ function VRBaDevChatInner({
                               onClick={() => void handleResolveSubmit(msg)}
                               className="flex-1 rounded border border-emerald-400/45 bg-emerald-500/25 py-0.5 text-[10px] font-semibold text-white disabled:opacity-50"
                             >
-                              Khóa quyết định
+                              {t(baDevChatMsgs.lockDecision)}
                             </button>
                             <button
                               type="button"
@@ -1107,7 +1113,7 @@ function VRBaDevChatInner({
                               }}
                               className="rounded border border-white/12 px-2 py-0.5 text-[10px] text-slate-300"
                             >
-                              Hủy
+                              {t(baDevChatMsgs.cancel)}
                             </button>
                           </div>
                         </div>
@@ -1121,7 +1127,7 @@ function VRBaDevChatInner({
                             }}
                             className="rounded border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[9.5px] font-medium text-emerald-200 hover:bg-emerald-500/28"
                           >
-                            Chốt câu trả lời
+                            {t(baDevChatMsgs.resolveAnswer)}
                           </button>
                           {(onForwardToAi || onSendContextToCenter) && (
                             <button
@@ -1137,7 +1143,7 @@ function VRBaDevChatInner({
                               }}
                               className="rounded border border-sky-400/35 bg-sky-500/15 px-1.5 py-0.5 text-[9.5px] text-sky-200 hover:bg-sky-500/28"
                             >
-                              Chuyển AI
+                              {t(baDevChatMsgs.forwardAi)}
                             </button>
                           )}
                         </div>
@@ -1150,7 +1156,7 @@ function VRBaDevChatInner({
                   return (
                     <div key={msg.id} className="space-y-1 rounded-lg border border-emerald-400/35 bg-emerald-500/10 p-2">
                       <div className="flex items-center justify-between text-[9.5px]">
-                        <span className="font-semibold text-emerald-200">{`DECISION · ${msg.senderName}`}</span>
+                        <span className="font-semibold text-emerald-200">{t(baDevChatMsgs.decisionHeader, { name: msg.senderName })}</span>
                         <span className="text-slate-500">{formatBaDevTimestamp(msg.createdAt)}</span>
                       </div>
                       <div className="whitespace-pre-wrap text-[11px] text-emerald-50">{msg.body}</div>
@@ -1169,7 +1175,7 @@ function VRBaDevChatInner({
                             }}
                             className="rounded border border-sky-400/35 bg-sky-500/15 px-1.5 py-0.5 text-[9.5px] text-sky-200 hover:bg-sky-500/28"
                           >
-                            Chuyển AI
+                            {t(baDevChatMsgs.forwardAi)}
                           </button>
                         </div>
                       )}
@@ -1207,14 +1213,14 @@ function VRBaDevChatInner({
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 rounded border border-emerald-400/50 bg-emerald-500/28 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-emerald-500/40"
                         >
-                          <span>Tham gia Google Meet ↗</span>
+                          <span>{t(baDevChatMsgs.joinMeet)}</span>
                         </a>
                         <button
                           type="button"
                           onClick={() => void handleCopyMeetLink(meetUrl)}
                           className="rounded border border-white/15 bg-white/[0.05] px-2 py-0.5 text-[9.5px] text-slate-200 hover:bg-white/12"
                         >
-                          {copiedMeetUrl === meetUrl ? "Đã chép" : "Sao chép"}
+                          {copiedMeetUrl === meetUrl ? t(baDevChatMsgs.copiedShort) : t(baDevChatMsgs.copy)}
                         </button>
                       </div>
                     )}
@@ -1233,7 +1239,7 @@ function VRBaDevChatInner({
                           }}
                           className="rounded border border-sky-400/35 bg-sky-500/15 px-1.5 py-0.5 text-[9.5px] text-sky-200 hover:bg-sky-500/28"
                         >
-                          Chuyển AI
+                          {t(baDevChatMsgs.forwardAi)}
                         </button>
                       </div>
                     )}
@@ -1250,9 +1256,9 @@ function VRBaDevChatInner({
               <div className="flex gap-1">
                 {(
                   [
-                    { id: "chat", label: "Chat" },
-                    { id: "question", label: "Hỏi Q&A" },
-                    { id: "decision", label: "Decision" },
+                    { id: "chat", label: t(baDevChatMsgs.composerChat) },
+                    { id: "question", label: t(baDevChatMsgs.composerQuestion) },
+                    { id: "decision", label: t(baDevChatMsgs.composerDecision) },
                   ] as Array<{ id: MessageKind; label: string }>
                 ).map((m) => (
                   <button
@@ -1279,7 +1285,7 @@ function VRBaDevChatInner({
                       : "border-amber-400/40 bg-amber-500/18 text-amber-200"
                   }`}
                 >
-                  {severity === "blocker" ? "Blocker" : "Non-blocker"}
+                  {severity === "blocker" ? t(baDevChatMsgs.sevBlocker) : t(baDevChatMsgs.sevNonBlocker)}
                 </button>
               )}
             </div>
@@ -1308,14 +1314,14 @@ function VRBaDevChatInner({
                     value={optionA}
                     onChange={(e) => setOptionA(e.target.value)}
                     maxLength={200}
-                    placeholder="Option A (tùy chọn)"
+                    placeholder={t(baDevChatMsgs.optAPh)}
                     className="rounded border border-white/12 bg-[#0d1527] px-1.5 py-0.5 text-[10px] text-slate-100 outline-none"
                   />
                   <input
                     value={optionB}
                     onChange={(e) => setOptionB(e.target.value)}
                     maxLength={200}
-                    placeholder="Option B (tùy chọn)"
+                    placeholder={t(baDevChatMsgs.optBPh)}
                     className="rounded border border-white/12 bg-[#0d1527] px-1.5 py-0.5 text-[10px] text-slate-100 outline-none"
                   />
                 </div>
@@ -1336,10 +1342,10 @@ function VRBaDevChatInner({
                 maxLength={2000}
                 placeholder={
                   composerKind === "question"
-                    ? "Đặt câu hỏi cần làm rõ…"
+                    ? t(baDevChatMsgs.draftQuestionPh)
                     : composerKind === "decision"
-                      ? "Ghi nhận quyết định đã chốt…"
-                      : "Nhắn nhanh BA/DEV…"
+                      ? t(baDevChatMsgs.draftDecisionPh)
+                      : t(baDevChatMsgs.draftChatPh)
                 }
                 className="min-w-0 flex-1 resize-none rounded-md border border-white/12 bg-[#0d1527] px-2 py-1 text-[10.5px] text-slate-100 outline-none"
               />
@@ -1348,7 +1354,7 @@ function VRBaDevChatInner({
                 disabled={busy || !draft.trim()}
                 className="shrink-0 self-end rounded-md border border-sky-400/45 bg-sky-500/25 px-2.5 py-1.5 text-[10.5px] font-semibold text-white hover:bg-sky-500/35 disabled:opacity-50"
               >
-                Gửi
+                {t(baDevChatMsgs.send)}
               </button>
             </div>
           </form>
