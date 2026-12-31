@@ -1,5 +1,22 @@
 import type { BotBubble, BotTask } from "@/lib/companyTypes";
 import { normalizeDeskTaskBucket } from "@/lib/devDesk";
+import { defineMessages, t } from "@/lib/i18n";
+
+const assignMsgs = defineMessages({
+  loadIdle: { id: "shell.assign.load-idle", defaultMessage: "Rảnh · 0 task", description: "Idle bot load label" },
+  loadBlocked: { id: "shell.assign.load-blocked", defaultMessage: "Bị chặn · Cần duyệt gate", description: "Blocked bot load label" },
+  loadReady: { id: "shell.assign.load-ready", defaultMessage: "Rảnh · Sẵn sàng", description: "Idle and ready bot load label" },
+  loadLightActive: { id: "shell.assign.load-light-active", defaultMessage: "Tải nhẹ · 1 task đang chạy", description: "Light load active label" },
+  loadLightQueued: { id: "shell.assign.load-light-queued", defaultMessage: "Tải nhẹ · 1 task chờ", description: "Light load queued label" },
+  loadMedium: { id: "shell.assign.load-medium", defaultMessage: "Đang chạy {active} task · {queued} chờ", description: "Medium load label" },
+  loadBusy: { id: "shell.assign.load-busy", defaultMessage: "Bận cao · {total} task", description: "High load label" },
+  expGeneral: { id: "shell.assign.exp-general", defaultMessage: "Kỹ thuật tổng hợp", description: "Fallback expertise summary" },
+  reasonBlocked: { id: "shell.assign.reason-blocked", defaultMessage: "Bot đang bị chặn gate, ưu tiên xử lý gate trước.", description: "Recommendation reason when bot is blocked" },
+  reasonMatchFree: { id: "shell.assign.reason-match-free", defaultMessage: "Chuyên môn khớp ({summary}) và đang rảnh.", description: "Recommendation reason when expertise matches and bot is free" },
+  reasonMatchLoad: { id: "shell.assign.reason-match-load", defaultMessage: "Chuyên môn khớp ({summary}), tải hiện tại: {total} task.", description: "Recommendation reason when expertise matches with load" },
+  reasonFree: { id: "shell.assign.reason-free", defaultMessage: "Đang rảnh sẵn sàng nhận việc ({summary}).", description: "Recommendation reason when bot is free" },
+  reasonLoad: { id: "shell.assign.reason-load", defaultMessage: "Tải {total} task · {summary}.", description: "Fallback recommendation reason with load" },
+});
 
 export type TechDomain =
   | "frontend"
@@ -29,7 +46,7 @@ export const DOMAIN_CATALOG: DomainMeta[] = [
       "css",
       "html",
       "component",
-      "giao diện",
+      "giao diện", // i18n-ignore: keyword matching
       "layout",
       "modal",
       "dialog",
@@ -96,8 +113,8 @@ export const DOMAIN_CATALOG: DomainMeta[] = [
       "prisma",
       "migration",
       "schema",
-      "cơ sở dữ liệu",
-      "bảng",
+      "cơ sở dữ liệu", // i18n-ignore: keyword matching
+      "bảng", // i18n-ignore: keyword matching
       "table",
       "entity",
       "query",
@@ -127,7 +144,7 @@ export const DOMAIN_CATALOG: DomainMeta[] = [
       "aws",
       "release",
       "github actions",
-      "triển khai",
+      "triển khai", // i18n-ignore: keyword matching
       "container",
       "build",
     ],
@@ -146,7 +163,7 @@ export const DOMAIN_CATALOG: DomainMeta[] = [
       "pytest",
       "coverage",
       "audit",
-      "kiểm thử",
+      "kiểm thử", // i18n-ignore: keyword matching
       "bug",
       "reproduce",
       "mock",
@@ -161,7 +178,7 @@ export const DOMAIN_CATALOG: DomainMeta[] = [
     label: "Security / Rules",
     keywords: [
       "security",
-      "bảo mật",
+      "bảo mật", // i18n-ignore: keyword matching
       "audit",
       "permission",
       "rbac",
@@ -177,7 +194,7 @@ export const DOMAIN_CATALOG: DomainMeta[] = [
   {
     id: "fullstack",
     label: "Fullstack / General",
-    keywords: ["fullstack", "general", "core", "agentos", "feature", "task", "tổng hợp"],
+    keywords: ["fullstack", "general", "core", "agentos", "feature", "task", "tổng hợp"], // i18n-ignore: keyword matching
     repoPatterns: ["agentos", "core", "main"],
   },
 ];
@@ -245,10 +262,86 @@ export function detectDomainsFromText(text: string): TechDomain[] {
   return matched.map((m) => m.domain);
 }
 
+export const BOT_DOMAIN_OVERRIDES_KEY = "agentos.bot_domain_overrides.v1";
+export const BOT_DOMAINS_EVENT = "agentos:bot-domains-changed";
+
+const VALID_DOMAINS = new Set<TechDomain>(DOMAIN_CATALOG.map((m) => m.id));
+
+export function loadBotDomainOverrides(): Record<string, TechDomain[]> {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return {};
+    const raw = window.localStorage.getItem(BOT_DOMAIN_OVERRIDES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Record<string, TechDomain[]> = {};
+    for (const [botId, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (!botId.trim() || !Array.isArray(value)) continue;
+      const clean = Array.from(
+        new Set(value.filter((d): d is TechDomain => typeof d === "string" && VALID_DOMAINS.has(d as TechDomain))),
+      );
+      if (clean.length > 0) out[botId] = clean;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function saveBotDomainOverrides(overrides: Record<string, TechDomain[]>): void {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return;
+    const clean: Record<string, TechDomain[]> = {};
+    for (const [botId, domains] of Object.entries(overrides)) {
+      const next = Array.from(new Set(domains.filter((d) => VALID_DOMAINS.has(d))));
+      if (next.length > 0) clean[botId] = next;
+    }
+    window.localStorage.setItem(BOT_DOMAIN_OVERRIDES_KEY, JSON.stringify(clean));
+    window.dispatchEvent(new CustomEvent(BOT_DOMAINS_EVENT, { detail: clean }));
+  } catch {
+    /* ignore storage quota */
+  }
+}
+
+export function toggleBotDomainOverride(
+  bot: BotBubble,
+  domain: TechDomain,
+): Record<string, TechDomain[]> {
+  const current = loadBotDomainOverrides();
+  const base = current[bot.id] ?? detectBotDomains(bot, {});
+  const has = base.includes(domain);
+  const nextDomains = has ? base.filter((d) => d !== domain) : [...base, domain];
+  const next: Record<string, TechDomain[]> = { ...current };
+  if (nextDomains.length > 0) {
+    next[bot.id] = nextDomains;
+  } else {
+    delete next[bot.id];
+  }
+  saveBotDomainOverrides(next);
+  return next;
+}
+
+export function clearBotDomainOverride(botId: string): Record<string, TechDomain[]> {
+  const current = loadBotDomainOverrides();
+  if (!(botId in current)) return current;
+  const next = { ...current };
+  delete next[botId];
+  saveBotDomainOverrides(next);
+  return next;
+}
+
 /**
- * Detects technical domains of a bot based on name, repo, and kind.
+ * Detects technical domains of a bot based on manual overrides (if set),
+ * otherwise falls back to heuristics from name, repo, and id.
  */
-export function detectBotDomains(bot: BotBubble): TechDomain[] {
+export function detectBotDomains(
+  bot: BotBubble,
+  overrides: Record<string, TechDomain[]> = loadBotDomainOverrides(),
+): TechDomain[] {
+  const manual = overrides[bot.id];
+  if (manual && manual.length > 0) {
+    return manual.filter((d) => VALID_DOMAINS.has(d));
+  }
   const haystack = `${bot.name} ${bot.repo || ""} ${bot.id}`.toLowerCase();
   const matched = new Set<TechDomain>();
 
@@ -318,19 +411,19 @@ export function calculateBotLoad(
     }
   }
 
-  let loadLabel = "Rảnh · 0 task";
+  let loadLabel = t(assignMsgs.loadIdle);
   if (isBlocked) {
-    loadLabel = "Bị chặn · Cần duyệt gate";
+    loadLabel = t(assignMsgs.loadBlocked);
   } else if (totalPending === 0) {
-    loadLabel = bot.status === "idle" || bot.status === "done" ? "Rảnh · Sẵn sàng" : "Rảnh · 0 task";
+    loadLabel = bot.status === "idle" || bot.status === "done" ? t(assignMsgs.loadReady) : t(assignMsgs.loadIdle);
   } else if (totalPending === 1 && activeCount === 1) {
-    loadLabel = "Tải nhẹ · 1 task đang chạy";
+    loadLabel = t(assignMsgs.loadLightActive);
   } else if (totalPending === 1 && queuedCount >= 1) {
-    loadLabel = "Tải nhẹ · 1 task chờ";
+    loadLabel = t(assignMsgs.loadLightQueued);
   } else if (totalPending <= 3) {
-    loadLabel = `Đang chạy ${activeCount} task · ${queuedCount + simulatedExtraLoad} chờ`;
+    loadLabel = t(assignMsgs.loadMedium, { active: activeCount, queued: queuedCount + simulatedExtraLoad });
   } else {
-    loadLabel = `Bận cao · ${totalPending} task`;
+    loadLabel = t(assignMsgs.loadBusy, { total: totalPending });
   }
 
   return {
@@ -391,7 +484,7 @@ export function calculateExpertiseMatch(
   return {
     score: Math.round(score),
     matchedDomains,
-    summary: domainLabels || "Kỹ thuật tổng hợp",
+    summary: domainLabels || t(assignMsgs.expGeneral),
   };
 }
 
@@ -423,15 +516,15 @@ export function rankBotsForTask(
 
     let reason = "";
     if (load.isBlocked) {
-      reason = "Bot đang bị chặn gate, ưu tiên xử lý gate trước.";
+      reason = t(assignMsgs.reasonBlocked);
     } else if (exp.matchedDomains.length > 0 && load.totalPending === 0) {
-      reason = `Chuyên môn khớp (${exp.summary}) và đang rảnh.`;
+      reason = t(assignMsgs.reasonMatchFree, { summary: exp.summary });
     } else if (exp.matchedDomains.length > 0) {
-      reason = `Chuyên môn khớp (${exp.summary}), tải hiện tại: ${load.totalPending} task.`;
+      reason = t(assignMsgs.reasonMatchLoad, { summary: exp.summary, total: load.totalPending });
     } else if (load.totalPending === 0) {
-      reason = `Đang rảnh sẵn sàng nhận việc (${exp.summary}).`;
+      reason = t(assignMsgs.reasonFree, { summary: exp.summary });
     } else {
-      reason = `Tải ${load.totalPending} task · ${exp.summary}.`;
+      reason = t(assignMsgs.reasonLoad, { total: load.totalPending, summary: exp.summary });
     }
 
     return {

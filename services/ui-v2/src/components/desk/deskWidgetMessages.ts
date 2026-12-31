@@ -5,9 +5,13 @@ export const cmdPaletteMsgs = defineMessages({
   groupGate: { id: "shell.deskui.cmd.group-gate", defaultMessage: "Gate chờ duyệt", description: "Command palette gate group label" },
   groupTask: { id: "shell.deskui.cmd.group-task", defaultMessage: "Task", description: "Command palette task group label" },
   groupTicket: { id: "shell.deskui.cmd.group-ticket", defaultMessage: "Ticket", description: "Command palette ticket group label" },
-  placeholder: { id: "shell.deskui.cmd.placeholder", defaultMessage: "Tìm nhanh bot, task, gate, ticket hoặc lệnh…", description: "Command palette input placeholder" },
+  groupPreset: { id: "shell.deskui.cmd.group-preset", defaultMessage: "Bộ tab mẫu", description: "Command palette task chat preset group label" },
+  placeholder: { id: "shell.deskui.cmd.placeholder", defaultMessage: "Tìm nhanh bot, task, gate, ticket, preset hoặc lệnh…", description: "Command palette input placeholder" },
   empty: { id: "shell.deskui.cmd.empty", defaultMessage: "Không tìm thấy kết quả phù hợp.", description: "Command palette empty results message" },
   escKey: { id: "shell.deskui.cmd.esc", defaultMessage: "Esc", description: "Escape keyboard hint" },
+  hintNav: { id: "shell.deskui.cmd.hint-nav", defaultMessage: "↑↓ chọn · Enter mở · Esc đóng", description: "Keyboard navigation footer hint in command palette" },
+  presetMeta: { id: "shell.deskui.cmd.preset-meta", defaultMessage: "{n} tab · mở nhanh trên lưới làm việc", description: "Subtitle for task chat preset item in command palette" },
+  presetDefaultTag: { id: "shell.deskui.cmd.preset-default", defaultMessage: "Mặc định", description: "Tag for default startup preset inside command palette" },
 });
 
 export const briefingMsgs = defineMessages({
@@ -93,6 +97,9 @@ export const jiraSyncMsgs = defineMessages({
   dispatchAi: { id: "shell.deskui.jira.dispatch", defaultMessage: "Giao AI", description: "Send Jira issue to AI button" },
   footerAuto: { id: "shell.deskui.jira.footer-auto", defaultMessage: "{n} task · mỗi {m}p", description: "Footer status with auto sync" },
   footerManual: { id: "shell.deskui.jira.footer-manual", defaultMessage: "{n} task · thủ công", description: "Footer status manual sync" },
+  dispatchLineTitle: { id: "shell.deskui.jira.dp-title", defaultMessage: "Xử lý task Jira {key}: {summary}", description: "Jira dispatch prompt title line" },
+  dispatchLineStatus: { id: "shell.deskui.jira.dp-status", defaultMessage: "Trạng thái: {status} · Ưu tiên: {priority}", description: "Jira dispatch prompt status line" },
+  dispatchLineAssignee: { id: "shell.deskui.jira.dp-assignee", defaultMessage: "Phụ trách: {assignee}", description: "Jira dispatch prompt assignee line" },
 });
 
 export const bulkWidgetMsgs = defineMessages({
@@ -122,6 +129,8 @@ export const bulkWidgetMsgs = defineMessages({
   focus: { id: "shell.deskui.bulkw.focus", defaultMessage: "Tập trung", description: "Start focus timer button" },
   fullBtn: { id: "shell.deskui.bulkw.full", defaultMessage: "Đầy đủ (Alt+B)", description: "Open full bulk launcher button" },
   errSuffix: { id: "shell.deskui.bulkw.err-suffix", defaultMessage: "{n} lỗi", description: "Error count suffix in bulk toast" },
+  actAutoAssign: { id: "shell.deskui.bulkw.act-auto-assign", defaultMessage: "Phân công bot", description: "Bulk action label auto-assign bots" },
+  btnAutoAssign: { id: "shell.deskui.bulkw.btn-auto-assign", defaultMessage: "⚡ Phân công bot ({n})", description: "Auto-assign queued tasks button" },
 });
 
 export const bulkLauncherMsgs = defineMessages({
@@ -173,6 +182,25 @@ export const bulkLauncherMsgs = defineMessages({
   actApproveLabel: { id: "shell.deskui.bulk.a-approve", defaultMessage: "Duyệt nhanh Gate", description: "Summary label approve gates" },
   actChatLabel: { id: "shell.deskui.bulk.a-chat", defaultMessage: "Gửi lệnh hàng loạt", description: "Summary label send chat" },
   actTaskLabel: { id: "shell.deskui.bulk.a-task", defaultMessage: "Giao task hàng loạt", description: "Summary label dispatch task" },
+  recommendTitle: { id: "shell.deskui.bulk.rec-title", defaultMessage: "Gợi ý bot tối ưu", description: "Smart bot recommendation banner heading" },
+  recommendPick: { id: "shell.deskui.bulk.rec-pick", defaultMessage: "Chọn bot này", description: "Button to select the recommended bot" },
+  recommendSelected: { id: "shell.deskui.bulk.rec-selected", defaultMessage: "Đã chọn", description: "Badge when recommended bot is currently selected" },
+  recommendScore: { id: "shell.deskui.bulk.rec-score", defaultMessage: "Khớp {score}%", description: "Composite recommendation score badge" },
+  recommendAutoPickBest: { id: "shell.deskui.bulk.rec-auto-best", defaultMessage: "Tự chọn tối ưu", description: "Button to automatically select the highest-ranked available bot" },
+  recommendBreakdown: { id: "shell.deskui.bulk.rec-breakdown", defaultMessage: "Chuyên môn {exp}% · Tải {load}%", description: "Expertise and load sub-scores for a recommended bot" },
+  recommendDispatchBest: { id: "shell.deskui.bulk.rec-dispatch", defaultMessage: "Giao ngay", description: "Direct 1-click dispatch button to a recommended bot" },
+  recommendBlocked: { id: "shell.deskui.bulk.rec-blocked", defaultMessage: "Đang kẹt gate", description: "Warning label when a candidate bot is blocked on a gate" },
+  recommendHint: { id: "shell.deskui.bulk.rec-hint", defaultMessage: "Chấm điểm theo 60% chuyên môn · 40% tải hiện tại", description: "Short formula note for smart bot ranking" },
+  recommendTopChipAria: { id: "shell.deskui.bulk.rec-top-aria", defaultMessage: "Gợi ý số 1 ({score}%)", description: "Tooltip for top-ranked bot toggle chip" },
+  autoAssignQueued: { id: "shell.deskui.bulk.auto-assign-queued", defaultMessage: "Tự phân công thông minh hàng chờ", description: "One-click action button to preview smart auto-assignment for queued tasks" },
+  autoPlanHeading: { id: "shell.deskui.bulk.auto-plan-head", defaultMessage: "Kế hoạch phân công thông minh ({n} task)", description: "Heading for smart batch auto-assign preview plan" },
+  autoPlanApply: { id: "shell.deskui.bulk.auto-plan-apply", defaultMessage: "Áp dụng ({n})", description: "Button to execute smart batch auto-assignment plan" },
+  autoPlanClose: { id: "shell.deskui.bulk.auto-plan-close", defaultMessage: "Đóng", description: "Button to dismiss smart batch auto-assignment preview" },
+  autoPlanMeta: { id: "shell.deskui.bulk.auto-plan-meta", defaultMessage: "Khớp {score}% · {exp}% CM · {load}% tải", description: "Compact score summary on a planned queued task assignment" },
+  autoPlanEmpty: { id: "shell.deskui.bulk.auto-plan-empty", defaultMessage: "Chưa có task chờ hoặc bot sẵn sàng để phân công.", description: "Empty state text inside smart batch auto-assign preview" },
+  actAutoAssignLabel: { id: "shell.deskui.bulk.a-auto-assign", defaultMessage: "Tự phân công thông minh", description: "Execution summary label for smart batch auto-assignment" },
+  toastAutoAssign: { id: "shell.deskui.bulk.t-auto-assign", defaultMessage: "Đã tự phân công thông minh {ok}/{total} task chờ.", description: "Toast after applying smart batch auto-assignment plan" },
+  openWorkload: { id: "shell.deskui.bulk.open-workload", defaultMessage: "Tải bot & chuyên môn", description: "Button to open bot workload & domain specialization panel" },
 });
 
 export const baDevWfMsgs = defineMessages({
@@ -274,4 +302,11 @@ export const baDevChatMsgs = defineMessages({
   errUidFallback: { id: "shell.deskui.ba.err-uid", defaultMessage: "UID của bạn: {uid}", description: "Fallback UID display error" },
   errMeetFallback: { id: "shell.deskui.ba.err-meet", defaultMessage: "Link Google Meet: {url}", description: "Fallback Meet link display error" },
   meetInviteBody: { id: "shell.deskui.ba.meet-invite", defaultMessage: "Mời họp Google Meet cho {topic}", description: "Google Meet invite message prefix" },
+  aiPromptQuestion: { id: "shell.deskui.ba.ai-prompt-q", defaultMessage: "Ngữ cảnh câu hỏi từ Team · {header}:\n{body}\n\nHãy phân tích phương án kỹ thuật phù hợp.", description: "Prompt when forwarding team question to AI" },
+  aiPromptQuestionOpts: { id: "shell.deskui.ba.ai-prompt-q-opts", defaultMessage: "Ngữ cảnh câu hỏi từ Team · {header}:\n{body}\nPhương án: {opts}\n\nHãy phân tích phương án kỹ thuật phù hợp.", description: "Prompt when forwarding team question with options to AI" },
+  aiPromptChat: { id: "shell.deskui.ba.ai-prompt-chat", defaultMessage: "Ngữ cảnh trao đổi từ Team · {header}:\n{body}\n\nHãy hỗ trợ xử lý theo nội dung này.", description: "Prompt when forwarding team chat message to AI" },
+  errFirestorePerm: { id: "shell.deskui.ba.err-fs-perm", defaultMessage: "Không đủ quyền truy cập dữ liệu này trên Firestore.", description: "Readable Firestore permission error" },
+  errFirestorePermShort: { id: "shell.deskui.ba.err-fs-perm-short", defaultMessage: "Không đủ quyền truy cập Firestore.", description: "Short Firestore permission error" },
+  errPopupClosed: { id: "shell.deskui.ba.err-popup-closed", defaultMessage: "Bạn đã đóng cửa sổ đăng nhập Google.", description: "Google sign-in popup closed error" },
+  errPopupBlocked: { id: "shell.deskui.ba.err-popup-blocked", defaultMessage: "Trình duyệt đã chặn cửa sổ đăng nhập. Vui lòng cho phép popup.", description: "Google sign-in popup blocked error" },
 });

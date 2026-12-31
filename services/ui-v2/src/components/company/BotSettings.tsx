@@ -1,6 +1,6 @@
 /* eslint-disable formatjs/no-literal-string-in-jsx */
 import { useEffect, useState } from "react";
-import { defineMessages, t } from "@/lib/i18n";
+import { defineMessages, t, useLocale } from "@/lib/i18n";
 import {
   fetchOrcaBots,
   fetchOrcaEnvironments,
@@ -28,6 +28,20 @@ const msgs = defineMessages({
   confirmWrite: { id: "shell.bots.confirm", defaultMessage: "Ghi THẲNG config app orca đang mở — chắc chứ?", description: "Xác nhận trước khi settings.update" },
   saved: { id: "shell.bots.saved", defaultMessage: "Đã lưu", description: "Lưu ok" },
   loadFail: { id: "shell.bots.load-fail", defaultMessage: "Orca không với tới", description: "Lỗi tải settings" },
+  listTitle: { id: "shell.bots.list-title", defaultMessage: "Bots orca đang có", description: "Tiêu đề danh sách bot trên orca" },
+  refresh: { id: "shell.bots.refresh", defaultMessage: "Làm mới", description: "Nút làm mới danh sách bot" },
+  hostFilterLabel: { id: "shell.bots.host-filter", defaultMessage: "Lọc theo Host:", description: "Nhãn bộ lọc host" },
+  hostAll: { id: "shell.bots.host-all", defaultMessage: "Tất cả ({n})", description: "Lọc tất cả bot" },
+  hostLocal: { id: "shell.bots.host-local", defaultMessage: "Local ({n})", description: "Lọc bot chạy local" },
+  botsLoading: { id: "shell.bots.loading", defaultMessage: "Đang tải danh sách bot…", description: "Trạng thái tải danh sách bot" },
+  botsEmptyHost: { id: "shell.bots.empty-host", defaultMessage: "Không có bot nào đang chạy trên host {host}.", description: "Trống theo host" },
+  botsEmptyAll: { id: "shell.bots.empty-all", defaultMessage: "Chưa có bot nào đang chạy trên Orca. Khởi tạo bot ở form bên dưới.", description: "Chưa có bot nào" },
+  selectWorktree: { id: "shell.bots.select-worktree", defaultMessage: "-- Chọn Worktree / Repo --", description: "Placeholder chọn worktree/repo" },
+  hostGroupLocal: { id: "shell.bots.group-local", defaultMessage: "Máy chủ cục bộ (Local)", description: "Nhóm repo local" },
+  hostGroupRemote: { id: "shell.bots.group-remote", defaultMessage: "Host: {host}", description: "Nhóm repo remote" },
+  defaultModelOpt: { id: "shell.bots.default-model", defaultMessage: "-- Model mặc định ({cli}) --", description: "Tùy chọn model mặc định" },
+  customModelOpt: { id: "shell.bots.custom-model", defaultMessage: "Khác (tự nhập model ID)…", description: "Tùy chọn nhập model tùy chỉnh" },
+  defaultEffortOpt: { id: "shell.bots.default-effort", defaultMessage: "Effort: mặc định", description: "Tùy chọn effort mặc định" },
 });
 
 type ModelOption = { value: string; label: string };
@@ -133,6 +147,7 @@ function Field({ k, type, value, agents, onChange }: { // naming-ignore: tên fi
 
 /** Setting bot giống app orca: 3 tab — launch / per-agent defaults / runtime. */ // naming-ignore: tên field/key của orca
 export function BotSettings() {
+  useLocale();
   const [tab, setTab] = useState<Tab>("launch");
   const [data, setData] = useState<OrcaSettings | null>(null);
   const [orcaRepos, setOrcaRepos] = useState<OrcaRepo[]>([]);
@@ -220,29 +235,29 @@ export function BotSettings() {
     <div className="flex flex-col gap-5">
       <section className="bbgo-card p-5" data-testid="orca-bots-list">
         <div className="bbgo-card-head">
-          <h2 className="bbgo-text">Bots orca đang có</h2>
+          <h2 className="bbgo-text">{t(msgs.listTitle)}</h2>
           <span className="bbgo-count-chip">{orcaBots.length}</span>
           <button type="button" onClick={refreshBots} disabled={botsLoading} className="bbgo-chip ml-auto text-xs">
-            {botsLoading ? "…" : "Làm mới"}
+            {botsLoading ? "…" : t(msgs.refresh)}
           </button>
         </div>
 
         {/* Lọc theo Host */}
         <div className="flex flex-wrap items-center gap-1.5 my-3">
-          <span className="text-xs bbgo-muted mr-1">Lọc theo Host:</span>
+          <span className="text-xs bbgo-muted mr-1">{t(msgs.hostFilterLabel)}</span>
           <button
             type="button"
             onClick={() => setBotHostFilter("all")}
             className={`bbgo-chip text-xs ${botHostFilter === "all" ? "is-active" : ""}`}
           >
-            Tất cả ({orcaBots.length})
+            {t(msgs.hostAll, { n: orcaBots.length })}
           </button>
           <button
             type="button"
             onClick={() => setBotHostFilter("local")}
             className={`bbgo-chip text-xs ${botHostFilter === "local" ? "is-active" : ""}`}
           >
-            Local ({orcaBots.filter((b) => !b.environment).length})
+            {t(msgs.hostLocal, { n: orcaBots.filter((b) => !b.environment).length })}
           </button>
           {orcaEnvs.map((env) => {
             const count = orcaBots.filter((b) => b.environment === env.name).length;
@@ -270,10 +285,10 @@ export function BotSettings() {
             return (
               <p className="bbgo-muted text-sm py-2">
                 {botsLoading
-                  ? "Đang tải danh sách bot…"
+                  ? t(msgs.botsLoading)
                   : botHostFilter !== "all"
-                    ? `Không có bot nào đang chạy trên host ${botHostFilter}.`
-                    : "Chưa có bot nào đang chạy trên Orca. Khởi tạo bot ở form bên dưới."}
+                    ? t(msgs.botsEmptyHost, { host: botHostFilter })
+                    : t(msgs.botsEmptyAll)}
               </p>
             );
           }
@@ -353,7 +368,7 @@ export function BotSettings() {
                   onChange={(e) => setLf({ ...lf, worktree: e.target.value })}
                   className={selectCls}
                   aria-label={t(msgs.worktree)}>
-            <option value="">-- Chọn Worktree / Repo --</option>
+            <option value="">{t(msgs.selectWorktree)}</option>
             {Object.entries(
               orcaRepos.reduce<Record<string, OrcaRepo[]>>((acc, rp) => {
                 const host = rp.environment || rp._env || "local";
@@ -361,10 +376,13 @@ export function BotSettings() {
                 return acc;
               }, {})
             ).map(([hostKey, rps]) => (
-              <optgroup key={hostKey} label={hostKey === "local" ? "🖥️ Máy chủ cục bộ (Local)" : `🌐 Host: ${hostKey}`}>
+              <optgroup
+                key={hostKey}
+                label={hostKey === "local" ? t(msgs.hostGroupLocal) : t(msgs.hostGroupRemote, { host: hostKey })}
+              >
                 {rps.map((rp) => (
                   <option key={rp.orcaRepoId || rp.path} value={rp.path}>
-                    {rp.name} ({rp.path})
+                    {`${rp.name} (${rp.path})`}
                   </option>
                 ))}
               </optgroup>
@@ -383,17 +401,17 @@ export function BotSettings() {
                       }
                     }}
                     aria-label={t(msgs.model)}>
-              <option value="">-- Model mặc định ({lf.agent}) --</option>
+              <option value="">{t(msgs.defaultModelOpt, { cli: lf.agent })}</option>
               {modelOptions.map((m) => (
                 <option key={m.value} value={m.value}>{m.label}</option>
               ))}
-              <option value={CUSTOM_MODEL_VALUE}>Khác (tự nhập model ID)…</option>
+              <option value={CUSTOM_MODEL_VALUE}>{t(msgs.customModelOpt)}</option>
             </select>
             <select className={`${selectCls} max-w-40 disabled:opacity-50`} value={lf.effort}
                     disabled={!lf.model}
                     onChange={(e) => setLf({ ...lf, effort: e.target.value })}
                     aria-label={t(msgs.effort)}>
-              <option value="">Effort: mặc định</option>
+              <option value="">{t(msgs.defaultEffortOpt)}</option>
               {EFFORT_OPTIONS.map((ef) => (
                 <option key={ef.value} value={ef.value}>{ef.label}</option>
               ))}

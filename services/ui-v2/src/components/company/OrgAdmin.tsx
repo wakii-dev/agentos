@@ -259,7 +259,7 @@ export function OrgAdmin({ onChanged }: { onChanged?: () => void }) {
                               return acc;
                             }, {})
                           ).map(([hostKey, rps]) => (
-                            <optgroup key={hostKey} label={hostKey === "local" ? "🖥️ Máy chủ cục bộ (Local)" : `🌐 Host: ${hostKey}`}>
+                            <optgroup key={hostKey} label={hostKey === "local" ? "🖥️ Local" : `🌐 Host: ${hostKey}`}>
                               {rps.map((rp) => (
                                 <option key={rp.orcaRepoId || rp.path} value={rp.orcaRepoId}>
                                   {rp.name} — {rp.path}

@@ -3,6 +3,7 @@ import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
 import { isRiskyTerminalCommand } from "@/lib/devDesk";
 import { t, useLocale } from "@/lib/i18n";
 import { sendChat } from "@/lib/session";
+import { BOT_DOMAINS_EVENT, planBatchAutoAssignment, rankBotsForTask, type BotAssignmentRecommendation } from "@/lib/taskAutoAssign";
 import { bulkLauncherMsgs } from "./deskWidgetMessages";
 import { expandQuickPrompt, type DeskQuickPrompt } from "./vrDeskTools";
 import {
@@ -36,6 +37,8 @@ interface VRBulkCommandLauncherProps {
   onSpawnActiveBotGrid: (botIds: string[]) => void;
   onStartQuickFocus: () => void;
   onAfterBulkAction: (toastText: string) => void;
+  initialAutoPlanOpen?: boolean;
+  onOpenWorkload?: () => void;
 }
 
 const PRESET_CHIPS: Array<{ id: BulkTargetPreset; msg: (typeof bulkLauncherMsgs)[keyof typeof bulkLauncherMsgs] }> = [
@@ -79,6 +82,8 @@ export function VRBulkCommandLauncher({
   onSpawnActiveBotGrid,
   onStartQuickFocus,
   onAfterBulkAction,
+  initialAutoPlanOpen = false,
+  onOpenWorkload,
 }: VRBulkCommandLauncherProps) {
   useLocale();
   const [pos, setPos] = useState<BulkLauncherPosition | null>(() => loadLauncherPosition(userKey));
@@ -99,7 +104,19 @@ export function VRBulkCommandLauncher({
   const [commandText, setCommandText] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmAction, setConfirmAction] = useState<PendingConfirmAction>(null);
+  const [autoPlanOpen, setAutoPlanOpen] = useState(initialAutoPlanOpen);
+  const [domainRevision, setDomainRevision] = useState(0);
   const [lastRun, setLastRun] = useState<BulkRunSummary | null>(null);
+
+  useEffect(() => {
+    if (initialAutoPlanOpen) setAutoPlanOpen(true);
+  }, [initialAutoPlanOpen]);
+
+  useEffect(() => {
+    const sync = () => setDomainRevision((v) => v + 1);
+    window.addEventListener(BOT_DOMAINS_EVENT, sync);
+    return () => window.removeEventListener(BOT_DOMAINS_EVENT, sync);
+  }, []);
 
   const counts = useMemo(
     () => summarizeBulkCounts(companyTasks, gates, bots),
@@ -118,6 +135,38 @@ export function VRBulkCommandLauncher({
     () => new Set(effectiveSelectedBots.map((b) => b.id)),
     [effectiveSelectedBots],
   );
+
+  const taskRecommendations = useMemo(() => {
+    if (mode !== "task" || bots.length === 0) return [];
+    const title = taskTitle.trim();
+    const spec = commandText.trim();
+    if (!title && !spec) return [];
+    void domainRevision;
+    return rankBotsForTask({ title: title || spec.slice(0, 80), spec }, bots, companyTasks).slice(0, 3);
+  }, [bots, commandText, companyTasks, domainRevision, mode, taskTitle]);
+
+  const topRecommendedBot = taskRecommendations[0] ?? null;
+
+  const batchAutoAssignPlan = useMemo(() => {
+    void domainRevision;
+    if (counts.queuedTasks.length === 0 || bots.length === 0) return [];
+    return planBatchAutoAssignment(counts.queuedTasks, bots, companyTasks);
+  }, [bots, companyTasks, counts.queuedTasks, domainRevision]);
+
+  useEffect(() => {
+    if (!open || (!autoPlanOpen && !confirmAction)) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      if (confirmAction) {
+        setConfirmAction(null);
+      } else if (autoPlanOpen) {
+        setAutoPlanOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [autoPlanOpen, confirmAction, open]);
 
   // Clamp saved position on window resize or open/close size changes
   useEffect(() => {
@@ -273,6 +322,57 @@ export function VRBulkCommandLauncher({
     setLastRun(summary);
     setBusy(false);
     onAfterBulkAction(t(bulkLauncherMsgs.toastApprove, { ok: summary.succeeded, total: summary.total }));
+  };
+
+  const runApplyAutoAssignPlan = async () => {
+    if (busy || !onTaskAction || batchAutoAssignPlan.length === 0) return;
+    setBusy(true);
+    setConfirmAction(null);
+    const summary = await executeBulkTargets(
+      t(bulkLauncherMsgs.actAutoAssignLabel),
+      batchAutoAssignPlan,
+      (item) => ({
+        id: item.task.taskId,
+        label: `${item.task.title || item.task.taskId} → ${item.recommendation.bot.name}`,
+      }),
+      (item) => onTaskAction("force", { ...item.task, botId: item.recommendation.bot.id }),
+    );
+    setLastRun(summary);
+    setAutoPlanOpen(false);
+    setBusy(false);
+    onAfterBulkAction(t(bulkLauncherMsgs.toastAutoAssign, { ok: summary.succeeded, total: summary.total }));
+  };
+
+  const handleDispatchSingleRecommended = async (rec: BotAssignmentRecommendation) => {
+    const rawText = commandText.trim();
+    if (busy || !onDispatchTask || !rawText) return;
+    setBusy(true);
+    setConfirmAction(null);
+    const baseTitle = taskTitle.trim();
+    const summary = await executeBulkTargets(
+      t(bulkLauncherMsgs.actTaskLabel),
+      [rec.bot],
+      (b) => ({ id: b.id, label: b.name }),
+      async (b) => {
+        const expanded = expandQuickPrompt(rawText, {
+          botName: b.name,
+          taskTitle: b.activeTask?.title,
+          userName,
+        });
+        await onDispatchTask({
+          title: baseTitle ? `${baseTitle} (${b.name})` : undefined,
+          spec: expanded,
+          botId: b.id,
+        });
+      },
+    );
+    setLastRun(summary);
+    setBusy(false);
+    if (summary.succeeded > 0) {
+      setTaskTitle("");
+      setCommandText("");
+    }
+    onAfterBulkAction(t(bulkLauncherMsgs.toastTask, { ok: summary.succeeded, total: summary.total }));
   };
 
   const handleBulkSubmit = async (e: FormEvent) => {
@@ -515,7 +615,111 @@ export function VRBulkCommandLauncher({
             >
               {t(bulkLauncherMsgs.focus25)}
             </button>
+            <button
+              type="button"
+              disabled={busy || !onTaskAction || counts.queuedTasks.length === 0 || bots.length === 0}
+              onClick={() => {
+                setConfirmAction(null);
+                setAutoPlanOpen((prev) => !prev);
+              }}
+              data-testid="vr-bulk-auto-assign-queued"
+              className={`col-span-2 flex items-center justify-between rounded-xl border px-2.5 py-2 text-left text-[11px] font-medium disabled:opacity-40 ${
+                autoPlanOpen
+                  ? "border-cyan-300/60 bg-cyan-500/24 text-white"
+                  : "border-cyan-400/35 bg-cyan-500/12 text-cyan-100 hover:bg-cyan-500/22"
+              }`}
+            >
+              <span className="truncate">{t(bulkLauncherMsgs.autoAssignQueued)}</span>
+              <span className="font-mono text-[10.5px] tabular-nums">{counts.queuedTasks.length}</span>
+            </button>
           </div>
+
+          {/* Smart Batch Auto-Assign Preview Plan */}
+          {autoPlanOpen && (
+            <div
+              className="mt-1 flex flex-col gap-2 rounded-xl border border-cyan-400/35 bg-cyan-500/10 p-2.5"
+              data-testid="vr-bulk-auto-plan"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10.5px] font-semibold text-cyan-100">
+                  {t(bulkLauncherMsgs.autoPlanHeading, { n: batchAutoAssignPlan.length })}
+                </span>
+                <div className="flex items-center gap-1">
+                  {onOpenWorkload && (
+                    <button
+                      type="button"
+                      onClick={onOpenWorkload}
+                      data-testid="vr-bulk-open-workload"
+                      className="rounded border border-cyan-400/35 px-1.5 py-0.5 text-[10px] text-cyan-100 hover:bg-cyan-500/20"
+                    >
+                      {t(bulkLauncherMsgs.openWorkload)}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setAutoPlanOpen(false)}
+                    data-testid="vr-bulk-auto-plan-close"
+                    className="rounded px-1.5 py-0.5 text-[10px] text-cyan-200 hover:bg-white/10"
+                  >
+                    {t(bulkLauncherMsgs.autoPlanClose)}
+                  </button>
+                </div>
+              </div>
+              {batchAutoAssignPlan.length === 0 ? (
+                <div className="text-[10.5px] text-slate-300">
+                  {t(bulkLauncherMsgs.autoPlanEmpty)}
+                </div>
+              ) : (
+                <>
+                  <div className="flex max-h-36 flex-col gap-1.5 overflow-y-auto pr-0.5">
+                    {batchAutoAssignPlan.map((item) => {
+                      const rec = item.recommendation;
+                      return (
+                        <div
+                          key={item.task.taskId}
+                          className="rounded-lg border border-white/10 bg-black/25 px-2 py-1.5"
+                          data-testid={`vr-bulk-plan-row-${item.task.taskId}`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="min-w-0 truncate text-[10.5px] font-medium text-slate-100">
+                              {item.task.title || item.task.taskId}
+                            </span>
+                            <span className="shrink-0 font-mono text-[10px] font-semibold text-cyan-200">
+                              {`→ ${rec.bot.name}`}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 flex items-center justify-between gap-2 text-[9.5px] text-slate-400">
+                            <span className="truncate">{rec.reason}</span>
+                            <span className="shrink-0 font-mono tabular-nums text-emerald-300">
+                              {t(bulkLauncherMsgs.autoPlanMeta, {
+                                score: rec.compositeScore,
+                                exp: rec.expertiseScore,
+                                load: rec.loadScore,
+                              })}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <span className="truncate text-[9.5px] text-cyan-200/80">
+                      {t(bulkLauncherMsgs.recommendHint)}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busy || !onTaskAction}
+                      onClick={() => void runApplyAutoAssignPlan()}
+                      data-testid="vr-bulk-auto-plan-apply"
+                      className="shrink-0 rounded-md border border-cyan-300/50 bg-cyan-500/30 px-2.5 py-1 text-[10.5px] font-semibold text-white hover:bg-cyan-500/45 disabled:opacity-40"
+                    >
+                      {t(bulkLauncherMsgs.autoPlanApply, { n: batchAutoAssignPlan.length })}
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
 
           {/* Inline Safety Confirmation Banner */}
           {(confirmAction === "approve_gates" || confirmAction === "cancel_queued") && (
@@ -614,18 +818,29 @@ export function VRBulkCommandLauncher({
             <div className="flex max-h-20 flex-wrap gap-1 overflow-y-auto pr-0.5">
               {bots.map((b) => {
                 const checked = selectedIdSet.has(b.id);
+                const isTopRec = mode === "task" && topRecommendedBot?.bot.id === b.id;
                 return (
                   <button
                     key={b.id}
                     type="button"
                     onClick={() => toggleBotId(b.id)}
+                    title={
+                      isTopRec
+                        ? t(bulkLauncherMsgs.recommendTopChipAria, { score: topRecommendedBot.compositeScore })
+                        : undefined
+                    }
                     className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] ${
                       checked
-                        ? "border-sky-400/45 bg-sky-500/18 text-slate-100"
-                        : "border-white/10 text-slate-500 hover:text-slate-300"
+                        ? isTopRec
+                          ? "border-emerald-400/55 bg-emerald-500/20 text-slate-100"
+                          : "border-sky-400/45 bg-sky-500/18 text-slate-100"
+                        : isTopRec
+                          ? "border-emerald-400/35 text-emerald-200 hover:text-white"
+                          : "border-white/10 text-slate-500 hover:text-slate-300"
                     }`}
                   >
                     <span className={`h-1.5 w-1.5 rounded-full ${statusDotClass(b.status)}`} />
+                    {isTopRec && <span className="text-[9px] text-amber-300">{"★"}</span>}
                     <span className="max-w-[100px] truncate">{b.name}</span>
                   </button>
                 );
@@ -677,6 +892,101 @@ export function VRBulkCommandLauncher({
             data-testid="vr-bulk-command-input"
             className="resize-none rounded-lg border border-slate-200/12 bg-[#0d1527] px-2.5 py-1.5 text-[11.5px] text-slate-100 placeholder:text-slate-500 outline-none focus:border-sky-400/60"
           />
+
+          {mode === "task" && taskRecommendations.length > 0 && (
+            <div
+              className="flex flex-col gap-1.5 rounded-xl border border-emerald-400/25 bg-emerald-500/8 p-2"
+              data-testid="vr-bulk-smart-recommend"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[10px] font-semibold uppercase tracking-wide text-emerald-300">
+                    {t(bulkLauncherMsgs.recommendTitle)}
+                  </div>
+                  <div className="truncate text-[9.5px] text-slate-400">
+                    {t(bulkLauncherMsgs.recommendHint)}
+                  </div>
+                </div>
+                {topRecommendedBot && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedIds([topRecommendedBot.bot.id]);
+                      setConfirmAction(null);
+                    }}
+                    data-testid="vr-bulk-rec-auto-best"
+                    className="shrink-0 rounded-md border border-emerald-400/45 bg-emerald-500/20 px-2 py-0.5 text-[9.5px] font-semibold text-emerald-100 hover:bg-emerald-500/32"
+                  >
+                    {t(bulkLauncherMsgs.recommendAutoPickBest)}
+                  </button>
+                )}
+              </div>
+              {taskRecommendations.map((rec, idx) => {
+                const isOnlySelected =
+                  effectiveSelectedBots.length === 1 && effectiveSelectedBots[0]?.id === rec.bot.id;
+                const isBlocked = rec.bot.status === "blocked";
+                return (
+                  <div
+                    key={rec.bot.id}
+                    className="flex items-center justify-between gap-2 rounded-lg bg-white/[0.04] px-2 py-1.5"
+                    data-testid={`vr-bulk-rec-${rec.bot.id}`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        {idx === 0 && <span className="text-[10px] text-amber-300">{"★"}</span>}
+                        <span className="truncate text-[11px] font-semibold text-slate-100">
+                          {rec.bot.name}
+                        </span>
+                        <span className="shrink-0 font-mono text-[10px] font-semibold tabular-nums text-emerald-300">
+                          {t(bulkLauncherMsgs.recommendScore, { score: rec.compositeScore })}
+                        </span>
+                        {isBlocked && (
+                          <span className="shrink-0 rounded bg-rose-500/20 px-1 py-0.5 text-[9px] font-medium text-rose-200">
+                            {t(bulkLauncherMsgs.recommendBlocked)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="truncate text-[9.5px] text-emerald-200/80 tabular-nums">
+                        {t(bulkLauncherMsgs.recommendBreakdown, {
+                          exp: rec.expertiseScore,
+                          load: rec.loadScore,
+                        })}
+                      </div>
+                      <div className="truncate text-[9.5px] text-slate-400">{rec.reason}</div>
+                    </div>
+                    <div className="flex shrink-0 flex-col gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedIds([rec.bot.id]);
+                          setConfirmAction(null);
+                        }}
+                        data-testid={`vr-bulk-rec-pick-${rec.bot.id}`}
+                        className={`rounded-md px-2 py-0.5 text-[10px] font-medium whitespace-nowrap ${
+                          isOnlySelected
+                            ? "bg-emerald-500/30 text-emerald-100"
+                            : "border border-emerald-400/40 bg-emerald-500/15 text-emerald-100 hover:bg-emerald-500/25"
+                        }`}
+                      >
+                        {t(isOnlySelected ? bulkLauncherMsgs.recommendSelected : bulkLauncherMsgs.recommendPick)}
+                      </button>
+                      {onDispatchTask && commandText.trim().length > 0 && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleDispatchSingleRecommended(rec)}
+                          data-testid={`vr-bulk-rec-dispatch-${rec.bot.id}`}
+                          className="rounded-md border border-sky-400/40 bg-sky-500/18 px-2 py-0.5 text-[9.5px] font-semibold text-sky-100 whitespace-nowrap hover:bg-sky-500/30 disabled:opacity-40"
+                        >
+                          {t(bulkLauncherMsgs.recommendDispatchBest)}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
           {confirmAction === "risky_command" ? (
             <div

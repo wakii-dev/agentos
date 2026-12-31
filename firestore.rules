@@ -141,11 +141,8 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    function isValidDeskWorkspaceState(data, userId) {
-      return data.keys().hasAll(['uid', 'homeConfig', 'customWidgets', 'panels', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'homeConfig', 'customWidgets', 'panels', 'createdAt', 'updatedAt'])
-        && data.uid is string && data.uid == userId && isValidUid(data.uid)
-        && data.homeConfig is map
+    function hasValidDeskConfigFields(data) {
+      return data.homeConfig is map
         && data.homeConfig.keys().hasAll(['wallpaper', 'widgets'])
         && data.homeConfig.keys().hasOnly(['wallpaper', 'widgets'])
         && data.homeConfig.wallpaper is string
@@ -198,6 +195,168 @@ service cloud.firestore {
             && data.panels[0].minimized is bool
           )
         )
+        && (
+          !('taskChatPresets' in data)
+          || (
+            data.taskChatPresets is list
+            && data.taskChatPresets.size() <= 12
+            && (
+              data.taskChatPresets.size() == 0
+              || (
+                data.taskChatPresets[0] is map
+                && data.taskChatPresets[0].id is string
+                && data.taskChatPresets[0].id.size() >= 1
+                && data.taskChatPresets[0].id.size() <= 64
+                && data.taskChatPresets[0].name is string
+                && data.taskChatPresets[0].name.size() >= 1
+                && data.taskChatPresets[0].name.size() <= 60
+                && data.taskChatPresets[0].panels is list
+                && data.taskChatPresets[0].panels.size() <= 6
+                && data.taskChatPresets[0].updatedAt is string
+                && data.taskChatPresets[0].updatedAt.size() <= 40
+                && (!('isDefault' in data.taskChatPresets[0]) || data.taskChatPresets[0].isDefault is bool)
+              )
+            )
+          )
+        )
+        && (
+          !('userPrefs' in data)
+          || (
+            data.userPrefs is map
+            && data.userPrefs.keys().hasOnly([
+              'displayName', 'gateWarnMin', 'gateSlaMin', 'breakIntervalMin',
+              'focusSound', 'focusVolume', 'chimeEnabled'
+            ])
+            && (!('displayName' in data.userPrefs) || (data.userPrefs.displayName is string && data.userPrefs.displayName.size() <= 60))
+            && (!('gateWarnMin' in data.userPrefs) || (data.userPrefs.gateWarnMin is int && data.userPrefs.gateWarnMin >= 1 && data.userPrefs.gateWarnMin <= 240))
+            && (!('gateSlaMin' in data.userPrefs) || (data.userPrefs.gateSlaMin is int && data.userPrefs.gateSlaMin >= 5 && data.userPrefs.gateSlaMin <= 480))
+            && (!('breakIntervalMin' in data.userPrefs) || (data.userPrefs.breakIntervalMin is int && data.userPrefs.breakIntervalMin >= 15 && data.userPrefs.breakIntervalMin <= 180))
+            && (!('focusSound' in data.userPrefs) || (data.userPrefs.focusSound is string && data.userPrefs.focusSound in ['off', 'rain', 'brown', 'breeze']))
+            && (!('focusVolume' in data.userPrefs) || (data.userPrefs.focusVolume is number && data.userPrefs.focusVolume >= 0 && data.userPrefs.focusVolume <= 1))
+            && (!('chimeEnabled' in data.userPrefs) || data.userPrefs.chimeEnabled is bool)
+          )
+        )
+        && (
+          !('quickPrompts' in data)
+          || (
+            data.quickPrompts is list
+            && data.quickPrompts.size() <= 30
+            && (
+              data.quickPrompts.size() == 0
+              || (
+                data.quickPrompts[0] is map
+                && data.quickPrompts[0].id is string
+                && data.quickPrompts[0].id.size() >= 1
+                && data.quickPrompts[0].id.size() <= 64
+                && data.quickPrompts[0].label is string
+                && data.quickPrompts[0].label.size() >= 1
+                && data.quickPrompts[0].label.size() <= 80
+                && data.quickPrompts[0].prompt is string
+                && data.quickPrompts[0].prompt.size() >= 1
+                && data.quickPrompts[0].prompt.size() <= 4000
+              )
+            )
+          )
+        )
+        && (
+          !('todos' in data)
+          || (
+            data.todos is list
+            && data.todos.size() <= 50
+            && (
+              data.todos.size() == 0
+              || (
+                data.todos[0] is map
+                && data.todos[0].id is string
+                && data.todos[0].id.size() >= 1
+                && data.todos[0].id.size() <= 64
+                && data.todos[0].text is string
+                && data.todos[0].text.size() >= 1
+                && data.todos[0].text.size() <= 500
+                && data.todos[0].done is bool
+              )
+            )
+          )
+        )
+        && (
+          !('notes' in data)
+          || (
+            data.notes is string
+            && data.notes.size() <= 10000
+          )
+        )
+        && (
+          !('pinnedBotIds' in data)
+          || (
+            data.pinnedBotIds is list
+            && data.pinnedBotIds.size() <= 20
+            && (
+              data.pinnedBotIds.size() == 0
+              || (
+                data.pinnedBotIds[0] is string
+                && data.pinnedBotIds[0].size() >= 1
+                && data.pinnedBotIds[0].size() <= 64
+              )
+            )
+          )
+        )
+        && (
+          !('pinnedRepos' in data)
+          || (
+            data.pinnedRepos is list
+            && data.pinnedRepos.size() <= 20
+            && (
+              data.pinnedRepos.size() == 0
+              || (
+                data.pinnedRepos[0] is string
+                && data.pinnedRepos[0].size() >= 1
+                && data.pinnedRepos[0].size() <= 128
+              )
+            )
+          )
+        )
+        && (
+          !('deskScope' in data)
+          || (
+            data.deskScope is string
+            && data.deskScope in ['personal', 'all']
+          )
+        );
+    }
+
+    function isValidDeskWorkspaceState(data, userId) {
+      return data.keys().hasAll(['uid', 'homeConfig', 'customWidgets', 'panels', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'homeConfig', 'customWidgets', 'panels', 'taskChatPresets',
+          'userPrefs', 'quickPrompts', 'todos', 'notes', 'pinnedBotIds', 'pinnedRepos',
+          'deskScope', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidUid(data.uid)
+        && hasValidDeskConfigFields(data)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDeskWorkspaceBackup(data, userId, backupId) {
+      return data.keys().hasAll([
+          'id', 'uid', 'reason', 'presetCount', 'widgetCount', 'panelCount', 'todoCount',
+          'homeConfig', 'customWidgets', 'panels', 'taskChatPresets', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'uid', 'reason', 'presetCount', 'widgetCount', 'panelCount', 'todoCount',
+          'homeConfig', 'customWidgets', 'panels', 'taskChatPresets',
+          'userPrefs', 'quickPrompts', 'todos', 'notes', 'pinnedBotIds', 'pinnedRepos',
+          'deskScope', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == backupId && isValidId(data.id)
+        && data.uid is string && data.uid == userId && isValidUid(data.uid)
+        && data.reason is string && data.reason in ['auto', 'preset', 'manual']
+        && data.presetCount is int && data.presetCount >= 0 && data.presetCount <= 12
+        && data.widgetCount is int && data.widgetCount >= 0 && data.widgetCount <= 48
+        && data.panelCount is int && data.panelCount >= 0 && data.panelCount <= 18
+        && data.todoCount is int && data.todoCount >= 0 && data.todoCount <= 50
+        && data.taskChatPresets is list && data.taskChatPresets.size() <= 12
+        && hasValidDeskConfigFields(data)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -273,9 +432,23 @@ service cloud.firestore {
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.updatedAt == request.time
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'homeConfig', 'customWidgets', 'panels', 'updatedAt'
+            'homeConfig', 'customWidgets', 'panels', 'taskChatPresets',
+            'userPrefs', 'quickPrompts', 'todos', 'notes', 'pinnedBotIds', 'pinnedRepos',
+            'deskScope', 'updatedAt'
           ]);
         allow delete: if isVerifiedOwner(userId) && stateId == 'workspace';
+      }
+
+      match /deskBackups/{backupId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(backupId);
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(backupId)
+          && isValidDeskWorkspaceBackup(request.resource.data, userId, backupId)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(backupId);
       }
     }
 

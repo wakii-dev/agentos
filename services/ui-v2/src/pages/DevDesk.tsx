@@ -85,8 +85,8 @@ export function DevDesk({
     async (kind: "retry" | "force" | "cancel", task: BotTask) => {
       setBusyId(task.taskId);
       try {
-        if (kind === "retry") await retryTask(task.taskId);
-        if (kind === "force") await forceDispatchTask(task.taskId);
+        if (kind === "retry") await retryTask(task.taskId, task.botId || undefined);
+        if (kind === "force") await forceDispatchTask(task.taskId, task.botId || undefined);
         if (kind === "cancel") await cancelTask(task.taskId);
         await loadData();
       } finally {

@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { BotBubble, BotTask } from "@/lib/companyTypes";
 import {
+  BOT_DOMAIN_OVERRIDES_KEY,
   calculateBotLoad,
   calculateExpertiseMatch,
+  clearBotDomainOverride,
   detectBotDomains,
   detectDomainsFromText,
+  loadBotDomainOverrides,
   pickBestBotForTask,
   planBatchAutoAssignment,
   rankBotsForTask,
+  toggleBotDomainOverride,
 } from "./taskAutoAssign";
 
 describe("taskAutoAssign", () => {
@@ -157,5 +161,33 @@ describe("taskAutoAssign", () => {
     expect(plan).toHaveLength(2);
     expect(plan[0].recommendation.bot.id).toBe("bot-fe");
     expect(plan[1].recommendation.bot.id).toBe("bot-ops");
+  });
+
+  it("supports manual domain specialization overrides and clearing back to auto", () => {
+    window.localStorage.removeItem(BOT_DOMAIN_OVERRIDES_KEY);
+
+    const idleBackendBot: BotBubble = { ...backendBot, status: "idle" };
+    // Override idleBackendBot to also specialize in frontend
+    toggleBotDomainOverride(idleBackendBot, "frontend");
+    expect(loadBotDomainOverrides()[idleBackendBot.id]).toContain("frontend");
+    expect(detectBotDomains(idleBackendBot)).toContain("frontend");
+
+    const uiTask: BotTask = {
+      taskId: "t-override-ui",
+      title: "Build React modal layout",
+      spec: "Tailwind UI styling",
+      status: "queued",
+      deps: [],
+      result: null,
+      runId: null,
+    };
+    // Both bots are idle; manual frontend specialization boosts idleBackendBot above devopsBot
+    const ranked = rankBotsForTask(uiTask, [idleBackendBot, devopsBot]);
+    expect(ranked[0].bot.id).toBe("bot-be");
+
+    // Clear override restores heuristic backend domain
+    clearBotDomainOverride(idleBackendBot.id);
+    expect(loadBotDomainOverrides()[idleBackendBot.id]).toBeUndefined();
+    expect(detectBotDomains(idleBackendBot)).toContain("backend");
   });
 });

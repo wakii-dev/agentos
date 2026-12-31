@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import type { BotBubble, BotTask } from "@/lib/companyTypes";
 import { defineMessages, t } from "@/lib/i18n";
 import { createTicket, type HarnessRoute, type OrgRow, type TicketCreated } from "@/lib/session";
+import { rankBotsForTask } from "@/lib/taskAutoAssign";
 
 const msgs = defineMessages({
   title: { id: "shell.ticket.title", defaultMessage: "Tạo ticket", description: "Tiêu đề modal tạo ticket harness" },
@@ -18,6 +20,8 @@ const msgs = defineMessages({
   done: { id: "shell.ticket.done", defaultMessage: "Đã tạo ticket {id} — {n} phase", description: "Thông báo tạo ticket thành công" },
   namePh: { id: "shell.ticket.name-ph", defaultMessage: "Ví dụ: sửa label nút Giao task", description: "Placeholder tên ticket" },
   specPh: { id: "shell.ticket.spec-ph", defaultMessage: "Cụ thể việc phải làm, đụng file nào, xong khi nào (DoD)…", description: "Placeholder đặc tả ticket" },
+  recHeading: { id: "shell.ticket.rec-heading", defaultMessage: "Gợi ý bot tối ưu cho ticket này", description: "Tiêu đề gợi ý phân công bot trong modal tạo ticket" },
+  recScore: { id: "shell.ticket.rec-score", defaultMessage: "Khớp {score}%", description: "Điểm phù hợp của bot được gợi ý" },
 });
 
 const ROUTES: { key: HarnessRoute; labelKey: keyof typeof msgs }[] = [
@@ -26,7 +30,17 @@ const ROUTES: { key: HarnessRoute; labelKey: keyof typeof msgs }[] = [
   { key: "discovery", labelKey: "routeDiscovery" },
 ];
 
-export function TicketForm({ org, onClose }: { org: OrgRow; onClose: () => void }) {
+export function TicketForm({
+  org,
+  onClose,
+  bots = [],
+  companyTasks = [],
+}: {
+  org: OrgRow;
+  onClose: () => void;
+  bots?: BotBubble[];
+  companyTasks?: BotTask[];
+}) {
   const [route, setRoute] = useState<HarnessRoute>("quickfix");
   const [repo, setRepo] = useState(org.repos[0]?.name ?? "");
   const [title, setTitle] = useState("");
@@ -34,6 +48,16 @@ export function TicketForm({ org, onClose }: { org: OrgRow; onClose: () => void 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [created, setCreated] = useState<TicketCreated | null>(null);
+
+  const recommended = useMemo(() => {
+    if (bots.length === 0) return null;
+    if (!title.trim() && !spec.trim()) return null;
+    return rankBotsForTask(
+      { title: title.trim() || spec.trim().slice(0, 80), spec: spec.trim() },
+      bots,
+      companyTasks,
+    )[0] ?? null;
+  }, [bots, companyTasks, spec, title]);
 
   const submit = async () => {
     if (!org.run_id) {
@@ -108,6 +132,21 @@ export function TicketForm({ org, onClose }: { org: OrgRow; onClose: () => void 
                         placeholder={t(msgs.specPh)}
                         data-testid="ticket-spec" rows={6} />
             </label>
+            {recommended && (
+              <div
+                className="rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-xs"
+                data-testid="ticket-smart-recommend"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-emerald-200">{t(msgs.recHeading)}</span>
+                  <span className="font-mono text-[11px] font-semibold tabular-nums text-emerald-300">
+                    {t(msgs.recScore, { score: recommended.compositeScore })}
+                  </span>
+                </div>
+                <div className="mt-0.5 text-slate-100">{recommended.bot.name}</div>
+                <div className="mt-0.5 text-[11px] text-slate-300">{recommended.reason}</div>
+              </div>
+            )}
             {error && <p className="bbgo-gates-error" data-testid="ticket-error">{error}</p>}
             <div className="flex gap-2 justify-end">
               <button className="bbgo-chip" disabled={busy || !title || !spec} onClick={submit}

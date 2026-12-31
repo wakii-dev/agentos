@@ -1,4 +1,3 @@
-/* eslint-disable formatjs/no-literal-string-in-jsx */
 import { useState, type FormEvent } from "react";
 import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
 import {
@@ -8,7 +7,9 @@ import {
   type BulkRunSummary,
   type BulkTargetPreset,
 } from "./vrBulkLauncher";
+import { t, useLocale } from "@/lib/i18n";
 import { planBatchAutoAssignment } from "@/lib/taskAutoAssign";
+import { bulkWidgetMsgs } from "./deskWidgetMessages";
 
 interface VRBulkLauncherWidgetBodyProps {
   bots: BotBubble[];
@@ -23,11 +24,11 @@ interface VRBulkLauncherWidgetBodyProps {
   onAfterBulkAction?: (msg: string) => void;
 }
 
-const PRESETS: Array<{ id: BulkTargetPreset; label: string }> = [
-  { id: "all", label: "All" },
-  { id: "working", label: "Working" },
-  { id: "attention", label: "Alert" },
-  { id: "idle", label: "Idle" },
+const PRESETS: Array<{ id: BulkTargetPreset; msg: (typeof bulkWidgetMsgs)[keyof typeof bulkWidgetMsgs] }> = [
+  { id: "all", msg: bulkWidgetMsgs.presetAll },
+  { id: "working", msg: bulkWidgetMsgs.presetWorking },
+  { id: "attention", msg: bulkWidgetMsgs.presetAlert },
+  { id: "idle", msg: bulkWidgetMsgs.presetIdle },
 ];
 
 export function VRBulkLauncherWidgetBody({
@@ -42,6 +43,7 @@ export function VRBulkLauncherWidgetBody({
   onOpenFullLauncher,
   onAfterBulkAction,
 }: VRBulkLauncherWidgetBodyProps) {
+  useLocale();
   const [preset, setPreset] = useState<BulkTargetPreset>("all");
   const [command, setCommand] = useState("");
   const [busy, setBusy] = useState(false);
@@ -56,7 +58,7 @@ export function VRBulkLauncherWidgetBody({
     setConfirmAction(null);
     onAfterBulkAction?.(
       `${summary.actionLabel}: ${summary.succeeded}/${summary.total} OK${
-        summary.failed > 0 ? ` · ${summary.failed} err` : ""
+        summary.failed > 0 ? ` · ${t(bulkWidgetMsgs.errSuffix, { n: summary.failed })}` : ""
       }`,
     );
   };
@@ -66,7 +68,7 @@ export function VRBulkLauncherWidgetBody({
     setBusy(true);
     try {
       const summary = await executeBulkTargets(
-        "Approve gates",
+        t(bulkWidgetMsgs.actApproveGates),
         counts.pendingGates,
         (g) => ({ id: g.gateId, label: g.question || g.gateId }),
         async (g) => {
@@ -88,7 +90,7 @@ export function VRBulkLauncherWidgetBody({
     setBusy(true);
     try {
       const summary = await executeBulkTargets(
-        "Reject gates",
+        t(bulkWidgetMsgs.actRejectGates),
         counts.pendingGates,
         (g) => ({ id: g.gateId, label: g.question || g.gateId }),
         async (g) => {
@@ -106,11 +108,11 @@ export function VRBulkLauncherWidgetBody({
     setBusy(true);
     try {
       const summary = await executeBulkTargets(
-        "Re-run failed",
+        t(bulkWidgetMsgs.actRerunFailed),
         counts.failedTasks,
-        (t) => ({ id: t.taskId, label: t.title || t.taskId }),
-        async (t) => {
-          await onTaskAction("retry", t);
+        (tk) => ({ id: tk.taskId, label: tk.title || tk.taskId }),
+        async (tk) => {
+          await onTaskAction("retry", tk);
         },
       );
       finalize(summary);
@@ -128,11 +130,11 @@ export function VRBulkLauncherWidgetBody({
     setBusy(true);
     try {
       const summary = await executeBulkTargets(
-        "Cancel queued",
+        t(bulkWidgetMsgs.actCancelQueued),
         counts.queuedTasks,
-        (t) => ({ id: t.taskId, label: t.title || t.taskId }),
-        async (t) => {
-          await onTaskAction("cancel", t);
+        (tk) => ({ id: tk.taskId, label: tk.title || tk.taskId }),
+        async (tk) => {
+          await onTaskAction("cancel", tk);
         },
       );
       finalize(summary);
@@ -147,7 +149,7 @@ export function VRBulkLauncherWidgetBody({
     try {
       const plan = planBatchAutoAssignment(counts.queuedTasks, bots, companyTasks);
       const summary = await executeBulkTargets(
-        "Phân công bot",
+        t(bulkWidgetMsgs.actAutoAssign),
         plan,
         (p) => ({
           id: p.task.taskId,
@@ -169,8 +171,9 @@ export function VRBulkLauncherWidgetBody({
     if (busy || !prompt || !onDispatchTask || targets.length === 0) return;
     setBusy(true);
     try {
+      const presetMeta = PRESETS.find((p) => p.id === preset);
       const summary = await executeBulkTargets(
-        `Dispatch (${preset})`,
+        t(bulkWidgetMsgs.actDispatch, { preset: presetMeta ? t(presetMeta.msg) : preset }),
         targets,
         (b) => ({ id: b.id, label: b.name }),
         async (b) => {
@@ -192,21 +195,21 @@ export function VRBulkLauncherWidgetBody({
           <div className={`text-[12px] font-bold ${counts.pendingGates.length > 0 ? "text-amber-300" : "text-slate-200"}`}>
             {counts.pendingGates.length}
           </div>
-          <div className="text-[8.5px] uppercase text-slate-400">Gates</div>
+          <div className="text-[8.5px] uppercase text-slate-400">{t(bulkWidgetMsgs.statGates)}</div>
         </div>
         <div className="rounded-lg border border-white/8 bg-white/[0.03] px-1 py-1">
           <div className={`text-[12px] font-bold ${counts.failedTasks.length > 0 ? "text-rose-300" : "text-slate-200"}`}>
             {counts.failedTasks.length}
           </div>
-          <div className="text-[8.5px] uppercase text-slate-400">Failed</div>
+          <div className="text-[8.5px] uppercase text-slate-400">{t(bulkWidgetMsgs.statFailed)}</div>
         </div>
         <div className="rounded-lg border border-white/8 bg-white/[0.03] px-1 py-1">
           <div className="text-[12px] font-bold text-sky-300">{counts.queuedTasks.length}</div>
-          <div className="text-[8.5px] uppercase text-slate-400">Queued</div>
+          <div className="text-[8.5px] uppercase text-slate-400">{t(bulkWidgetMsgs.statQueued)}</div>
         </div>
         <div className="rounded-lg border border-white/8 bg-white/[0.03] px-1 py-1">
           <div className="text-[12px] font-bold text-emerald-300">{counts.workingBots.length}</div>
-          <div className="text-[8.5px] uppercase text-slate-400">Active</div>
+          <div className="text-[8.5px] uppercase text-slate-400">{t(bulkWidgetMsgs.statActive)}</div>
         </div>
       </div>
 
@@ -219,7 +222,7 @@ export function VRBulkLauncherWidgetBody({
           data-testid="bulk-widget-approve-gates"
           className="rounded-lg border border-emerald-400/35 bg-emerald-500/15 px-2 py-1.5 font-medium text-emerald-100 hover:bg-emerald-500/25 disabled:opacity-40"
         >
-          {`Approve gates (${counts.pendingGates.length})`}
+          {t(bulkWidgetMsgs.btnApproveGates, { n: counts.pendingGates.length })}
         </button>
         <button
           type="button"
@@ -233,8 +236,8 @@ export function VRBulkLauncherWidgetBody({
           }`}
         >
           {confirmAction === "reject_gates"
-            ? "Confirm reject?"
-            : `Reject gates (${counts.pendingGates.length})`}
+            ? t(bulkWidgetMsgs.btnConfirmReject)
+            : t(bulkWidgetMsgs.btnRejectGates, { n: counts.pendingGates.length })}
         </button>
         <button
           type="button"
@@ -243,7 +246,7 @@ export function VRBulkLauncherWidgetBody({
           data-testid="bulk-widget-rerun-failed"
           className="rounded-lg border border-amber-400/35 bg-amber-500/15 px-2 py-1.5 font-medium text-amber-100 hover:bg-amber-500/25 disabled:opacity-40"
         >
-          {`Re-run failed (${counts.failedTasks.length})`}
+          {t(bulkWidgetMsgs.btnRerunFailed, { n: counts.failedTasks.length })}
         </button>
         <button
           type="button"
@@ -257,17 +260,17 @@ export function VRBulkLauncherWidgetBody({
           }`}
         >
           {confirmAction === "cancel_queued"
-            ? "Confirm cancel?"
-            : `Cancel queue (${counts.queuedTasks.length})`}
+            ? t(bulkWidgetMsgs.btnConfirmCancel)
+            : t(bulkWidgetMsgs.btnCancelQueued, { n: counts.queuedTasks.length })}
         </button>
         <button
           type="button"
           disabled={busy || !onTaskAction || counts.queuedTasks.length === 0 || bots.length === 0}
           onClick={() => void runAutoAssignQueued()}
           data-testid="bulk-widget-auto-assign"
-          className="rounded-lg border border-cyan-400/40 bg-cyan-500/18 px-2 py-1.5 font-medium text-cyan-100 hover:bg-cyan-500/28 disabled:opacity-40"
+          className="col-span-2 rounded-lg border border-cyan-400/40 bg-cyan-500/18 px-2 py-1.5 font-medium text-cyan-100 hover:bg-cyan-500/28 disabled:opacity-40"
         >
-          {`⚡ Phân công bot (${counts.queuedTasks.length})`}
+          {t(bulkWidgetMsgs.btnAutoAssign, { n: counts.queuedTasks.length })}
         </button>
       </div>
 
@@ -290,18 +293,20 @@ export function VRBulkLauncherWidgetBody({
                     : "text-slate-400 hover:bg-white/10 hover:text-white"
                 }`}
               >
-                {p.label}
+                {t(p.msg)}
               </button>
             ))}
           </div>
-          <span className="font-mono text-[9.5px] tabular-nums text-slate-400">{`${targets.length} bots`}</span>
+          <span className="font-mono text-[9.5px] tabular-nums text-slate-400">
+            {t(bulkWidgetMsgs.targetCount, { n: targets.length })}
+          </span>
         </div>
         <div className="flex gap-1">
           <input
             type="text"
             value={command}
             onChange={(e) => setCommand(e.target.value)}
-            placeholder="Command to dispatch to selected agents…"
+            placeholder={t(bulkWidgetMsgs.inputPh)}
             data-testid="bulk-widget-command-input"
             className="min-w-0 flex-1 rounded-lg border border-white/12 bg-white/[0.05] px-2 py-1 text-[10.5px] text-slate-100 placeholder:text-slate-500 outline-none focus:border-sky-400/50"
           />
@@ -311,7 +316,7 @@ export function VRBulkLauncherWidgetBody({
             data-testid="bulk-widget-dispatch-btn"
             className="shrink-0 rounded-lg border border-sky-400/45 bg-sky-500/22 px-2.5 py-1 text-[10.5px] font-semibold text-white hover:bg-sky-500/32 disabled:opacity-40"
           >
-            Run
+            {t(bulkWidgetMsgs.run)}
           </button>
         </div>
       </form>
@@ -325,7 +330,7 @@ export function VRBulkLauncherWidgetBody({
               onClick={() => onSpawnActiveBotGrid(targets.map((b) => b.id))}
               className="rounded border border-white/12 bg-white/[0.05] px-1.5 py-0.5 text-slate-200 hover:bg-white/12"
             >
-              Grid
+              {t(bulkWidgetMsgs.grid)}
             </button>
           )}
           {onStartQuickFocus && (
@@ -334,7 +339,7 @@ export function VRBulkLauncherWidgetBody({
               onClick={onStartQuickFocus}
               className="rounded border border-white/12 bg-white/[0.05] px-1.5 py-0.5 text-slate-200 hover:bg-white/12"
             >
-              Focus
+              {t(bulkWidgetMsgs.focus)}
             </button>
           )}
           {onOpenFullLauncher && (
@@ -343,7 +348,7 @@ export function VRBulkLauncherWidgetBody({
               onClick={onOpenFullLauncher}
               className="rounded border border-sky-400/35 bg-sky-500/15 px-1.5 py-0.5 text-sky-100 hover:bg-sky-500/25"
             >
-              Full (Alt+B)
+              {t(bulkWidgetMsgs.fullBtn)}
             </button>
           )}
         </div>
@@ -352,7 +357,7 @@ export function VRBulkLauncherWidgetBody({
             className="truncate font-mono text-[9.5px] tabular-nums text-emerald-300"
             data-testid="bulk-widget-last-summary"
           >
-            {`${lastSummary.succeeded}/${lastSummary.total} OK · ${lastSummary.timestamp}`}
+            {`${lastSummary.succeeded}/${lastSummary.total} ✓ · ${lastSummary.timestamp}`}
           </span>
         )}
       </div>

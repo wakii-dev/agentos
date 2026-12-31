@@ -285,6 +285,39 @@
           "type": "array",
           "description": "Open and minimized Task Chat panels (max 18) with session and Gate links."
         },
+        "taskChatPresets": {
+          "type": "array",
+          "description": "Saved Task Chat tab layout presets (max 12; at most one item may set isDefault: true for auto-loading on startup)."
+        },
+        "userPrefs": {
+          "type": "object",
+          "description": "Personal Desk preferences (displayName, gate SLA/warn, eye break interval, focus chime/sound)."
+        },
+        "quickPrompts": {
+          "type": "array",
+          "description": "Saved quick prompts for AI task execution (max 30)."
+        },
+        "todos": {
+          "type": "array",
+          "description": "Personal Desk todo checklist items (max 50)."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Personal markdown quick notes (max 10000 chars)."
+        },
+        "pinnedBotIds": {
+          "type": "array",
+          "description": "Pinned bots in desk navigation (max 20)."
+        },
+        "pinnedRepos": {
+          "type": "array",
+          "description": "Pinned repos in desk navigation (max 20)."
+        },
+        "deskScope": {
+          "type": "string",
+          "description": "Default Desk OS list scope preference.",
+          "enum": ["personal", "all"]
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -297,6 +330,104 @@
         }
       },
       "required": ["uid", "homeConfig", "customWidgets", "panels", "createdAt", "updatedAt"]
+    },
+    "DeskWorkspaceBackup": {
+      "title": "DeskWorkspaceBackup",
+      "description": "Immutable versioned Cloud restore point capturing all Task Chat presets and full Desk OS configuration.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Backup document ID.",
+          "pattern": "^[a-zA-Z0-9_-]{4,64}$"
+        },
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the parent user ID.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "reason": {
+          "type": "string",
+          "description": "Trigger reason for this restore point.",
+          "enum": ["auto", "preset", "manual"]
+        },
+        "presetCount": {
+          "type": "integer",
+          "description": "Number of Task Chat presets stored in this backup."
+        },
+        "widgetCount": {
+          "type": "integer",
+          "description": "Total Home pinned widgets plus custom widget definitions."
+        },
+        "panelCount": {
+          "type": "integer",
+          "description": "Number of Task Chat panels stored in this backup."
+        },
+        "todoCount": {
+          "type": "integer",
+          "description": "Number of checklist items stored in this backup."
+        },
+        "homeConfig": {
+          "type": "object",
+          "description": "Wallpaper selection and pinned Home widgets (max 24)."
+        },
+        "customWidgets": {
+          "type": "array",
+          "description": "User-created custom widget definitions (max 24)."
+        },
+        "panels": {
+          "type": "array",
+          "description": "Open and minimized Task Chat panels (max 18)."
+        },
+        "taskChatPresets": {
+          "type": "array",
+          "description": "All saved Task Chat tab layout presets (max 12)."
+        },
+        "userPrefs": {
+          "type": "object",
+          "description": "Personal Desk preferences."
+        },
+        "quickPrompts": {
+          "type": "array",
+          "description": "Saved quick prompts (max 30)."
+        },
+        "todos": {
+          "type": "array",
+          "description": "Personal checklist items (max 50)."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Personal markdown quick notes (max 10000 chars)."
+        },
+        "pinnedBotIds": {
+          "type": "array",
+          "description": "Pinned bots in desk navigation (max 20)."
+        },
+        "pinnedRepos": {
+          "type": "array",
+          "description": "Pinned repos in desk navigation (max 20)."
+        },
+        "deskScope": {
+          "type": "string",
+          "description": "Default Desk OS list scope preference.",
+          "enum": ["personal", "all"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Backup creation server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp matching createdAt (immutable)."
+        }
+      },
+      "required": [
+        "id", "uid", "reason", "presetCount", "widgetCount", "panelCount", "todoCount",
+        "homeConfig", "customWidgets", "panels", "taskChatPresets", "createdAt", "updatedAt"
+      ]
     }
   },
   "auth": {
@@ -321,7 +452,11 @@
     },
     "/users/{userId}/deskState/{stateId}": {
       "schema": { "$ref": "#/entities/DeskWorkspaceState" },
-      "description": "Owner-only synced Desk OS workspace document (homeConfig, customWidgets, panels)."
+      "description": "Owner-only synced Desk OS workspace document (homeConfig, customWidgets, panels, taskChatPresets, userPrefs, quickPrompts, todos, notes, pinnedBotIds, pinnedRepos, deskScope)."
+    },
+    "/users/{userId}/deskBackups/{backupId}": {
+      "schema": { "$ref": "#/entities/DeskWorkspaceBackup" },
+      "description": "Owner-only immutable versioned Cloud restore points for Desk OS configuration and all Task Chat presets."
     }
   }
 }

@@ -55,7 +55,7 @@ describe("VRBulkLauncherWidgetBody", () => {
     // Reject gate uses 2-step inline confirmation
     const rejectBtn = screen.getByTestId("bulk-widget-reject-gates");
     fireEvent.click(rejectBtn);
-    expect(rejectBtn.textContent).toContain("Confirm reject?");
+    expect(rejectBtn.textContent).toContain("Xác nhận từ chối?");
     expect(onResolveGate).toHaveBeenCalledTimes(1);
     fireEvent.click(rejectBtn);
     await waitFor(() => {

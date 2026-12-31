@@ -1,3 +1,5 @@
+import { t } from "@/lib/i18n";
+import { jiraSyncMsgs } from "./deskWidgetMessages";
 import { sanitizeSafeHttpUrl } from "./vrWidgets";
 
 export type JiraSyncStatus =
@@ -110,10 +112,10 @@ export async function triggerJiraSync(): Promise<JiraSyncState> {
 
 export function buildJiraDispatchPrompt(issue: JiraSyncedIssue): string {
   const lines = [
-    `Xử lý task Jira ${issue.key}: ${issue.summary}`,
-    `Trạng thái: ${issue.status} · Ưu tiên: ${issue.priority}`,
+    t(jiraSyncMsgs.dispatchLineTitle, { key: issue.key, summary: issue.summary }),
+    t(jiraSyncMsgs.dispatchLineStatus, { status: issue.status, priority: issue.priority }),
   ];
-  if (issue.assignee) lines.push(`Phụ trách: ${issue.assignee}`);
+  if (issue.assignee) lines.push(t(jiraSyncMsgs.dispatchLineAssignee, { assignee: issue.assignee }));
   if (issue.url) lines.push(`Link: ${issue.url}`);
   return lines.join("\n");
 }

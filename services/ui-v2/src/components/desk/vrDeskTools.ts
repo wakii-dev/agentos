@@ -1,6 +1,8 @@
 import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
 import type { TicketBoardRow, WatchFinding } from "@/lib/session";
+import { t } from "@/lib/i18n";
 import { normalizeDeskTaskBucket } from "@/lib/devDesk";
+import { deskToolMsgs } from "./deskLogicMessages";
 import type { FocusSoundId } from "./vrFocusAudio";
 import {
   loadHomeDesktopConfig,
@@ -59,37 +61,43 @@ export const DEFAULT_USER_PREFS: DeskUserPreferences = {
 export const DEFAULT_QUICK_PROMPTS: DeskQuickPrompt[] = [
   {
     id: "summary",
-    label: "Tóm tắt",
-    category: "Báo cáo",
-    prompt: "Hãy tóm tắt ngắn gọn tiến độ hiện tại của {bot} cho task {task} ngày {date}.",
+    label: t(deskToolMsgs.qpSummaryLabel),
+    category: t(deskToolMsgs.qpSummaryCat),
+    prompt: t(deskToolMsgs.qpSummaryBody, { bot: "{bot}", task: "{task}", date: "{date}" }),
   },
   {
     id: "debug",
-    label: "Kiểm lỗi",
-    category: "Kỹ thuật",
-    prompt: "Hãy kiểm tra các lỗi gần nhất, nêu nguyên nhân gốc và đề xuất cách sửa cụ thể.",
+    label: t(deskToolMsgs.qpDebugLabel),
+    category: t(deskToolMsgs.qpDebugCat),
+    prompt: t(deskToolMsgs.qpDebugBody),
   },
   {
     id: "test",
-    label: "Chạy test",
-    category: "Kỹ thuật",
-    prompt: "Hãy chạy lại bộ kiểm thử liên quan và báo cáo kết quả chi tiết.",
+    label: t(deskToolMsgs.qpTestLabel),
+    category: t(deskToolMsgs.qpDebugCat),
+    prompt: t(deskToolMsgs.qpTestBody),
   },
   {
     id: "review",
-    label: "Review code",
-    category: "Chất lượng",
-    prompt: "Hãy rà soát các thay đổi vừa thực hiện để tìm rủi ro bảo mật hoặc lỗi logic.",
+    label: t(deskToolMsgs.qpReviewLabel),
+    category: t(deskToolMsgs.qpReviewCat),
+    prompt: t(deskToolMsgs.qpReviewBody),
   },
   {
     id: "report",
-    label: "Báo cáo",
-    category: "Báo cáo",
-    prompt: "Hãy viết báo cáo ngắn gọn cho quản lý về kết quả công việc hôm nay ({date}).",
+    label: t(deskToolMsgs.qpReportLabel),
+    category: t(deskToolMsgs.qpSummaryCat),
+    prompt: t(deskToolMsgs.qpReportBody, { date: "{date}" }),
   },
 ];
 
-export const DEFAULT_PROMPT_CATEGORIES = ["Chung", "Báo cáo", "Kỹ thuật", "Chất lượng", "Hỗ trợ"];
+export const DEFAULT_PROMPT_CATEGORIES = [
+  t(deskToolMsgs.catGeneral),
+  t(deskToolMsgs.qpSummaryCat),
+  t(deskToolMsgs.qpDebugCat),
+  t(deskToolMsgs.qpReviewCat),
+  t(deskToolMsgs.catSupport),
+];
 
 export const GRID_SNAP_PX = 16;
 
@@ -154,7 +162,7 @@ export function loadQuickPrompts(userKey?: string | null): DeskQuickPrompt[] {
       .map((x) => ({
         id: x.id,
         label: x.label,
-        category: typeof x.category === "string" ? x.category : "Chung",
+        category: typeof x.category === "string" ? x.category : t(deskToolMsgs.catGeneral),
         prompt: x.prompt,
       }));
   } catch {
@@ -179,8 +187,8 @@ export function expandQuickPrompt(
   const timeStr = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
   return template
     .replaceAll("{bot}", ctx.botName || "agent")
-    .replaceAll("{task}", ctx.taskTitle || "task hiện tại")
-    .replaceAll("{user}", ctx.userName || "tôi")
+    .replaceAll("{task}", ctx.taskTitle || t(deskToolMsgs.varTaskFallback))
+    .replaceAll("{user}", ctx.userName || t(deskToolMsgs.varUserFallback))
     .replaceAll("{date}", dateStr)
     .replaceAll("{time}", timeStr);
 }
@@ -324,7 +332,7 @@ export function importDeskProfileBackup(
         .map((x) => ({
           id: x.id.slice(0, 64),
           label: x.label.slice(0, 80),
-          category: typeof x.category === "string" ? x.category.slice(0, 40) : "Chung",
+          category: typeof x.category === "string" ? x.category.slice(0, 40) : t(deskToolMsgs.catGeneral),
           prompt: x.prompt.slice(0, 4000),
         }))
     : loadQuickPrompts(userKey);
@@ -545,7 +553,7 @@ export function buildPriorityQueue(args: {
       kind: "blocked_bot",
       severity: "urgent",
       score: 94,
-      title: `${b.name} đang bị chặn`,
+      title: t(deskToolMsgs.blockedBotTitle, { name: b.name }),
       subtitle: b.activeTask?.title || b.repo || undefined,
       ageMin: null,
       slaRemainingMin: null,
@@ -553,19 +561,19 @@ export function buildPriorityQueue(args: {
     });
   }
 
-  for (const t of args.tickets) {
-    if (!t.escalated && t.boardStatus !== "escalated") continue;
-    const ageMin = Math.max(0, Math.floor((args.nowMs - t.updatedAtMs) / 60000));
+  for (const tkt of args.tickets) {
+    if (!tkt.escalated && tkt.boardStatus !== "escalated") continue;
+    const ageMin = Math.max(0, Math.floor((args.nowMs - tkt.updatedAtMs) / 60000));
     items.push({
-      id: `ticket-${t.id}`,
+      id: `ticket-${tkt.id}`,
       kind: "urgent_ticket",
       severity: "urgent",
       score: 96 + Math.min(20, ageMin * 0.1),
-      title: t.title || t.id,
-      subtitle: t.botName ? `Escalated · ${t.botName}` : "Ticket leo thang",
+      title: tkt.title || tkt.id,
+      subtitle: tkt.botName ? `Escalated · ${tkt.botName}` : t(deskToolMsgs.escalatedTicketSub),
       ageMin,
       slaRemainingMin: null,
-      ticket: t,
+      ticket: tkt,
     });
   }
 
@@ -601,66 +609,66 @@ export function buildShiftBriefingText(args: {
   const now = new Date();
   const dateStr = `${String(now.getDate()).padStart(2, "0")}/${String(now.getMonth() + 1).padStart(2, "0")}/${now.getFullYear()}`;
   const timeStr = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-  const who = args.userName.trim() || "Nhân viên";
+  const who = args.userName.trim() || t(deskToolMsgs.staffFallback);
 
   const workingBots = args.bots.filter((b) => b.status === "working");
   const blockedBots = args.bots.filter((b) => b.status === "blocked");
-  const failedTasks = args.companyTasks.filter((t) => normalizeDeskTaskBucket(t.status) === "failed");
-  const doneTasks = args.companyTasks.filter((t) => normalizeDeskTaskBucket(t.status) === "done");
-  const activeTasks = args.companyTasks.filter((t) => normalizeDeskTaskBucket(t.status) === "active");
-  const escalatedTickets = args.tickets.filter((t) => t.escalated || t.boardStatus === "escalated");
-  const pendingTodos = args.todos.filter((t) => !t.done);
-  const doneTodos = args.todos.filter((t) => t.done);
+  const failedTasks = args.companyTasks.filter((tk) => normalizeDeskTaskBucket(tk.status) === "failed");
+  const doneTasks = args.companyTasks.filter((tk) => normalizeDeskTaskBucket(tk.status) === "done");
+  const activeTasks = args.companyTasks.filter((tk) => normalizeDeskTaskBucket(tk.status) === "active");
+  const escalatedTickets = args.tickets.filter((tk) => tk.escalated || tk.boardStatus === "escalated");
+  const pendingTodos = args.todos.filter((td) => !td.done);
+  const doneTodos = args.todos.filter((td) => td.done);
 
   if (args.mode === "start") {
     const lines = [
-      `# Tóm tắt đầu ca (${dateStr} · ${timeStr})`,
-      `Người trực: ${who}`,
+      t(deskToolMsgs.briefStartHead, { date: dateStr, time: timeStr }),
+      t(deskToolMsgs.briefStartWho, { who }),
       "",
-      "## Tình trạng hiện tại",
-      `- Agent hoạt động: ${workingBots.length}/${args.bots.length} (bị chặn: ${blockedBots.length})`,
-      `- Gate chờ duyệt: ${args.gates.length}`,
-      `- Task đang chạy: ${activeTasks.length} · Task lỗi: ${failedTasks.length}`,
-      `- Ticket leo thang: ${escalatedTickets.length}/${args.tickets.length}`,
+      t(deskToolMsgs.briefStartStatus),
+      t(deskToolMsgs.briefStartAgents, { active: workingBots.length, total: args.bots.length, blocked: blockedBots.length }),
+      t(deskToolMsgs.briefStartGates, { n: args.gates.length }),
+      t(deskToolMsgs.briefStartTasks, { active: activeTasks.length, failed: failedTasks.length }),
+      t(deskToolMsgs.briefStartTickets, { esc: escalatedTickets.length, total: args.tickets.length }),
     ];
     if (args.gates.length > 0) {
-      lines.push("", "## Gate cần ưu tiên duyệt");
+      lines.push("", t(deskToolMsgs.briefStartPrioGates));
       args.gates.slice(0, 6).forEach((g, i) => lines.push(`${i + 1}. ${g.question}${g.botName ? ` (${g.botName})` : ""}`));
     }
     if (failedTasks.length > 0 || blockedBots.length > 0) {
-      lines.push("", "## Vấn đề cần xử lý sớm");
-      blockedBots.forEach((b) => lines.push(`- [Bot bị chặn] ${b.name}`));
-      failedTasks.slice(0, 5).forEach((t) => lines.push(`- [Task lỗi] ${t.title || t.taskId}`));
+      lines.push("", t(deskToolMsgs.briefStartIssues));
+      blockedBots.forEach((b) => lines.push(t(deskToolMsgs.briefTagBlocked, { name: b.name })));
+      failedTasks.slice(0, 5).forEach((tk) => lines.push(t(deskToolMsgs.briefTagFailed, { title: tk.title || tk.taskId })));
     }
     if (pendingTodos.length > 0) {
-      lines.push("", "## Danh sách việc hôm nay");
-      pendingTodos.slice(0, 8).forEach((t) => lines.push(`- [ ] ${t.text}`));
+      lines.push("", t(deskToolMsgs.briefStartTodos));
+      pendingTodos.slice(0, 8).forEach((td) => lines.push(`- [ ] ${td.text}`));
     }
     return lines.join("\n");
   }
 
   const lines = [
-    `# Báo cáo cuối ngày (${dateStr} · ${timeStr})`,
-    `Người báo cáo: ${who}`,
+    t(deskToolMsgs.briefEndHead, { date: dateStr, time: timeStr }),
+    t(deskToolMsgs.briefEndWho, { who }),
     "",
-    "## Kết quả chính",
-    `- Task hoàn thành: ${doneTasks.length}/${args.companyTasks.length}`,
-    `- Việc cá nhân xong: ${doneTodos.length}/${args.todos.length}`,
-    `- Task lỗi còn tồn: ${failedTasks.length}`,
-    `- Gate còn chờ bàn giao: ${args.gates.length}`,
-    `- Ticket leo thang còn mở: ${escalatedTickets.length}`,
+    t(deskToolMsgs.briefEndResults),
+    t(deskToolMsgs.briefEndTasks, { done: doneTasks.length, total: args.companyTasks.length }),
+    t(deskToolMsgs.briefEndTodos, { done: doneTodos.length, total: args.todos.length }),
+    t(deskToolMsgs.briefEndFailed, { n: failedTasks.length }),
+    t(deskToolMsgs.briefEndGates, { n: args.gates.length }),
+    t(deskToolMsgs.briefEndTickets, { n: escalatedTickets.length }),
   ];
   if (doneTodos.length > 0) {
-    lines.push("", "## Đầu việc đã xong");
-    doneTodos.slice(0, 10).forEach((t) => lines.push(`- [x] ${t.text}`));
+    lines.push("", t(deskToolMsgs.briefEndDoneTodos));
+    doneTodos.slice(0, 10).forEach((td) => lines.push(`- [x] ${td.text}`));
   }
   if (pendingTodos.length > 0 || args.gates.length > 0) {
-    lines.push("", "## Bàn giao ca tiếp theo");
-    args.gates.slice(0, 5).forEach((g) => lines.push(`- [Gate chờ] ${g.question}`));
-    pendingTodos.slice(0, 5).forEach((t) => lines.push(`- [ ] ${t.text}`));
+    lines.push("", t(deskToolMsgs.briefEndHandover));
+    args.gates.slice(0, 5).forEach((g) => lines.push(t(deskToolMsgs.briefTagGate, { question: g.question })));
+    pendingTodos.slice(0, 5).forEach((td) => lines.push(`- [ ] ${td.text}`));
   }
   if (args.notes.trim()) {
-    lines.push("", "## Ghi chú trong ca", args.notes.trim().slice(0, 800));
+    lines.push("", t(deskToolMsgs.briefEndNotes), args.notes.trim().slice(0, 800));
   }
   return lines.join("\n");
 }

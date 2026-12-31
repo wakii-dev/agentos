@@ -1,6 +1,6 @@
 /* eslint-disable formatjs/no-literal-string-in-jsx */
 import { useState } from "react";
-import { defineMessages, t } from "@/lib/i18n";
+import { defineMessages, t, useLocale } from "@/lib/i18n";
 import type { BotBubble } from "@/lib/companyTypes";
 import { resolveWatchdogFinding, triggerSelfHeal, type WatchFinding } from "@/lib/session";
 
@@ -12,6 +12,14 @@ const msgs = defineMessages({
   healing: { id: "shell.heal.healing", defaultMessage: "Đang phục hồi…", description: "State" },
   close: { id: "shell.heal.close", defaultMessage: "Đóng", description: "Button" },
   resolve: { id: "shell.heal.resolve", defaultMessage: "Chạy lại phase", description: "Button" },
+  errHeal: { id: "shell.heal.err-heal", defaultMessage: "Không thể phục hồi bot lúc này.", description: "Error healing bot" },
+  errFinding: { id: "shell.heal.err-finding", defaultMessage: "Không xử lý được cảnh báo watchdog.", description: "Error resolving watchdog finding" },
+  openGateChatArrow: { id: "shell.heal.open-gate-arrow", defaultMessage: "Mở chat để duyệt →", description: "Open chat to approve gate CTA" },
+  gateNeedsYou: { id: "shell.heal.gate-needs-you", defaultMessage: "{n} gate Cần bạn", description: "Pending gate count needing user" },
+  openGateChat: { id: "shell.heal.open-gate", defaultMessage: "Mở chat duyệt", description: "Open chat approve gate button" },
+  runningPhase: { id: "shell.heal.running-phase", defaultMessage: "Đang chạy…", description: "Retrying watchdog phase state" },
+  closingFinding: { id: "shell.heal.closing", defaultMessage: "Đang đóng…", description: "Dismissing watchdog finding state" },
+  dismiss: { id: "shell.heal.dismiss", defaultMessage: "Bỏ qua", description: "Dismiss watchdog finding button" },
 });
 
 export function SelfHealingWatchdogPanel({
@@ -29,6 +37,7 @@ export function SelfHealingWatchdogPanel({
   onHealed?: () => void;
   onOpenBotChat?: (botId: string) => void;
 }) {
+  useLocale();
   const [healingMap, setHealingMap] = useState<Record<string, boolean>>({});
   const [resolvingKey, setResolvingKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ tone: "ok" | "warn" | "err"; text: string; openChatBotId?: string } | null>(null);
@@ -51,7 +60,7 @@ export function SelfHealingWatchdogPanel({
     } catch (err) {
       setFeedback({
         tone: "err",
-        text: err instanceof Error ? err.message : "Không thể phục hồi bot lúc này.",
+        text: err instanceof Error ? err.message : t(msgs.errHeal),
       });
     } finally {
       setHealingMap((prev) => ({ ...prev, [bot.id]: false }));
@@ -77,7 +86,7 @@ export function SelfHealingWatchdogPanel({
     } catch (err) {
       setFeedback({
         tone: "err",
-        text: err instanceof Error ? err.message : "Không xử lý được cảnh báo watchdog.",
+        text: err instanceof Error ? err.message : t(msgs.errFinding),
       });
     } finally {
       setResolvingKey(null);
@@ -108,7 +117,7 @@ export function SelfHealingWatchdogPanel({
             onClick={onClose}
             className="cursor-pointer rounded-md border border-white/15 bg-white/8 px-2.5 py-1 text-xs text-slate-200 hover:bg-white/15"
           >
-            ×
+            {"×"}
           </button>
         </div>
 
@@ -133,7 +142,7 @@ export function SelfHealingWatchdogPanel({
                 }}
                 className="shrink-0 cursor-pointer rounded-md border border-amber-400/50 bg-amber-500/20 px-2.5 py-1 text-[11px] font-semibold text-amber-100 hover:bg-amber-500/35"
               >
-                Mở chat để duyệt →
+                {t(msgs.openGateChatArrow)}
               </button>
             )}
           </div>
@@ -168,13 +177,12 @@ export function SelfHealingWatchdogPanel({
                         </span>
                         {pendingGates > 0 && (
                           <span className="rounded border border-rose-400/50 bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-rose-200">
-                            {pendingGates} gate Cần bạn
+                            {t(msgs.gateNeedsYou, { n: pendingGates })}
                           </span>
                         )}
                       </div>
                       <p className="mt-1 truncate text-xs text-slate-300">
-                        Repo: {bot.repo || "default"}
-                        {bot.activeTask?.title ? ` · ${bot.activeTask.title}` : ""}
+                        {`Repo: ${bot.repo || "default"}${bot.activeTask?.title ? ` · ${bot.activeTask.title}` : ""}`}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
@@ -187,7 +195,7 @@ export function SelfHealingWatchdogPanel({
                           }}
                           className="cursor-pointer rounded-lg border border-rose-400/50 bg-rose-500/20 px-3 py-1.5 text-xs font-semibold text-rose-100 hover:bg-rose-500/35"
                         >
-                          Mở chat duyệt
+                          {t(msgs.openGateChat)}
                         </button>
                       ) : (
                         <button
@@ -214,7 +222,7 @@ export function SelfHealingWatchdogPanel({
                   >
                     <div className="min-w-0 flex-1">
                       <span className="font-mono text-[10px] uppercase text-amber-400">
-                        Watchdog Finding {f.ticketId ? `· ${f.ticketId}` : f.taskId ? `· ${f.taskId}` : ""}
+                        {`Watchdog Finding${f.ticketId ? ` · ${f.ticketId}` : f.taskId ? ` · ${f.taskId}` : ""}`}
                       </span>
                       <p className="mt-0.5 text-xs font-semibold text-white">{f.message}</p>
                     </div>
@@ -226,7 +234,7 @@ export function SelfHealingWatchdogPanel({
                           onClick={() => void handleResolveFinding(f, i, "retry")}
                           className="cursor-pointer rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
                         >
-                          {resolvingKey === retryKey ? "Đang chạy…" : t(msgs.resolve)}
+                          {t(resolvingKey === retryKey ? msgs.runningPhase : msgs.resolve)}
                         </button>
                       )}
                       <button
@@ -235,7 +243,7 @@ export function SelfHealingWatchdogPanel({
                         onClick={() => void handleResolveFinding(f, i, "dismiss")}
                         className="cursor-pointer rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs text-white hover:bg-white/20 disabled:opacity-50"
                       >
-                        {resolvingKey === dismissKey ? "Đang đóng…" : "Bỏ qua"}
+                        {t(resolvingKey === dismissKey ? msgs.closingFinding : msgs.dismiss)}
                       </button>
                     </div>
                   </div>

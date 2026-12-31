@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { onAuthStateChanged, type User } from "firebase/auth";
+import { auth } from "@/lib/firebase";
 import { t, useLocale } from "@/lib/i18n";
 import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
 import type { GateDeliveryState } from "@/components/company/GatesBar";
 import type { Me, TicketBoardRow, WatchFinding } from "@/lib/session";
-import type { DeskState } from "@/lib/devDesk";
+import { normalizeDeskTaskBucket, type DeskState } from "@/lib/devDesk";
+import { BotWorkloadPanel } from "@/components/company/BotWorkloadPanel";
 import { deskOsMsgs } from "./deskMessages";
 import {
   DEFAULT_USER_PREFS,
@@ -52,9 +55,44 @@ import {
   type TaskChatPanelItem,
   type TaskChatPreset,
 } from "./vrTaskChatGrid";
+import {
+  buildBackupHash,
+  createUserDeskBackup,
+  hasMeaningfulDeskData,
+  hasSeededCloudWorkspace,
+  listUserDeskBackups,
+  loadCloudBackupMeta,
+  markSeededCloudWorkspace,
+  mergeRemoteDeskWorkspace,
+  restoreDeskBackupToLocal,
+  saveCloudBackupMeta,
+  saveUserDeskWorkspace,
+  serializeDeskSyncSnapshot,
+  shouldAutoBackup,
+  subscribeUserDeskWorkspace,
+  type DeskBackupReason,
+  type SyncedDeskWorkspacePayload,
+} from "./vrDeskWorkspaceSync";
+import { doc, getDoc } from "firebase/firestore";
+import { db } from "@/lib/firebase";
 
 function formatClock(d: Date): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function formatCloudSyncError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err ?? "");
+  const lower = raw.toLowerCase();
+  if (lower.includes("quota exceeded") || lower.includes("resource-exhausted")) {
+    return "Firestore quota exceeded";
+  }
+  if (lower.includes("permission-denied") || lower.includes("insufficient permissions")) {
+    return "Permission denied";
+  }
+  if (lower.includes("unavailable") || lower.includes("network") || lower.includes("offline")) {
+    return "Network unavailable";
+  }
+  return raw.slice(0, 120) || "Unknown error";
 }
 
 export interface VRDeskViewportProps {
@@ -101,6 +139,8 @@ export function VRDeskViewport({
   sentGateIds,
   gateDeliveries,
   sessionToBotId,
+  deskState,
+  onChangeDeskState,
   userPrefs: controlledUserPrefs,
   onChangeUserPrefs: onControlledUserPrefsChange,
   backupVersion = 0,
@@ -117,6 +157,31 @@ export function VRDeskViewport({
   const prevGateCountRef = useRef(gates.length);
   const remoteHydratedRef = useRef(false);
   const skipNextSyncPushRef = useRef(true);
+  const [fbUser, setFbUser] = useState<User | null>(null);
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<"idle" | "syncing" | "synced" | "error" | "offline">("idle");
+  const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
+  const [lastCloudSyncAt, setLastCloudSyncAt] = useState<string | null>(null);
+  const firestoreHydratedRef = useRef(false);
+  const firestoreExistsRef = useRef(false);
+  const lastSyncedSnapshotRef = useRef("");
+  const latestLocalSnapshotRef = useRef("");
+  const lastPresetSnapshotRef = useRef("");
+  const seedAttemptedRef = useRef(false);
+  const backfillAttemptedRef = useRef(false);
+  const [backfillNonce, setBackfillNonce] = useState(0);
+  const latestLocalPayloadRef = useRef<SyncedDeskWorkspacePayload>({
+    homeConfig: loadHomeDesktopConfig(me.email),
+    customWidgets: loadCustomWidgetDefs(me.email),
+    panels: loadTaskChatPanels(me.email),
+    taskChatPresets: loadTaskChatPresets(me.email),
+    userPrefs: controlledUserPrefs ?? loadUserPreferences(me.email),
+    todos: loadDeskTodos(me.email),
+    notes: loadDeskNotes(me.email),
+    quickPrompts: loadQuickPrompts(me.email),
+    pinnedBotIds: deskState.pinnedBotIds,
+    pinnedRepos: deskState.pinnedRepos,
+    deskScope: deskState.scope,
+  });
 
   const [localUserPrefs, setLocalUserPrefs] = useState<DeskUserPreferences>(() => loadUserPreferences(me.email));
   const userPrefs = controlledUserPrefs ?? localUserPrefs;
@@ -171,6 +236,8 @@ export function VRDeskViewport({
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [bulkLauncherOpen, setBulkLauncherOpen] = useState(false);
+  const [bulkAutoPlanSeed, setBulkAutoPlanSeed] = useState(false);
+  const [workloadOpen, setWorkloadOpen] = useState(false);
   const [promptLibraryOpen, setPromptLibraryOpen] = useState(false);
   const [briefingOpen, setBriefingOpen] = useState(false);
   const [widgetPickerSignal, setWidgetPickerSignal] = useState(0);
@@ -383,6 +450,349 @@ export function VRDeskViewport({
     return () => window.clearTimeout(timerId);
   }, [buildCurrentBundle, me.email]);
 
+  // Keep latest serialized snapshot ref for Firestore echo prevention
+  const currentDeskSyncPayload = useMemo(
+    () => ({
+      homeConfig,
+      customWidgets: customWidgetDefs,
+      panels,
+      taskChatPresets,
+      userPrefs,
+      todos,
+      notes,
+      quickPrompts,
+      pinnedBotIds: deskState.pinnedBotIds,
+      pinnedRepos: deskState.pinnedRepos,
+      deskScope: deskState.scope,
+    }),
+    [customWidgetDefs, deskState.pinnedBotIds, deskState.pinnedRepos, deskState.scope, homeConfig, notes, panels, quickPrompts, taskChatPresets, todos, userPrefs],
+  );
+  const currentDeskSyncSnapshot = useMemo(
+    () => serializeDeskSyncSnapshot(currentDeskSyncPayload),
+    [currentDeskSyncPayload],
+  );
+  useEffect(() => {
+    latestLocalPayloadRef.current = currentDeskSyncPayload;
+    latestLocalSnapshotRef.current = currentDeskSyncSnapshot;
+  }, [currentDeskSyncPayload, currentDeskSyncSnapshot]);
+
+  // Track Firebase Auth user for Firestore workspace sync
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      setFbUser(user);
+    });
+    return unsub;
+  }, []);
+
+  // Subscribe to users/{uid}/deskState/workspace when signed in with verified Firebase account
+  useEffect(() => {
+    if (!fbUser?.uid || !fbUser.emailVerified) {
+      firestoreHydratedRef.current = false;
+      firestoreExistsRef.current = false;
+      lastSyncedSnapshotRef.current = "";
+      lastPresetSnapshotRef.current = "";
+      setCloudSyncStatus("offline");
+      setCloudSyncError(null);
+      return undefined;
+    }
+    firestoreHydratedRef.current = false;
+    setCloudSyncStatus("syncing");
+    let seedTimerId: number | null = null;
+    const unsub = subscribeUserDeskWorkspace(
+      fbUser.uid,
+      (remote, exists, meta) => {
+        firestoreExistsRef.current = exists;
+        if (!exists) {
+          const localPayload = latestLocalPayloadRef.current;
+          lastSyncedSnapshotRef.current = latestLocalSnapshotRef.current;
+          lastPresetSnapshotRef.current = JSON.stringify(localPayload.taskChatPresets);
+          firestoreHydratedRef.current = true;
+          setCloudSyncStatus("synced");
+          setCloudSyncError(null);
+          // One-time initial auto-backup if local user already has customized presets / Desk OS config
+          if (
+            !seedAttemptedRef.current &&
+            !hasSeededCloudWorkspace(me.email) &&
+            hasMeaningfulDeskData(localPayload)
+          ) {
+            seedAttemptedRef.current = true;
+            markSeededCloudWorkspace(me.email);
+            seedTimerId = window.setTimeout(() => {
+              const snapPayload = latestLocalPayloadRef.current;
+              const snapStr = latestLocalSnapshotRef.current;
+              setCloudSyncStatus("syncing");
+              void saveUserDeskWorkspace(fbUser, snapPayload, false)
+                .then(async (ok) => {
+                  if (!ok) {
+                    setCloudSyncError("Save rejected");
+                    setCloudSyncStatus("error");
+                    return;
+                  }
+                  firestoreExistsRef.current = true;
+                  lastSyncedSnapshotRef.current = snapStr;
+                  lastPresetSnapshotRef.current = JSON.stringify(snapPayload.taskChatPresets);
+                  const created = await createUserDeskBackup(fbUser, snapPayload, "auto");
+                  if (created) {
+                    saveCloudBackupMeta(me.email, {
+                      lastHash: buildBackupHash(snapPayload),
+                      lastBackupAtMs: Date.now(),
+                    });
+                  }
+                  setLastCloudSyncAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+                  setCloudSyncError(null);
+                  setCloudSyncStatus("synced");
+                })
+                .catch((err) => {
+                  const reason = formatCloudSyncError(err);
+                  console.warn("[desk-firestore-sync] initial backup error:", err);
+                  setCloudSyncError(reason);
+                  setCloudSyncStatus("error");
+                });
+            }, 1800);
+          }
+          return;
+        }
+
+        markSeededCloudWorkspace(me.email);
+        const localPayload = latestLocalPayloadRef.current;
+        const merged = meta
+          ? mergeRemoteDeskWorkspace(localPayload, remote, meta)
+          : remote;
+        const mergedSnap = serializeDeskSyncSnapshot(merged);
+        const alreadyMatches = mergedSnap === latestLocalSnapshotRef.current;
+        lastSyncedSnapshotRef.current = mergedSnap;
+        lastPresetSnapshotRef.current = JSON.stringify(merged.taskChatPresets);
+        firestoreHydratedRef.current = true;
+        setCloudSyncStatus("synced");
+        setCloudSyncError(null);
+        const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        setLastCloudSyncAt(timeStr);
+
+        // One-time backfill if a legacy remote doc is missing presets / scope / optional fields that exist locally
+        if (
+          meta &&
+          !backfillAttemptedRef.current &&
+          ((!meta.hasTaskChatPresets && localPayload.taskChatPresets.length > 0) ||
+            (!meta.hasDeskScope && localPayload.deskScope === "all") ||
+            (!meta.hasNotes && localPayload.notes.trim().length > 0) ||
+            (!meta.hasTodos && localPayload.todos.length > 0) ||
+            (!meta.hasQuickPrompts && localPayload.quickPrompts.length > 0) ||
+            (!meta.hasPinnedBotIds && (localPayload.pinnedBotIds?.length ?? 0) > 0) ||
+            (!meta.hasPinnedRepos && (localPayload.pinnedRepos?.length ?? 0) > 0))
+        ) {
+          backfillAttemptedRef.current = true;
+          lastSyncedSnapshotRef.current = "";
+          setBackfillNonce((n) => n + 1);
+        }
+
+        if (alreadyMatches) return;
+        skipNextSyncPushRef.current = true;
+        saveLocalProfileUpdatedAt(me.email, new Date().toISOString());
+        setHomeConfig(merged.homeConfig);
+        saveHomeDesktopConfig(me.email, merged.homeConfig);
+        setCustomWidgetDefs(merged.customWidgets);
+        saveCustomWidgetDefs(me.email, merged.customWidgets);
+        setPanels(merged.panels);
+        saveTaskChatPanels(me.email, merged.panels);
+        if (!meta || meta.hasTaskChatPresets) {
+          setTaskChatPresets(merged.taskChatPresets);
+          saveTaskChatPresets(me.email, merged.taskChatPresets);
+        }
+        if (!meta || meta.hasUserPrefs) {
+          setUserPrefs(() => merged.userPrefs, { bumpLocalTimestamp: false });
+          saveUserPreferences(me.email, merged.userPrefs);
+        }
+        if (!meta || meta.hasTodos) {
+          setTodos(merged.todos);
+          saveDeskTodos(me.email, merged.todos);
+        }
+        if (!meta || meta.hasNotes) {
+          setNotes(merged.notes);
+          saveDeskNotes(me.email, merged.notes);
+        }
+        if (!meta || meta.hasQuickPrompts) {
+          setQuickPrompts(merged.quickPrompts);
+          saveQuickPrompts(me.email, merged.quickPrompts);
+        }
+        if (!meta || meta.hasPinnedBotIds || meta.hasPinnedRepos || meta.hasDeskScope) {
+          onChangeDeskState((prev) => ({
+            ...prev,
+            pinnedBotIds: !meta || meta.hasPinnedBotIds ? (merged.pinnedBotIds ?? []) : prev.pinnedBotIds,
+            pinnedRepos: !meta || meta.hasPinnedRepos ? (merged.pinnedRepos ?? []) : prev.pinnedRepos,
+            scope: !meta || meta.hasDeskScope ? (merged.deskScope ?? prev.scope) : prev.scope,
+          }));
+        }
+      },
+      (err) => {
+        const reason = formatCloudSyncError(err);
+        console.warn("[desk-firestore-sync] subscribe error:", err);
+        setCloudSyncError(reason);
+        setCloudSyncStatus("error");
+      },
+    );
+    return () => {
+      if (seedTimerId !== null) window.clearTimeout(seedTimerId);
+      unsub();
+    };
+  }, [fbUser, me.email, onChangeDeskState, setUserPrefs]);
+
+  // Debounced (>=1.5s) push to Firestore + automatic versioned backup snapshot
+  useEffect(() => {
+    if (!fbUser?.uid || !fbUser.emailVerified || !firestoreHydratedRef.current) return undefined;
+    if (currentDeskSyncSnapshot === lastSyncedSnapshotRef.current) return undefined;
+    const snapToPush = currentDeskSyncSnapshot;
+    const payloadToPush = currentDeskSyncPayload;
+    const nextPresetSnap = JSON.stringify(payloadToPush.taskChatPresets);
+    const reason: DeskBackupReason =
+      nextPresetSnap !== lastPresetSnapshotRef.current ? "preset" : "auto";
+    const timerId = window.setTimeout(() => {
+      if (snapToPush === lastSyncedSnapshotRef.current) return;
+      setCloudSyncStatus("syncing");
+      void saveUserDeskWorkspace(fbUser, payloadToPush, firestoreExistsRef.current)
+        .then(async (ok) => {
+          if (ok) {
+            firestoreExistsRef.current = true;
+            lastSyncedSnapshotRef.current = snapToPush;
+            lastPresetSnapshotRef.current = nextPresetSnap;
+            const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+            setLastCloudSyncAt(timeStr);
+            setCloudSyncError(null);
+            setCloudSyncStatus("synced");
+            // Create immutable Cloud backup snapshot (deduped & throttled)
+            const meta = loadCloudBackupMeta(me.email);
+            if (
+              shouldAutoBackup({
+                payload: payloadToPush,
+                reason,
+                lastHash: meta.lastHash,
+                lastBackupAtMs: meta.lastBackupAtMs,
+              })
+            ) {
+              try {
+                const created = await createUserDeskBackup(fbUser, payloadToPush, reason);
+                if (created) {
+                  saveCloudBackupMeta(me.email, {
+                    lastHash: buildBackupHash(payloadToPush),
+                    lastBackupAtMs: Date.now(),
+                  });
+                }
+              } catch (backupErr) {
+                console.warn("[desk-firestore-backup] auto backup error:", backupErr);
+              }
+            }
+          } else {
+            setCloudSyncError("Save rejected");
+            setCloudSyncStatus("error");
+          }
+        })
+        .catch((err) => {
+          const reason = formatCloudSyncError(err);
+          console.warn("[desk-firestore-sync] save error:", err);
+          setCloudSyncError(reason);
+          setCloudSyncStatus("error");
+          if (reason.toLowerCase().includes("quota")) {
+            showToast(t(deskOsMsgs.presetsCloudQuotaToast));
+          } else {
+            showToast(t(deskOsMsgs.cloudErrorToast, { reason }));
+          }
+        });
+    }, 1500);
+    return () => window.clearTimeout(timerId);
+  }, [backfillNonce, currentDeskSyncPayload, currentDeskSyncSnapshot, fbUser, me.email, showToast]);
+
+  const handleManualCloudSync = useCallback(async () => {
+    if (!fbUser?.uid || !fbUser.emailVerified) {
+      showToast(t(deskOsMsgs.cloudOfflineToast));
+      return;
+    }
+    setCloudSyncStatus("syncing");
+    try {
+      const ok = await saveUserDeskWorkspace(fbUser, currentDeskSyncPayload, firestoreExistsRef.current);
+      if (ok) {
+        firestoreExistsRef.current = true;
+        lastSyncedSnapshotRef.current = currentDeskSyncSnapshot;
+        lastPresetSnapshotRef.current = JSON.stringify(currentDeskSyncPayload.taskChatPresets);
+        const created = await createUserDeskBackup(fbUser, currentDeskSyncPayload, "manual");
+        if (created) {
+          saveCloudBackupMeta(me.email, {
+            lastHash: buildBackupHash(currentDeskSyncPayload),
+            lastBackupAtMs: Date.now(),
+          });
+        }
+        const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        setLastCloudSyncAt(timeStr);
+        setCloudSyncError(null);
+        setCloudSyncStatus("synced");
+        showToast(t(deskOsMsgs.cloudSyncedToast));
+      } else {
+        setCloudSyncError("Save rejected");
+        setCloudSyncStatus("error");
+        showToast(t(deskOsMsgs.cloudErrorToast, { reason: "Save rejected" }));
+      }
+    } catch (err) {
+      const reason = formatCloudSyncError(err);
+      setCloudSyncError(reason);
+      setCloudSyncStatus("error");
+      if (reason.toLowerCase().includes("quota")) {
+        showToast(t(deskOsMsgs.presetsCloudQuotaToast));
+      } else {
+        showToast(t(deskOsMsgs.cloudErrorToast, { reason }));
+      }
+    }
+  }, [currentDeskSyncPayload, currentDeskSyncSnapshot, fbUser, me.email, showToast]);
+
+  const handleRestorePresetsFromCloud = useCallback(async () => {
+    if (!fbUser?.uid || !fbUser.emailVerified) {
+      showToast(t(deskOsMsgs.cloudOfflineToast));
+      return;
+    }
+    setCloudSyncStatus("syncing");
+    try {
+      const wsSnap = await getDoc(doc(db, "users", fbUser.uid, "deskState", "workspace"));
+      let foundPresets: TaskChatPreset[] = [];
+      if (wsSnap.exists()) {
+        const wsData = wsSnap.data();
+        if (Array.isArray(wsData.taskChatPresets) && wsData.taskChatPresets.length > 0) {
+          foundPresets = sanitizeTaskChatPresets(wsData.taskChatPresets);
+        }
+      }
+      if (foundPresets.length === 0) {
+        const backups = await listUserDeskBackups(fbUser.uid, 5);
+        const withPresets = backups.find((b) => b.payload.taskChatPresets.length > 0);
+        if (withPresets) {
+          foundPresets = sanitizeTaskChatPresets(withPresets.payload.taskChatPresets);
+        }
+      }
+      if (foundPresets.length === 0) {
+        setCloudSyncError(null);
+        setCloudSyncStatus("synced");
+        showToast(t(deskOsMsgs.presetsCloudEmptyToast));
+        return;
+      }
+      restoreDeskBackupToLocal(
+        me.email,
+        { ...currentDeskSyncPayload, taskChatPresets: foundPresets },
+        "presets",
+      );
+      setTaskChatPresets(foundPresets);
+      lastPresetSnapshotRef.current = JSON.stringify(foundPresets);
+      setCloudSyncError(null);
+      setCloudSyncStatus("synced");
+      showToast(t(deskOsMsgs.presetsCloudRestoredToast, { n: foundPresets.length }));
+    } catch (err) {
+      const reason = formatCloudSyncError(err);
+      setCloudSyncError(reason);
+      showToast(
+        t(
+          reason.toLowerCase().includes("quota")
+            ? deskOsMsgs.presetsCloudQuotaToast
+            : deskOsMsgs.presetsCloudErrToast,
+        ),
+      );
+      setCloudSyncStatus("error");
+    }
+  }, [currentDeskSyncPayload, fbUser, me.email, showToast]);
+
   const handleChangeHomeConfig = useCallback(
     (updater: (prev: HomeDesktopConfig) => HomeDesktopConfig) => {
       setHomeConfig((prev) => {
@@ -545,9 +955,13 @@ export function VRDeskViewport({
       }
       if (e.key === "Escape") {
         if (paletteOpen) setPaletteOpen(false);
+        else if (workloadOpen) setWorkloadOpen(false);
         else if (promptLibraryOpen) setPromptLibraryOpen(false);
         else if (briefingOpen) setBriefingOpen(false);
-        else if (bulkLauncherOpen) setBulkLauncherOpen(false);
+        else if (bulkLauncherOpen) {
+          setBulkLauncherOpen(false);
+          setBulkAutoPlanSeed(false);
+        }
         return;
       }
       if (inField) return;
@@ -568,10 +982,30 @@ export function VRDeskViewport({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [briefingOpen, bulkLauncherOpen, openUnifiedWidgetPicker, paletteOpen, promptLibraryOpen]);
+  }, [briefingOpen, bulkLauncherOpen, openUnifiedWidgetPicker, paletteOpen, promptLibraryOpen, workloadOpen]);
+
+  const queuedCount = useMemo(
+    () => companyTasks.filter((tk) => normalizeDeskTaskBucket(tk.status) === "queued").length,
+    [companyTasks],
+  );
 
   const paletteActions = useMemo<PaletteAction[]>(
     () => [
+      {
+        id: "act-auto-assign",
+        group: t(deskOsMsgs.actGroupOps),
+        title: t(deskOsMsgs.actAutoAssignQueue, { n: queuedCount }),
+        run: () => {
+          setBulkAutoPlanSeed(true);
+          setBulkLauncherOpen(true);
+        },
+      },
+      {
+        id: "act-workload",
+        group: t(deskOsMsgs.actGroupOps),
+        title: t(deskOsMsgs.actWorkload),
+        run: () => setWorkloadOpen(true),
+      },
       {
         id: "act-widgets",
         group: t(deskOsMsgs.actGroupOps),
@@ -582,7 +1016,10 @@ export function VRDeskViewport({
         id: "act-bulk-launcher",
         group: t(deskOsMsgs.actGroupOps),
         title: t(bulkLauncherOpen ? deskOsMsgs.actBulkClose : deskOsMsgs.actBulkOpen),
-        run: () => setBulkLauncherOpen((v) => !v),
+        run: () => {
+          setBulkAutoPlanSeed(false);
+          setBulkLauncherOpen((v) => !v);
+        },
       },
       {
         id: "act-prompts",
@@ -614,7 +1051,7 @@ export function VRDeskViewport({
         run: onOpenSelfHeal,
       },
     ],
-    [bulkLauncherOpen, onOpenSelfHeal, openUnifiedWidgetPicker, showToast],
+    [bulkLauncherOpen, onOpenSelfHeal, openUnifiedWidgetPicker, queuedCount, showToast],
   );
 
   const displayUserName = userPrefs.displayName.trim() || me.email?.split("@")[0] || "User";
@@ -744,6 +1181,11 @@ export function VRDeskViewport({
         onOpenPalette={() => setPaletteOpen(true)}
         onOpenDeskSettings={onOpenDeskSettings}
         onNotify={(msg) => showToast(msg)}
+        cloudSyncStatus={cloudSyncStatus}
+        cloudSyncError={cloudSyncError}
+        lastCloudSyncAt={lastCloudSyncAt}
+        onTriggerCloudSync={handleManualCloudSync}
+        onRestorePresetsFromCloud={handleRestorePresetsFromCloud}
       />
 
       {/* Floating Spotlight Command Palette (Ctrl+K / /) */}
@@ -754,6 +1196,7 @@ export function VRDeskViewport({
         tasks={companyTasks}
         gates={gates}
         tickets={tickets}
+        presets={taskChatPresets}
         actions={paletteActions}
         onSelectBot={(botId) => {
           const target = botMap.get(botId);
@@ -765,6 +1208,25 @@ export function VRDeskViewport({
           const target = (tk.botId ? botMap.get(tk.botId) : null) ?? primaryBot;
           if (target) requestOpenAiPanel(target);
         }}
+        onSelectPreset={(preset) => {
+          const now = Date.now();
+          handleChangePanels(() =>
+            preset.panels.map((p, idx) => ({
+              ...p,
+              minimized: false,
+              lastActiveAt: now + idx,
+            })),
+          );
+          showToast(t(deskOsMsgs.presetsAppliedToast, { name: preset.name }));
+        }}
+      />
+
+      {/* Bot Workload & Manual Domain Specialization Modal */}
+      <BotWorkloadPanel
+        open={workloadOpen}
+        onClose={() => setWorkloadOpen(false)}
+        bots={bots}
+        companyTasks={companyTasks}
       />
 
       {/* Editable Per-User Quick Prompt Library */}
@@ -813,7 +1275,10 @@ export function VRDeskViewport({
         <VRBulkCommandLauncher
           open={bulkLauncherOpen}
           onToggleOpen={() => setBulkLauncherOpen((v) => !v)}
-          onClose={() => setBulkLauncherOpen(false)}
+          onClose={() => {
+            setBulkLauncherOpen(false);
+            setBulkAutoPlanSeed(false);
+          }}
           userKey={me.email}
           userName={displayUserName}
           uiOpacity={0.94}
@@ -825,6 +1290,8 @@ export function VRDeskViewport({
           onResolveGate={handleResolveGateInline}
           onTaskAction={onTaskAction}
           onDispatchTask={onDispatchTask}
+          initialAutoPlanOpen={bulkAutoPlanSeed}
+          onOpenWorkload={() => setWorkloadOpen(true)}
           onSpawnActiveBotGrid={(botIds) => {
             const firstBot = bots.find((b) => botIds.includes(b.id));
             if (firstBot) requestOpenAiPanel(firstBot);
@@ -834,6 +1301,7 @@ export function VRDeskViewport({
             setTimerSeconds(25 * 60);
             setTimerRunning(true);
             setBulkLauncherOpen(false);
+            setBulkAutoPlanSeed(false);
             showToast(t(deskOsMsgs.toastPomoStarted));
           }}
           onAfterBulkAction={(msg) => showToast(msg)}

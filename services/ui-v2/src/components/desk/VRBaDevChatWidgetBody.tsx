@@ -83,9 +83,11 @@ function formatTeamMessageForAi(thread: BaDevThread | null, msg: BaDevMessage): 
     const opts = [msg.optionA ? `A: ${msg.optionA}` : null, msg.optionB ? `B: ${msg.optionB}` : null]
       .filter(Boolean)
       .join(" | ");
-    return `Ngữ cảnh câu hỏi từ Team · ${header}:\n${msg.body}${opts ? `\nPhương án: ${opts}` : ""}\n\nHãy phân tích phương án kỹ thuật phù hợp.`;
+    return opts
+      ? t(baDevChatMsgs.aiPromptQuestionOpts, { header, body: msg.body, opts })
+      : t(baDevChatMsgs.aiPromptQuestion, { header, body: msg.body });
   }
-  return `Ngữ cảnh trao đổi từ Team · ${header}:\n${msg.body}\n\nHãy hỗ trợ xử lý theo nội dung này.`;
+  return t(baDevChatMsgs.aiPromptChat, { header, body: msg.body });
 }
 
 type FeedFilter = "all" | "open_qa" | "decisions";
@@ -211,16 +213,16 @@ function formatReadableError(err: unknown): string {
     try {
       const parsed = JSON.parse(raw) as { error?: string };
       if (parsed.error?.includes("permission-denied") || parsed.error?.includes("Missing or insufficient permissions")) {
-        return "Không đủ quyền truy cập dữ liệu này trên Firestore.";
+        return t(baDevChatMsgs.errFirestorePerm);
       }
       if (parsed.error) return parsed.error;
     } catch {
       /* fallback */
     }
   }
-  if (raw.includes("popup-closed-by-user")) return "Bạn đã đóng cửa sổ đăng nhập Google.";
-  if (raw.includes("popup-blocked")) return "Trình duyệt đã chặn cửa sổ đăng nhập. Vui lòng cho phép popup.";
-  if (raw.includes("permission-denied")) return "Không đủ quyền truy cập Firestore.";
+  if (raw.includes("popup-closed-by-user")) return t(baDevChatMsgs.errPopupClosed);
+  if (raw.includes("popup-blocked")) return t(baDevChatMsgs.errPopupBlocked);
+  if (raw.includes("permission-denied")) return t(baDevChatMsgs.errFirestorePermShort);
   return raw.slice(0, 180);
 }
 

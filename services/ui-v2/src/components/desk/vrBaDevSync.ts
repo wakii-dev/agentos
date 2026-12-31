@@ -15,7 +15,9 @@ import {
   type Timestamp,
   type Unsubscribe,
 } from "firebase/firestore";
+import { t } from "@/lib/i18n";
 import { db, handleFirestoreError, OperationType } from "@/lib/firebase";
+import { baDevSyncMsgs } from "./deskLogicMessages";
 
 export type TeamRole = "ba" | "dev" | "pm" | "qa";
 export type ThreadStatus = "open" | "waiting_info" | "resolved";
@@ -132,8 +134,8 @@ export function buildRandomDocId(prefix: string): string {
 }
 
 export function buildDisplayName(user: User, fallback?: string): string {
-  const raw = user.displayName || fallback || user.email?.split("@")[0] || "Thành viên";
-  return sanitizeText(raw, 80) || "Thành viên";
+  const raw = user.displayName || fallback || user.email?.split("@")[0] || t(baDevSyncMsgs.memberFallback);
+  return sanitizeText(raw, 80) || t(baDevSyncMsgs.memberFallback);
 }
 
 export function summarizeThreads(threads: BaDevThread[]): BaDevDeskSummary {
@@ -159,7 +161,7 @@ export function sortThreadsByUpdatedDesc(threads: BaDevThread[]): BaDevThread[] 
 }
 
 export function formatBaDevTimestamp(ts?: Timestamp | null): string {
-  if (!ts || typeof ts.toDate !== "function") return "vừa xong";
+  if (!ts || typeof ts.toDate !== "function") return t(baDevSyncMsgs.justNow);
   const d = ts.toDate();
   return d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
 }
@@ -172,22 +174,25 @@ export function formatDecisionContextForBot(thread: BaDevThread, message: BaDevM
         ? `Option A: ${message.optionA}`
         : message.selectedOption === "B" && message.optionB
           ? `Option B: ${message.optionB}`
-          : "Chốt riêng";
+          : t(baDevSyncMsgs.customPick);
     return [
-      `Cập nhật Decision Log từ BA ↔ DEV (${header}):`,
-      `- Câu hỏi (${message.severity === "blocker" ? "Blocker" : "Non-blocker"}): ${message.body}`,
-      `- Phương án chốt: ${chosen}`,
-      `- Ghi chú quyết định: ${message.decisionNote}`,
-      `- Người chốt: ${message.resolvedByName || message.senderName}`,
-      "Hãy cập nhật lại Requirement Brief / Acceptance Criteria và triển khai theo quyết định này.",
+      t(baDevSyncMsgs.ctxHeaderQ, { header }),
+      t(baDevSyncMsgs.ctxQuestionLine, {
+        sev: message.severity === "blocker" ? "Blocker" : "Non-blocker",
+        body: message.body,
+      }),
+      t(baDevSyncMsgs.ctxChosenLine, { chosen }),
+      t(baDevSyncMsgs.ctxNoteLine, { note: message.decisionNote }),
+      t(baDevSyncMsgs.ctxResolverLine, { name: message.resolvedByName || message.senderName }),
+      t(baDevSyncMsgs.ctxApplyCriteria),
     ].join("\n");
   }
   return [
-    `Quyết định mới từ BA ↔ DEV (${header}):`,
-    `- Nội dung: ${message.body}`,
-    message.decisionNote ? `- Ghi chú: ${message.decisionNote}` : "",
-    `- Người ghi nhận: ${message.resolvedByName || message.senderName}`,
-    "Hãy áp dụng quyết định này vào task hiện tại.",
+    t(baDevSyncMsgs.ctxHeaderDec, { header }),
+    t(baDevSyncMsgs.ctxBodyLine, { body: message.body }),
+    message.decisionNote ? t(baDevSyncMsgs.ctxSimpleNote, { note: message.decisionNote }) : "",
+    t(baDevSyncMsgs.ctxRecorderLine, { name: message.resolvedByName || message.senderName }),
+    t(baDevSyncMsgs.ctxApplyTask),
   ]
     .filter(Boolean)
     .join("\n");
@@ -201,17 +206,17 @@ export function formatAnyMessageForAi(thread: BaDevThread, message: BaDevMessage
   const senderLabel = `${message.senderName} (${message.senderRole.toUpperCase()})`;
   if (message.kind === "question") {
     return [
-      `Câu hỏi từ tab Team (${header}) — ${senderLabel}:`,
+      t(baDevSyncMsgs.fwdQHeader, { header, sender: senderLabel }),
       message.body,
       message.optionA ? `- Option A: ${message.optionA}` : "",
       message.optionB ? `- Option B: ${message.optionB}` : "",
-      "Hãy phân tích kỹ thuật và đề xuất phương án trả lời để tôi chốt lại với BA.",
+      t(baDevSyncMsgs.fwdQAsk),
     ]
       .filter(Boolean)
       .join("\n");
   }
   return [
-    `Tin nhắn chuyển tiếp từ tab Team (${header}) — ${senderLabel}:`,
+    t(baDevSyncMsgs.fwdMsgHeader, { header, sender: senderLabel }),
     message.body,
   ].join("\n");
 }
@@ -352,9 +357,9 @@ export async function createBaDevThread(opts: {
   jiraKey?: string;
 }): Promise<string> {
   const cleanTitle = sanitizeText(opts.title, 120);
-  if (!cleanTitle) throw new Error("Vui lòng nhập tiêu đề thread.");
+  if (!cleanTitle) throw new Error(t(baDevSyncMsgs.errNeedTitle));
   if (opts.jiraKey && !isValidJiraKeyInput(opts.jiraKey)) {
-    throw new Error("Mã Jira không hợp lệ (ví dụ: PROJ-123).");
+    throw new Error(t(baDevSyncMsgs.errInvalidJira));
   }
   const cleanJira = sanitizeJiraKey(opts.jiraKey ?? "");
   const threadId = buildRandomDocId("thr");
@@ -369,7 +374,7 @@ export async function createBaDevThread(opts: {
       status: "open" as ThreadStatus,
       openBlockerCount: 0,
       decisionCount: 0,
-      lastMessagePreview: sanitizeText(`Thread mới: ${cleanTitle}`, 160),
+      lastMessagePreview: sanitizeText(t(baDevSyncMsgs.newThreadPreview, { title: cleanTitle }), 160),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -382,13 +387,13 @@ export async function createBaDevThread(opts: {
 export async function addThreadMember(thread: BaDevThread, memberUid: string): Promise<void> {
   const cleanUid = memberUid.trim();
   if (!cleanUid || cleanUid.length > 128) {
-    throw new Error("UID cộng sự không hợp lệ.");
+    throw new Error(t(baDevSyncMsgs.errInvalidUid));
   }
   if (thread.memberUids.includes(cleanUid)) {
-    throw new Error("UID này đã có trong thread.");
+    throw new Error(t(baDevSyncMsgs.errMemberExists));
   }
   if (thread.memberUids.length >= MAX_THREAD_MEMBERS) {
-    throw new Error(`Thread đã đạt tối đa ${MAX_THREAD_MEMBERS} thành viên.`);
+    throw new Error(t(baDevSyncMsgs.errMaxMembers, { max: MAX_THREAD_MEMBERS }));
   }
   const path = `threads/${thread.id}`;
   try {
@@ -403,7 +408,7 @@ export async function addThreadMember(thread: BaDevThread, memberUid: string): P
 
 export async function removeThreadMember(thread: BaDevThread, memberUid: string): Promise<void> {
   if (memberUid === thread.ownerId) {
-    throw new Error("Không thể gỡ người tạo thread.");
+    throw new Error(t(baDevSyncMsgs.errRemoveOwner));
   }
   const nextMembers = thread.memberUids.filter((id) => id !== memberUid);
   const path = `threads/${thread.id}`;
@@ -423,14 +428,14 @@ export async function updateThreadStatus(
   actorName: string,
 ): Promise<void> {
   if (status === "resolved" && thread.openBlockerCount > 0) {
-    throw new Error("Cần chốt hết Blocker đang mở trước khi nghiệm thu Gate 2.");
+    throw new Error(t(baDevSyncMsgs.errOpenBlockers));
   }
   const label =
     status === "resolved"
-      ? `[Gate 2] ${actorName} đã nghiệm thu & đóng kênh.`
+      ? t(baDevSyncMsgs.stResolvedPreview, { actor: actorName })
       : status === "waiting_info"
-        ? `[Gate 1] ${actorName} chuyển sang chờ làm rõ.`
-        : `[Mở lại] ${actorName} mở lại kênh trao đổi.`;
+        ? t(baDevSyncMsgs.stWaitingPreview, { actor: actorName })
+        : t(baDevSyncMsgs.stReopenPreview, { actor: actorName });
   const path = `threads/${thread.id}`;
   try {
     await updateDoc(doc(db, "threads", thread.id), {
@@ -450,7 +455,7 @@ export async function sendBaDevChatMessage(opts: {
   body: string;
 }): Promise<string> {
   const cleanBody = sanitizeMultilineText(opts.body, 2000);
-  if (!cleanBody) throw new Error("Nội dung tin nhắn không được trống.");
+  if (!cleanBody) throw new Error(t(baDevSyncMsgs.errEmptyMsg));
   const msgId = buildRandomDocId("msg");
   const path = `threads/${opts.thread.id}/messages/${msgId}`;
   try {
@@ -459,7 +464,7 @@ export async function sendBaDevChatMessage(opts: {
       id: msgId,
       threadId: opts.thread.id,
       senderUid: opts.user.uid,
-      senderName: sanitizeText(opts.profile.displayName, 80) || "Thành viên",
+      senderName: sanitizeText(opts.profile.displayName, 80) || t(baDevSyncMsgs.memberFallback),
       senderRole: sanitizeRole(opts.profile.role),
       kind: "chat" as MessageKind,
       body: cleanBody,
@@ -495,7 +500,7 @@ export async function sendBaDevQuestion(opts: {
   optionB?: string;
 }): Promise<string> {
   const cleanBody = sanitizeMultilineText(opts.body, 2000);
-  if (!cleanBody) throw new Error("Nội dung câu hỏi không được trống.");
+  if (!cleanBody) throw new Error(t(baDevSyncMsgs.errEmptyQ));
   const optA = sanitizeText(opts.optionA ?? "", 200);
   const optB = sanitizeText(opts.optionB ?? "", 200);
   const msgId = buildRandomDocId("qst");
@@ -509,7 +514,7 @@ export async function sendBaDevQuestion(opts: {
       id: msgId,
       threadId: opts.thread.id,
       senderUid: opts.user.uid,
-      senderName: sanitizeText(opts.profile.displayName, 80) || "Thành viên",
+      senderName: sanitizeText(opts.profile.displayName, 80) || t(baDevSyncMsgs.memberFallback),
       senderRole: sanitizeRole(opts.profile.role),
       kind: "question" as MessageKind,
       body: cleanBody,
@@ -546,7 +551,7 @@ export async function resolveBaDevQuestion(opts: {
   decisionNote: string;
 }): Promise<void> {
   const cleanNote = sanitizeMultilineText(opts.decisionNote, 600);
-  if (!cleanNote) throw new Error("Vui lòng nhập ghi chú chốt quyết định.");
+  if (!cleanNote) throw new Error(t(baDevSyncMsgs.errEmptyDecisionNote));
   const path = `threads/${opts.thread.id}/messages/${opts.message.id}`;
   const wasBlocker = opts.message.severity === "blocker";
   const nextBlockerCount = wasBlocker
@@ -561,14 +566,14 @@ export async function resolveBaDevQuestion(opts: {
       selectedOption: opts.selectedOption,
       decisionNote: cleanNote,
       resolvedByUid: opts.user.uid,
-      resolvedByName: sanitizeText(opts.profile.displayName, 80) || "Thành viên",
+      resolvedByName: sanitizeText(opts.profile.displayName, 80) || t(baDevSyncMsgs.memberFallback),
       updatedAt: serverTimestamp(),
     });
     batch.update(doc(db, "threads", opts.thread.id), {
       status: nextStatus,
       openBlockerCount: nextBlockerCount,
       decisionCount: nextDecisionCount,
-      lastMessagePreview: sanitizeText(`[Chốt] ${cleanNote}`, 160),
+      lastMessagePreview: sanitizeText(t(baDevSyncMsgs.resolvedPrefix, { note: cleanNote }), 160),
       updatedAt: serverTimestamp(),
     });
     await batch.commit();
@@ -586,7 +591,7 @@ export async function sendBaDevDecision(opts: {
 }): Promise<string> {
   const cleanBody = sanitizeMultilineText(opts.body, 2000);
   const cleanNote = sanitizeMultilineText(opts.decisionNote || opts.body, 600);
-  if (!cleanBody || !cleanNote) throw new Error("Vui lòng nhập nội dung quyết định.");
+  if (!cleanBody || !cleanNote) throw new Error(t(baDevSyncMsgs.errEmptyDecision));
   const msgId = buildRandomDocId("dec");
   const path = `threads/${opts.thread.id}/messages/${msgId}`;
   const nextDecisionCount = Math.min(500, opts.thread.decisionCount + 1);
@@ -596,7 +601,7 @@ export async function sendBaDevDecision(opts: {
       id: msgId,
       threadId: opts.thread.id,
       senderUid: opts.user.uid,
-      senderName: sanitizeText(opts.profile.displayName, 80) || "Thành viên",
+      senderName: sanitizeText(opts.profile.displayName, 80) || t(baDevSyncMsgs.memberFallback),
       senderRole: sanitizeRole(opts.profile.role),
       kind: "decision" as MessageKind,
       body: cleanBody,
@@ -607,7 +612,7 @@ export async function sendBaDevDecision(opts: {
       selectedOption: "" as ResolutionOption,
       decisionNote: cleanNote,
       resolvedByUid: opts.user.uid,
-      resolvedByName: sanitizeText(opts.profile.displayName, 80) || "Thành viên",
+      resolvedByName: sanitizeText(opts.profile.displayName, 80) || t(baDevSyncMsgs.memberFallback),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });

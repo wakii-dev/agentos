@@ -1,3 +1,5 @@
+import { t } from "@/lib/i18n";
+import { baDevSyncMsgs, wfLogicMsgs } from "./deskLogicMessages";
 import type { BaDevMessage, BaDevThread, TeamRole, ThreadStatus } from "./vrBaDevSync";
 
 export type BaDevWorkflowPhaseId =
@@ -33,76 +35,56 @@ export const BA_DEV_WORKFLOW_PHASES: BaDevWorkflowPhaseDef[] = [
     id: "intake",
     step: 1,
     shortLabel: "Intake",
-    title: "Nhận task Jira & mở kênh",
+    title: t(wfLogicMsgs.p1Title),
     owner: "BA",
-    sla: "< 30 phút",
-    goal: "Gắn mã Jira, mời đủ BA/DEV/QA vào kênh cá nhân và xác nhận phạm vi ban đầu.",
-    checklist: [
-      "Gắn mã Jira hợp lệ (vd: PROJ-123)",
-      "Mời thành viên qua Mã bàn (UID)",
-      "Kiểm tra mô tả gốc & mục tiêu kinh doanh",
-    ],
-    exitGate: "Có ít nhất 2 thành viên hoặc Brief ban đầu",
+    sla: t(wfLogicMsgs.p1Sla),
+    goal: t(wfLogicMsgs.p1Goal),
+    checklist: [t(wfLogicMsgs.p1C1), t(wfLogicMsgs.p1C2), t(wfLogicMsgs.p1C3)],
+    exitGate: t(wfLogicMsgs.p1Exit),
   },
   {
     id: "shape",
     step: 2,
     shortLabel: "Shape",
-    title: "Phân tích Requirement & AC",
+    title: t(wfLogicMsgs.p2Title),
     owner: "BA + AI",
-    sla: "< 4 giờ",
-    goal: "Bóc tách User Story, Acceptance Criteria (AC), luồng ngoại lệ và ràng buộc kỹ thuật.",
-    checklist: [
-      "Chốt danh sách AC đo lường được",
-      "Xác định edge case & quyền truy cập",
-      "DEV rà soát tính khả thi sơ bộ",
-    ],
-    exitGate: "Đủ dữ liệu để vào Gate 1 (hoặc tách câu hỏi)",
+    sla: t(wfLogicMsgs.p2Sla),
+    goal: t(wfLogicMsgs.p2Goal),
+    checklist: [t(wfLogicMsgs.p2C1), t(wfLogicMsgs.p2C2), t(wfLogicMsgs.p2C3)],
+    exitGate: t(wfLogicMsgs.p2Exit),
   },
   {
     id: "gate1_qa",
     step: 3,
     shortLabel: "Gate 1 · Q&A",
-    title: "Làm rõ & Chốt Decision Log",
+    title: t(wfLogicMsgs.p3Title),
     owner: "BA + DEV",
     sla: "Blocker < 2h · Note < 1d",
-    goal: "Tách câu hỏi thành Blocker (dừng build) / Non-blocker (làm song song) kèm Option A/B để chốt nhanh.",
-    checklist: [
-      "Mọi Blocker đều có Option A / Option B",
-      "BA phản hồi & khóa ghi chú quyết định",
-      "Đưa Decision Log đã chốt vào cửa sổ AI",
-    ],
-    exitGate: "0 Blocker đang mở (Open Blocker = 0)",
+    goal: t(wfLogicMsgs.p3Goal),
+    checklist: [t(wfLogicMsgs.p3C1), t(wfLogicMsgs.p3C2), t(wfLogicMsgs.p3C3)],
+    exitGate: t(wfLogicMsgs.p3Exit),
   },
   {
     id: "build",
     step: 4,
     shortLabel: "Build",
-    title: "Triển khai code & AI hỗ trợ",
+    title: t(wfLogicMsgs.p4Title),
     owner: "DEV",
-    sla: "Theo Sprint",
-    goal: "DEV giao Decision Log cho AI Agent triển khai đúng AC đã khóa; phát sinh mới thì mở thẻ Q&A.",
-    checklist: [
-      "Gửi Decision Log vào cửa sổ AI chính",
-      "Bám sát phạm vi đã chốt (tránh scope creep)",
-      "Cập nhật tiến độ hoặc rủi ro phát sinh",
-    ],
-    exitGate: "Hoàn thành code + tự kiểm tra unit test",
+    sla: t(wfLogicMsgs.p4Sla),
+    goal: t(wfLogicMsgs.p4Goal),
+    checklist: [t(wfLogicMsgs.p4C1), t(wfLogicMsgs.p4C2), t(wfLogicMsgs.p4C3)],
+    exitGate: t(wfLogicMsgs.p4Exit),
   },
   {
     id: "gate2_done",
     step: 5,
-    shortLabel: "Gate 2 · Chốt",
-    title: "Nghiệm thu & Đồng bộ Jira",
+    shortLabel: t(wfLogicMsgs.p5Short),
+    title: t(wfLogicMsgs.p5Title),
     owner: "BA + DEV",
-    sla: "< 4 giờ",
-    goal: "Đối chiếu kết quả thực tế với AC + Decision Log, đóng kênh và xuất Markdown cập nhật ngược Jira.",
-    checklist: [
-      "Pass toàn bộ AC & Decision đã khóa",
-      "Bấm Nghiệm thu & Đóng kênh",
-      "Xuất Markdown Decision Log dán lên Jira",
-    ],
-    exitGate: "Trạng thái kênh = Resolved",
+    sla: t(wfLogicMsgs.p2Sla),
+    goal: t(wfLogicMsgs.p5Goal),
+    checklist: [t(wfLogicMsgs.p5C1), t(wfLogicMsgs.p5C2), t(wfLogicMsgs.p5C3)],
+    exitGate: t(wfLogicMsgs.p5Exit),
   },
 ];
 
@@ -111,33 +93,33 @@ export const BA_DEV_QA_TEMPLATES: BaDevQaTemplate[] = [
     id: "edge_case",
     label: "Edge case?",
     severity: "blocker",
-    prompt: "Khi xảy ra trường hợp ngoại lệ [mô tả], hệ thống nên xử lý thế nào?",
-    optionA: "Chặn thao tác & báo lỗi rõ cho người dùng",
-    optionB: "Cho phép tiếp tục & ghi log cảnh báo",
+    prompt: t(wfLogicMsgs.t1Prompt),
+    optionA: t(wfLogicMsgs.t1A),
+    optionB: t(wfLogicMsgs.t1B),
   },
   {
     id: "api_rule",
     label: "Rule / API?",
     severity: "blocker",
-    prompt: "Quy tắc nghiệp vụ hoặc payload API cho trường [tên trường] đang chưa rõ:",
-    optionA: "Bắt buộc nhập & validate phía server",
-    optionB: "Cho phép để trống, dùng giá trị mặc định",
+    prompt: t(wfLogicMsgs.t2Prompt),
+    optionA: t(wfLogicMsgs.t2A),
+    optionB: t(wfLogicMsgs.t2B),
   },
   {
     id: "ui_copy",
     label: "UI / Copy?",
     severity: "non_blocker",
-    prompt: "Nhờ BA chốt nhanh nội dung hiển thị / thông báo tại màn [tên màn]:",
-    optionA: "Giữ thông điệp ngắn gọn theo mẫu hiện tại",
-    optionB: "Hiển thị thêm hướng dẫn chi tiết",
+    prompt: t(wfLogicMsgs.t3Prompt),
+    optionA: t(wfLogicMsgs.t3A),
+    optionB: t(wfLogicMsgs.t3B),
   },
   {
     id: "scope_change",
-    label: "Phạm vi?",
+    label: t(wfLogicMsgs.t4Label),
     severity: "non_blocker",
-    prompt: "Yêu cầu bổ sung [mô tả] có đưa vào Sprint này hay tách ticket mới?",
-    optionA: "Tách ticket Jira mới để giữ đúng deadline",
-    optionB: "Gộp luôn vào task hiện tại & dời SLA",
+    prompt: t(wfLogicMsgs.t4Prompt),
+    optionA: t(wfLogicMsgs.t4A),
+    optionB: t(wfLogicMsgs.t4B),
   },
 ];
 
@@ -149,20 +131,20 @@ export const BA_DEV_SLA_RULES: Array<{
 }> = [
   {
     type: "Blocker Q&A",
-    target: "Phản hồi < 2 giờ",
-    action: "Tự chuyển kênh sang waiting_info; tạm dừng Build phần bị ảnh hưởng.",
+    target: t(wfLogicMsgs.sla1Target),
+    action: t(wfLogicMsgs.sla1Action),
     tone: "rose",
   },
   {
     type: "Non-blocker",
-    target: "Phản hồi < 1 ngày",
-    action: "DEV tiếp tục làm theo Option A tạm định; BA xác nhận trước Gate 2.",
+    target: t(wfLogicMsgs.sla2Target),
+    action: t(wfLogicMsgs.sla2Action),
     tone: "amber",
   },
   {
     type: "Decision Log",
-    target: "Khóa bất biến",
-    action: "Chốt 1 lần, không sửa/xóa lịch sử; 1-click gửi thẳng vào AI Center.",
+    target: t(wfLogicMsgs.sla3Target),
+    action: t(wfLogicMsgs.sla3Action),
     tone: "emerald",
   },
 ];
@@ -175,22 +157,22 @@ export const BA_DEV_ROLE_MATRIX: Array<{
   {
     role: "ba",
     title: "Business Analyst",
-    duties: "Mở kênh theo Jira, làm rõ AC, chốt Option A/B cho Q&A và nghiệm thu Gate 2.",
+    duties: t(wfLogicMsgs.roleBaDuty),
   },
   {
     role: "dev",
     title: "Developer",
-    duties: "Rà soát kỹ thuật, đặt thẻ Blocker/Non-blocker kèm đề xuất, đẩy Decision vào AI và Build.",
+    duties: t(wfLogicMsgs.roleDevDuty),
   },
   {
     role: "pm",
     title: "Product Manager",
-    duties: "Phân xử ưu tiên khi có scope creep hoặc Blocker quá hạn SLA.",
+    duties: t(wfLogicMsgs.rolePmDuty),
   },
   {
     role: "qa",
     title: "Quality Assurance",
-    duties: "Đối chiếu test case theo Decision Log đã khóa và xác nhận chất lượng trước khi đóng.",
+    duties: t(wfLogicMsgs.roleQaDuty),
   },
 ];
 
@@ -212,11 +194,11 @@ export function getPhaseIndex(phase: BaDevWorkflowPhaseId): number {
 export function formatThreadStatusLabel(status: ThreadStatus): string {
   switch (status) {
     case "waiting_info":
-      return "Chờ làm rõ (Gate 1)";
+      return t(wfLogicMsgs.stWaiting);
     case "resolved":
-      return "Đã nghiệm thu";
+      return t(wfLogicMsgs.stResolved);
     default:
-      return "Đang mở";
+      return t(wfLogicMsgs.stOpen);
   }
 }
 
@@ -234,13 +216,13 @@ export function buildJiraDecisionMarkdown(
 
   const lines: string[] = [
     header,
-    `- Trạng thái: ${formatThreadStatusLabel(thread.status)} (${phaseMeta?.shortLabel ?? phase})`,
-    `- Blocker còn mở: ${thread.openBlockerCount} · Quyết định đã chốt: ${resolvedDecisions.length}`,
+    t(wfLogicMsgs.mdStatus, { status: formatThreadStatusLabel(thread.status), phase: phaseMeta?.shortLabel ?? phase }),
+    t(wfLogicMsgs.mdCounts, { open: thread.openBlockerCount, dec: resolvedDecisions.length }),
     "",
   ];
 
   if (resolvedDecisions.length > 0) {
-    lines.push("### Decision Log (Đã khóa)");
+    lines.push(t(wfLogicMsgs.mdDecHead));
     for (const d of resolvedDecisions) {
       if (d.kind === "question") {
         const picked =
@@ -248,27 +230,38 @@ export function buildJiraDecisionMarkdown(
             ? `Option A (${d.optionA})`
             : d.selectedOption === "B" && d.optionB
               ? `Option B (${d.optionB})`
-              : "Chốt riêng";
+              : t(baDevSyncMsgs.customPick);
         lines.push(`- **Q:** ${d.body}`);
-        lines.push(`  - **Chốt:** ${picked} — ${d.decisionNote} _(bởi ${d.resolvedByName || d.senderName})_`);
+        lines.push(
+          t(wfLogicMsgs.mdDecPick, {
+            picked,
+            note: d.decisionNote,
+            by: d.resolvedByName || d.senderName,
+          }),
+        );
       } else {
-        lines.push(`- **Decision:** ${d.body} _(bởi ${d.resolvedByName || d.senderName})_`);
+        lines.push(
+          t(wfLogicMsgs.mdDecPlain, {
+            body: d.body,
+            by: d.resolvedByName || d.senderName,
+          }),
+        );
       }
     }
     lines.push("");
   }
 
   if (openQuestions.length > 0) {
-    lines.push("### Q&A đang chờ phản hồi");
+    lines.push(t(wfLogicMsgs.mdOpenHead));
     for (const q of openQuestions) {
       const tag = q.severity === "blocker" ? "BLOCKER" : "Non-blocker";
-      lines.push(`- **[${tag}]** ${q.body} _(hỏi bởi ${q.senderName})_`);
+      lines.push(t(wfLogicMsgs.mdOpenLine, { tag, body: q.body, by: q.senderName }));
     }
     lines.push("");
   }
 
   if (resolvedDecisions.length === 0 && openQuestions.length === 0) {
-    lines.push("_Chưa có Q&A hoặc Decision Log nào trong kênh này._");
+    lines.push(t(wfLogicMsgs.mdEmpty));
   }
 
   return lines.join("\n").trim();

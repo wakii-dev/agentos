@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { t, useLocale } from "@/lib/i18n";
 import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
 import type { TicketBoardRow } from "@/lib/session";
+import type { TaskChatPreset } from "./vrTaskChatGrid";
 import { cmdPaletteMsgs } from "./deskWidgetMessages";
 
 export interface PaletteAction {
@@ -19,11 +20,13 @@ interface VRCommandPaletteProps {
   tasks: BotTask[];
   gates: PendingGate[];
   tickets: TicketBoardRow[];
+  presets?: TaskChatPreset[];
   actions: PaletteAction[];
   onSelectBot: (botId: string) => void;
   onSelectGate: (gate: PendingGate) => void;
   onSelectTicket: (ticketId: string) => void;
   onSelectTask: (task: BotTask) => void;
+  onSelectPreset?: (preset: TaskChatPreset) => void;
 }
 
 export function VRCommandPalette({
@@ -33,19 +36,24 @@ export function VRCommandPalette({
   tasks,
   gates,
   tickets,
+  presets = [],
   actions,
   onSelectBot,
   onSelectGate,
   onSelectTicket,
   onSelectTask,
+  onSelectPreset,
 }: VRCommandPaletteProps) {
   useLocale();
   const [query, setQuery] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
     if (!open) return;
     setQuery("");
+    setActiveIndex(0);
     window.requestAnimationFrame(() => inputRef.current?.focus());
   }, [open]);
 
@@ -56,6 +64,24 @@ export function VRCommandPalette({
 
     for (const a of actions) {
       if (match(`${a.group} ${a.title} ${a.subtitle ?? ""}`)) out.push(a);
+    }
+    if (onSelectPreset) {
+      for (const preset of presets) {
+        if (
+          match(
+            `${preset.name} preset tab ${t(cmdPaletteMsgs.groupPreset)} ${preset.isDefault ? `default ${t(cmdPaletteMsgs.presetDefaultTag)}` : ""}`,
+          )
+        ) {
+          const defaultNote = preset.isDefault ? ` · ${t(cmdPaletteMsgs.presetDefaultTag)}` : "";
+          out.push({
+            id: `preset-${preset.id}`,
+            group: t(cmdPaletteMsgs.groupPreset),
+            title: preset.isDefault ? `★ ${preset.name}` : preset.name,
+            subtitle: `${t(cmdPaletteMsgs.presetMeta, { n: preset.panels.length })}${defaultNote}`,
+            run: () => onSelectPreset(preset),
+          });
+        }
+      }
     }
     for (const b of bots) {
       if (match(`${b.name} ${b.id} ${b.repo} ${b.kind} ${b.status}`)) {
@@ -101,10 +127,23 @@ export function VRCommandPalette({
         });
       }
     }
-    return out.slice(0, 28);
-  }, [actions, bots, gates, onSelectBot, onSelectGate, onSelectTask, onSelectTicket, query, tasks, tickets]);
+    return out.slice(0, 32);
+  }, [actions, bots, gates, onSelectBot, onSelectGate, onSelectPreset, onSelectTask, onSelectTicket, presets, query, tasks, tickets]);
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [query, items.length]);
+
+  useEffect(() => {
+    const el = itemRefs.current[activeIndex];
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ block: "nearest" });
+    }
+  }, [activeIndex]);
 
   if (!open) return null;
+
+  const safeActive = items.length > 0 ? Math.min(activeIndex, items.length - 1) : 0;
 
   return (
     <div
@@ -113,7 +152,7 @@ export function VRCommandPalette({
       data-testid="vr-command-palette"
     >
       <div
-        className="w-full max-w-[540px] overflow-hidden rounded-2xl border border-white/18 bg-[#080e1c]/96 shadow-2xl"
+        className="w-full max-w-[560px] overflow-hidden rounded-2xl border border-white/18 bg-[#080e1c]/96 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2 border-b border-white/10 px-3.5 py-2.5">
@@ -122,47 +161,73 @@ export function VRCommandPalette({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Escape") onClose();
-              if (e.key === "Enter" && items.length > 0) {
+              if (e.key === "Escape") {
                 e.preventDefault();
-                items[0].run();
+                onClose();
+              } else if (e.key === "ArrowDown" && items.length > 0) {
+                e.preventDefault();
+                setActiveIndex((prev) => (prev + 1) % items.length);
+              } else if (e.key === "ArrowUp" && items.length > 0) {
+                e.preventDefault();
+                setActiveIndex((prev) => (prev - 1 + items.length) % items.length);
+              } else if (e.key === "Enter" && items.length > 0) {
+                e.preventDefault();
+                items[safeActive].run();
                 onClose();
               }
             }}
             placeholder={t(cmdPaletteMsgs.placeholder)}
             className="min-w-0 flex-1 bg-transparent text-xs text-slate-100 placeholder:text-slate-500 outline-none"
             data-testid="vr-palette-input"
+            aria-activedescendant={items[safeActive] ? `vr-palette-opt-${items[safeActive].id}` : undefined}
           />
           <kbd className="rounded border border-white/15 bg-white/6 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
             {t(cmdPaletteMsgs.escKey)}
           </kbd>
         </div>
-        <div className="max-h-[54vh] overflow-y-auto p-1.5">
+        <div className="max-h-[54vh] overflow-y-auto p-1.5" role="listbox">
           {items.length === 0 ? (
             <p className="py-6 text-center text-xs text-slate-500">{t(cmdPaletteMsgs.empty)}</p>
           ) : (
-            items.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  item.run();
-                  onClose();
-                }}
-                className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-xs hover:bg-white/10"
-              >
-                <div className="min-w-0">
-                  <div className="truncate font-medium text-slate-100">{item.title}</div>
-                  {item.subtitle && (
-                    <div className="truncate text-[10.5px] text-slate-400">{item.subtitle}</div>
-                  )}
-                </div>
-                <span className="shrink-0 rounded border border-white/12 bg-white/5 px-1.5 py-0.5 text-[10px] text-slate-300">
-                  {item.group}
-                </span>
-              </button>
-            ))
+            items.map((item, idx) => {
+              const isSelected = idx === safeActive;
+              return (
+                <button
+                  key={item.id}
+                  id={`vr-palette-opt-${item.id}`}
+                  ref={(node) => {
+                    itemRefs.current[idx] = node;
+                  }}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  data-testid={`vr-palette-item-${item.id}`}
+                  onMouseEnter={() => setActiveIndex(idx)}
+                  onClick={() => {
+                    item.run();
+                    onClose();
+                  }}
+                  className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-xs transition-colors ${
+                    isSelected ? "bg-sky-500/22 ring-1 ring-sky-400/35" : "hover:bg-white/10"
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="truncate font-medium text-slate-100">{item.title}</div>
+                    {item.subtitle && (
+                      <div className="truncate text-[10.5px] text-slate-400">{item.subtitle}</div>
+                    )}
+                  </div>
+                  <span className="shrink-0 rounded border border-white/12 bg-white/5 px-1.5 py-0.5 text-[10px] text-slate-300">
+                    {item.group}
+                  </span>
+                </button>
+              );
+            })
           )}
+        </div>
+        <div className="flex items-center justify-between border-t border-white/10 bg-white/[0.02] px-3.5 py-1.5 text-[10px] text-slate-400">
+          <span>{t(cmdPaletteMsgs.hintNav)}</span>
+          <span className="font-mono tabular-nums">{`${items.length}`}</span>
         </div>
       </div>
     </div>

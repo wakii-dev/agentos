@@ -14,15 +14,25 @@ import { TicketForm } from "@/components/company/TicketForm";
 import type { OrcaStatus, PendingGate } from "@/lib/companyTypes";
 import { isSoundMuted, setSoundMuted } from "@/lib/soundAlerts";
 import { Login } from "@/pages/Login";
-import { Settings } from "@/pages/Settings";
-import { TicketBoard } from "@/pages/TicketBoard";
+const Settings = lazy(() =>
+  import("@/pages/Settings").then((m) => ({ default: m.Settings })),
+);
+const TicketBoard = lazy(() =>
+  import("@/pages/TicketBoard").then((m) => ({ default: m.TicketBoard })),
+);
 const VirtualOffice = lazy(() =>
   import("@/components/office/VirtualOffice").then((m) => ({ default: m.VirtualOffice })),
 );
 import { TelemetryPiP } from "@/components/company/TelemetryPiP";
-import { SimulationOrchestrator } from "@/components/company/SimulationOrchestrator";
-import { AnalyticsDashboard } from "@/components/company/AnalyticsDashboard";
-import { SelfHealingWatchdogPanel } from "@/components/company/SelfHealingWatchdogPanel";
+const SimulationOrchestrator = lazy(() =>
+  import("@/components/company/SimulationOrchestrator").then((m) => ({ default: m.SimulationOrchestrator })),
+);
+const AnalyticsDashboard = lazy(() =>
+  import("@/components/company/AnalyticsDashboard").then((m) => ({ default: m.AnalyticsDashboard })),
+);
+const SelfHealingWatchdogPanel = lazy(() =>
+  import("@/components/company/SelfHealingWatchdogPanel").then((m) => ({ default: m.SelfHealingWatchdogPanel })),
+);
 import { DevDesk } from "@/pages/DevDesk";
 import {
   DEFAULT_DESK_STATE,
@@ -64,6 +74,7 @@ const msgs = defineMessages({
   telemetryNav: { id: "shell.telemetry.nav", defaultMessage: "Telemetry", description: "Nút bật tắt cửa sổ thông số Telemetry Live" },
   inboxBell: { id: "shell.inbox.bell", defaultMessage: "Cảnh báo", description: "Nút chuông mở hộp cảnh báo & lịch sử hoạt động" },
   loadingOffice: { id: "shell.office.loading", defaultMessage: "Đang tải Văn phòng 3D…", description: "Thông báo chờ khi tải lười module 3D VirtualOffice" },
+  loadingView: { id: "shell.view.loading", defaultMessage: "Đang tải màn hình…", description: "Thông báo chờ khi tải lười các màn hình phụ" },
 });
 
 const FILTERS: (OrcaStatus | "all")[] = ["all", "working", "blocked", "waiting", "done"];
@@ -824,7 +835,11 @@ export default function App() {
         />
       )}
       {showTicketForm && activeOrg && (
-        <TicketForm org={activeOrg} onClose={() => setShowTicketForm(false)} />
+        <TicketForm
+          org={activeOrg}
+          bots={data?.bots ?? []}
+          onClose={() => setShowTicketForm(false)}
+        />
       )}
 
       {view === "office" ? (
@@ -891,41 +906,65 @@ export default function App() {
         </div>
       ) : view === "tickets" ? (
         <div key="tickets" className="agentos-view-enter min-h-0 flex-1 overflow-hidden px-4 pb-4">
-          <TicketBoard
-            orgId={activeOrg?.id}
-            bots={data?.bots ?? []}
-            findings={scopedFindings}
-            initialTicketId={focusedTicketId}
-            onOpenBotChat={(botId, opts) => openBotChat(botId, { focusTaskId: opts?.focusTaskId ?? null })}
-            onCreateTicket={activeOrg ? () => setShowTicketForm(true) : undefined}
-            onOpenSimulation={() => setShowSimulation(true)}
-          />
+          <Suspense
+            fallback={
+              <div className="flex h-full items-center justify-center text-sm bbgo-muted">
+                {t(msgs.loadingView)}
+              </div>
+            }
+          >
+            <TicketBoard
+              orgId={activeOrg?.id}
+              bots={data?.bots ?? []}
+              findings={scopedFindings}
+              initialTicketId={focusedTicketId}
+              onOpenBotChat={(botId, opts) => openBotChat(botId, { focusTaskId: opts?.focusTaskId ?? null })}
+              onCreateTicket={activeOrg ? () => setShowTicketForm(true) : undefined}
+              onOpenSimulation={() => setShowSimulation(true)}
+            />
+          </Suspense>
         </div>
       ) : view === "analytics" ? (
         <div key="analytics" className="agentos-view-enter min-h-0 flex-1 overflow-auto">
-          <AnalyticsDashboard
-            bots={data?.bots ?? []}
-            findings={scopedFindings}
-            orgId={activeOrg?.id}
-            onOpenBotChat={(botId) => openBotChat(botId)}
-          />
+          <Suspense
+            fallback={
+              <div className="flex h-full items-center justify-center text-sm bbgo-muted">
+                {t(msgs.loadingView)}
+              </div>
+            }
+          >
+            <AnalyticsDashboard
+              bots={data?.bots ?? []}
+              findings={scopedFindings}
+              orgId={activeOrg?.id}
+              onOpenBotChat={(botId) => openBotChat(botId)}
+            />
+          </Suspense>
         </div>
       ) : view === "settings" ? (
         <div key="settings" className="agentos-view-enter min-h-0 flex-1 overflow-auto">
-          <Settings
-            me={me}
-            orgId={activeOrg?.id}
-            initialSection={settingsSection}
-            soundMuted={soundMuted}
-            onToggleSound={handleToggleSound}
-            deskState={deskState}
-            onChangeDeskState={updateDeskState}
-            deskUserPrefs={deskUserPrefs}
-            onChangeDeskUserPrefs={updateDeskUserPrefs}
-            bots={data?.bots ?? []}
-            onApplyDeskPreset={handleApplyDeskPreset}
-            onDeskBackupRestored={handleDeskBackupRestored}
-          />
+          <Suspense
+            fallback={
+              <div className="flex h-full items-center justify-center text-sm bbgo-muted">
+                {t(msgs.loadingView)}
+              </div>
+            }
+          >
+            <Settings
+              me={me}
+              orgId={activeOrg?.id}
+              initialSection={settingsSection}
+              soundMuted={soundMuted}
+              onToggleSound={handleToggleSound}
+              deskState={deskState}
+              onChangeDeskState={updateDeskState}
+              deskUserPrefs={deskUserPrefs}
+              onChangeDeskUserPrefs={updateDeskUserPrefs}
+              bots={data?.bots ?? []}
+              onApplyDeskPreset={handleApplyDeskPreset}
+              onDeskBackupRestored={handleDeskBackupRestored}
+            />
+          </Suspense>
         </div>
       ) : (
       /* map + panel bot: hai vùng nằm cạnh nhau, không chồng lấn */
@@ -1034,23 +1073,27 @@ export default function App() {
       />
 
       {showSimulation && (
-        <SimulationOrchestrator
-          bots={data?.bots ?? []}
-          orgId={activeOrg?.id}
-          onClose={() => setShowSimulation(false)}
-          onOpenBotChat={(botId, opts) => openBotChat(botId, opts)}
-        />
+        <Suspense fallback={null}>
+          <SimulationOrchestrator
+            bots={data?.bots ?? []}
+            orgId={activeOrg?.id}
+            onClose={() => setShowSimulation(false)}
+            onOpenBotChat={(botId, opts) => openBotChat(botId, opts)}
+          />
+        </Suspense>
       )}
 
       {showWatchdogModal && (
-        <SelfHealingWatchdogPanel
-          bots={data?.bots ?? []}
-          findings={scopedFindings}
-          gateCounts={gateCounts}
-          onClose={() => setShowWatchdogModal(false)}
-          onHealed={handleHealedRefresh}
-          onOpenBotChat={(botId) => openBotChat(botId)}
-        />
+        <Suspense fallback={null}>
+          <SelfHealingWatchdogPanel
+            bots={data?.bots ?? []}
+            findings={scopedFindings}
+            gateCounts={gateCounts}
+            onClose={() => setShowWatchdogModal(false)}
+            onHealed={handleHealedRefresh}
+            onOpenBotChat={(botId) => openBotChat(botId)}
+          />
+        </Suspense>
       )}
     </div>
   );

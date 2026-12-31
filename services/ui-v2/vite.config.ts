@@ -93,11 +93,41 @@ export default defineConfig(({ command }) => ({
       output: {
         // Asset `.mjs` (worker pdf.js) → đuôi `.js`: nginx không map `mjs` (#1749, xem buildAssetNames.ts).
         assetFileNames,
-        manualChunks: {
-          "react-vendor": ["react", "react-dom", "react-router-dom"],
-          query: ["@tanstack/react-query"],
-          // Catalog vi: import tĩnh từ lib/i18n.ts ⇒ tải song song với bundle chính, cache riêng.
-          "i18n-vi": [path.resolve(__dirname, "./src/i18n/viMessages.ts")],
+        manualChunks(id) {
+          if (id.includes("/src/i18n/viMessages.ts")) {
+            return "i18n-vi";
+          }
+          if (!id.includes("node_modules")) return undefined;
+          if (id.includes("/node_modules/firebase/") || id.includes("/node_modules/@firebase/")) {
+            return "firebase-vendor";
+          }
+          if (id.includes("/node_modules/three/")) {
+            return "three-vendor";
+          }
+          if (
+            id.includes("/node_modules/jspdf/") ||
+            id.includes("/node_modules/fflate/") ||
+            id.includes("/node_modules/canvg/")
+          ) {
+            return "pdf-vendor";
+          }
+          if (
+            id.includes("/node_modules/react/") ||
+            id.includes("/node_modules/react-dom/") ||
+            id.includes("/node_modules/react-router-dom/") ||
+            id.includes("/node_modules/react-router/") ||
+            id.includes("/node_modules/@remix-run/") ||
+            id.includes("/node_modules/scheduler/")
+          ) {
+            return "react-vendor";
+          }
+          if (id.includes("/node_modules/@tanstack/")) {
+            return "query";
+          }
+          if (id.includes("/node_modules/@formatjs/")) {
+            return "i18n-vendor";
+          }
+          return undefined;
         },
       },
     },

@@ -1,6 +1,6 @@
 /* eslint-disable formatjs/no-literal-string-in-jsx */
 import { useCallback, useEffect, useState } from "react";
-import { defineMessages, t } from "@/lib/i18n";
+import { defineMessages, t, useLocale } from "@/lib/i18n";
 import {
   createWebhook,
   deleteWebhook,
@@ -14,12 +14,32 @@ const msgs = defineMessages({
   title: { id: "shell.wh.title", defaultMessage: "Webhook Integrations & CI/CD Pipelines", description: "Title" },
   subtitle: { id: "shell.wh.subtitle", defaultMessage: "Đẩy sự kiện thời gian thực (task hoàn thành, gate chờ, tự phục hồi) tới GitHub Actions, GitLab CI hoặc Slack.", description: "Subtitle" },
   addBtn: { id: "shell.wh.add", defaultMessage: "+ Thêm Webhook", description: "Button" },
+  savingBtn: { id: "shell.wh.saving", defaultMessage: "Đang lưu…", description: "Saving webhook button state" },
   empty: { id: "shell.wh.empty", defaultMessage: "Chưa cấu hình webhook nào.", description: "Empty" },
+  loading: { id: "shell.wh.loading", defaultMessage: "Đang tải cấu hình webhook…", description: "Loading webhooks text" },
   testPing: { id: "shell.wh.test", defaultMessage: "Test Ping", description: "Button" },
+  sendingPing: { id: "shell.wh.sending", defaultMessage: "Đang gửi…", description: "Sending test ping state" },
   delete: { id: "shell.wh.del", defaultMessage: "Xoá", description: "Button" },
+  enable: { id: "shell.wh.enable", defaultMessage: "Bật", description: "Enable webhook button" },
+  disable: { id: "shell.wh.disable", defaultMessage: "Tắt", description: "Disable webhook button" },
+  adminOnly: { id: "shell.wh.admin-only", defaultMessage: "Chỉ tài khoản quản trị (admin) mới có quyền thêm, sửa hoặc gửi thử webhook.", description: "Read-only admin notice" },
+  allEvents: { id: "shell.wh.all-events", defaultMessage: "Tất cả sự kiện", description: "All events select option" },
+  eventsLabel: { id: "shell.wh.events-label", defaultMessage: "Sự kiện: {events}", description: "Webhook subscribed events label" },
+  lastPing: { id: "shell.wh.last-ping", defaultMessage: "Ping cuối: {time}", description: "Webhook last ping time" },
+  neverTested: { id: "shell.wh.never-tested", defaultMessage: "Chưa thử", description: "Webhook never pinged yet" },
+  connError: { id: "shell.wh.conn-error", defaultMessage: "Lỗi kết nối", description: "Webhook connection error fallback" },
+  errLoad: { id: "shell.wh.err-load", defaultMessage: "Không tải được danh sách webhook", description: "Error loading webhooks" },
+  errAdd: { id: "shell.wh.err-add", defaultMessage: "Không thể thêm webhook", description: "Error adding webhook" },
+  errUpdate: { id: "shell.wh.err-update", defaultMessage: "Không thể cập nhật webhook", description: "Error updating webhook" },
+  errDelete: { id: "shell.wh.err-delete", defaultMessage: "Không thể xoá webhook", description: "Error deleting webhook" },
+  errPing: { id: "shell.wh.err-ping", defaultMessage: "Test ping thất bại", description: "Error pinging webhook" },
+  okSaved: { id: "shell.wh.ok-saved", defaultMessage: "Đã lưu webhook lên máy chủ!", description: "Webhook saved success feedback" },
+  okDeleted: { id: "shell.wh.ok-deleted", defaultMessage: "Đã xoá webhook.", description: "Webhook deleted success feedback" },
+  okPing: { id: "shell.wh.ok-ping", defaultMessage: "Test ping thành công (HTTP {status})!", description: "Webhook test ping success feedback" },
 });
 
 export function WebhookSettingsPanel({ canEdit = true }: { canEdit?: boolean }) {
+  useLocale();
   const [webhooks, setWebhooks] = useState<WebhookEndpoint[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -38,7 +58,7 @@ export function WebhookSettingsPanel({ canEdit = true }: { canEdit?: boolean }) 
       if ((err as { name?: string })?.name === "AbortError") return;
       setFeedback({
         tone: "err",
-        text: err instanceof Error ? err.message : "Không tải được danh sách webhook",
+        text: err instanceof Error ? err.message : t(msgs.errLoad),
       });
     } finally {
       setLoading(false);
@@ -60,11 +80,11 @@ export function WebhookSettingsPanel({ canEdit = true }: { canEdit?: boolean }) 
       const created = await createWebhook({ url: newUrl.trim(), events: [selectedEvent] });
       setWebhooks((prev) => [...prev, created]);
       setNewUrl("");
-      setFeedback({ tone: "ok", text: "Đã lưu webhook lên máy chủ!" });
+      setFeedback({ tone: "ok", text: t(msgs.okSaved) });
     } catch (err) {
       setFeedback({
         tone: "err",
-        text: err instanceof Error ? err.message : "Không thể thêm webhook",
+        text: err instanceof Error ? err.message : t(msgs.errAdd),
       });
     } finally {
       setSubmitting(false);
@@ -81,7 +101,7 @@ export function WebhookSettingsPanel({ canEdit = true }: { canEdit?: boolean }) 
     } catch (err) {
       setFeedback({
         tone: "err",
-        text: err instanceof Error ? err.message : "Không thể cập nhật webhook",
+        text: err instanceof Error ? err.message : t(msgs.errUpdate),
       });
     } finally {
       setBusyId(null);
@@ -95,11 +115,11 @@ export function WebhookSettingsPanel({ canEdit = true }: { canEdit?: boolean }) 
     try {
       await deleteWebhook(id);
       setWebhooks((prev) => prev.filter((item) => item.id !== id));
-      setFeedback({ tone: "ok", text: "Đã xoá webhook." });
+      setFeedback({ tone: "ok", text: t(msgs.okDeleted) });
     } catch (err) {
       setFeedback({
         tone: "err",
-        text: err instanceof Error ? err.message : "Không thể xoá webhook",
+        text: err instanceof Error ? err.message : t(msgs.errDelete),
       });
     } finally {
       setBusyId(null);
@@ -113,11 +133,11 @@ export function WebhookSettingsPanel({ canEdit = true }: { canEdit?: boolean }) 
     try {
       const res = await testWebhook(id);
       setWebhooks((prev) => prev.map((item) => (item.id === id ? res.webhook : item)));
-      setFeedback({ tone: "ok", text: `Test ping thành công (HTTP ${res.status})!` });
+      setFeedback({ tone: "ok", text: t(msgs.okPing, { status: res.status }) });
     } catch (err) {
       setFeedback({
         tone: "err",
-        text: err instanceof Error ? err.message : "Test ping thất bại",
+        text: err instanceof Error ? err.message : t(msgs.errPing),
       });
       void load();
     } finally {
@@ -138,7 +158,7 @@ export function WebhookSettingsPanel({ canEdit = true }: { canEdit?: boolean }) 
 
         {!canEdit && (
           <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-            Chỉ tài khoản quản trị (admin) mới có quyền thêm, sửa hoặc gửi thử webhook.
+            {t(msgs.adminOnly)}
           </p>
         )}
 
@@ -161,12 +181,12 @@ export function WebhookSettingsPanel({ canEdit = true }: { canEdit?: boolean }) 
               className="bbgo-chip bbgo-select disabled:opacity-50"
               data-testid="webhook-event-select"
             >
-              <option value="task.completed">task.completed</option>
-              <option value="task.failed">task.failed</option>
-              <option value="gate.pending">gate.pending</option>
-              <option value="gate.resolved">gate.resolved</option>
-              <option value="watchdog.healed">watchdog.healed</option>
-              <option value="pipeline.all">Tất cả sự kiện</option>
+              <option value="task.completed">{"task.completed"}</option>
+              <option value="task.failed">{"task.failed"}</option>
+              <option value="gate.pending">{"gate.pending"}</option>
+              <option value="gate.resolved">{"gate.resolved"}</option>
+              <option value="watchdog.healed">{"watchdog.healed"}</option>
+              <option value="pipeline.all">{t(msgs.allEvents)}</option>
             </select>
             <button
               type="submit"
@@ -174,7 +194,7 @@ export function WebhookSettingsPanel({ canEdit = true }: { canEdit?: boolean }) 
               className="bbgo-chip is-accent cursor-pointer disabled:opacity-50"
               data-testid="webhook-add-btn"
             >
-              {submitting ? "Đang lưu…" : t(msgs.addBtn)}
+              {t(submitting ? msgs.savingBtn : msgs.addBtn)}
             </button>
           </div>
           {feedback && (
@@ -186,12 +206,15 @@ export function WebhookSettingsPanel({ canEdit = true }: { canEdit?: boolean }) 
 
         <div className="mt-4 divide-y divide-white/8">
           {loading ? (
-            <p className="py-6 text-center text-xs bbgo-muted">Đang tải cấu hình webhook…</p>
+            <p className="py-6 text-center text-xs bbgo-muted">{t(msgs.loading)}</p>
           ) : webhooks.length === 0 ? (
             <p className="py-6 text-center text-xs bbgo-muted">{t(msgs.empty)}</p>
           ) : (
             webhooks.map((wh) => {
               const isBusy = busyId === wh.id;
+              const pingTime = wh.lastPing
+                ? new Date(wh.lastPing).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+                : t(msgs.neverTested);
               return (
                 <div key={wh.id} className="flex flex-wrap items-center justify-between gap-3 py-3" data-testid={`webhook-row-${wh.id}`}>
                   <div className="min-w-0 flex-1">
@@ -200,16 +223,11 @@ export function WebhookSettingsPanel({ canEdit = true }: { canEdit?: boolean }) 
                       <span className="truncate font-mono text-xs font-semibold text-white">{wh.url}</span>
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] bbgo-muted">
-                      <span>Sự kiện: {wh.events.join(", ")}</span>
-                      <span>
-                        · Ping cuối:{" "}
-                        {wh.lastPing
-                          ? new Date(wh.lastPing).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
-                          : "Chưa thử"}
-                      </span>
+                      <span>{t(msgs.eventsLabel, { events: wh.events.join(", ") })}</span>
+                      <span>{`· ${t(msgs.lastPing, { time: pingTime })}`}</span>
                       {typeof wh.lastStatus === "number" && (
                         <span className={wh.lastStatus >= 200 && wh.lastStatus < 300 ? "text-emerald-400" : "text-rose-400"}>
-                          ({wh.lastStatus > 0 ? `HTTP ${wh.lastStatus}` : wh.lastError || "Lỗi kết nối"})
+                          {`(${wh.lastStatus > 0 ? `HTTP ${wh.lastStatus}` : wh.lastError || t(msgs.connError)})`}
                         </span>
                       )}
                     </div>
@@ -223,7 +241,7 @@ export function WebhookSettingsPanel({ canEdit = true }: { canEdit?: boolean }) 
                         className="bbgo-task-mini-btn disabled:opacity-50"
                         data-testid={`webhook-test-${wh.id}`}
                       >
-                        {isBusy ? "Đang gửi…" : t(msgs.testPing)}
+                        {t(isBusy ? msgs.sendingPing : msgs.testPing)}
                       </button>
                       <button
                         type="button"
@@ -231,7 +249,7 @@ export function WebhookSettingsPanel({ canEdit = true }: { canEdit?: boolean }) 
                         onClick={() => void handleToggle(wh)}
                         className={`bbgo-task-mini-btn ${wh.active ? "" : "opacity-60"} disabled:opacity-50`}
                       >
-                        {wh.active ? "Tắt" : "Bật"}
+                        {t(wh.active ? msgs.disable : msgs.enable)}
                       </button>
                       <button
                         type="button"
