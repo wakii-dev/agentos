@@ -18,10 +18,16 @@ import type { BotBubble, BotSession, BotTask, PendingGate } from "@/lib/companyT
 import { ChatMessage, MarkdownText, classify } from "@/components/company/ChatMessage";
 import { GateApproveModal } from "@/components/company/GateApproveModal";
 import {
+  TASK_SPEC_OVERRIDES_EVENT,
   TaskProgressBar,
   appendMarkdownChecklistItem,
   computeTaskSubtaskProgress,
+  extractMarkdownChecklist,
+  extractNonChecklistSummary,
+  loadTaskSpecOverrides,
   parseMarkdownChecklistItems,
+  removeMarkdownChecklistItem,
+  saveTaskSpecOverrides,
   toggleMarkdownChecklistItem,
 } from "@/components/company/TaskProgressBar";
 import type { GateDeliveryState } from "@/components/company/GatesBar";
@@ -133,6 +139,8 @@ const msgs = defineMessages({
   subtaskAddBtn: { id: "shell.session.subtask-add-btn", defaultMessage: "+ Subtask", description: "Nút thêm subtask cho task card" },
   subtaskInputPh: { id: "shell.session.subtask-input-ph", defaultMessage: "Tên subtask mới…", description: "Placeholder nhập subtask mới trong task card" },
   subtaskSaveBtn: { id: "shell.session.subtask-save-btn", defaultMessage: "Thêm", description: "Nút lưu subtask mới trong task card" },
+  subtaskDeleteAria: { id: "shell.session.subtask-delete-aria", defaultMessage: "Xoá subtask", description: "Aria label xoá subtask khỏi task card" },
+  activeSubtasksToggle: { id: "shell.session.active-subtasks-toggle", defaultMessage: "Subtasks", description: "Nút mở checklist subtask của task đang chạy ngay trên khung chat" },
 });
 
 export type TaskMsgMeta = {
@@ -240,11 +248,10 @@ function saveCustomPresets(list: SavedTaskPreset[]) {
   }
 }
 
-const TASK_SPEC_OVERRIDES_KEY = "agentos.task_spec_overrides.v1";
-
-function loadTaskSpecOverrides(): Record<string, string> {
+function loadChatMsgCheckOverrides(sessionId: string): Record<string, string> {
+  if (typeof window === "undefined") return {};
   try {
-    const raw = window.localStorage.getItem(TASK_SPEC_OVERRIDES_KEY);
+    const raw = window.localStorage.getItem(`agentos.chat_msg_checks.${sessionId}`);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
@@ -258,12 +265,17 @@ function loadTaskSpecOverrides(): Record<string, string> {
   }
 }
 
-function saveTaskSpecOverrides(next: Record<string, string>): void {
+function saveChatMsgCheckOverrides(sessionId: string, next: Record<string, string>): void {
+  if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(TASK_SPEC_OVERRIDES_KEY, JSON.stringify(next));
+    window.localStorage.setItem(`agentos.chat_msg_checks.${sessionId}`, JSON.stringify(next));
   } catch {
     /* ignore storage quota failures */
   }
+}
+
+function chatChecklistKey(msg: Msg, idx: number): string {
+  return `${msg.who}:${msg.ts ?? "na"}:${idx}`;
 }
 
 export type ForwardAiMessagePayload = {
@@ -456,6 +468,11 @@ export function SessionPanel({
   const [customPresets, setCustomPresets] = useState<SavedTaskPreset[]>(() => loadSavedPresets());
   const [savingPresetName, setSavingPresetName] = useState("");
   const [specOverrides, setSpecOverrides] = useState<Record<string, string>>(() => loadTaskSpecOverrides());
+  const [activeSubtasksOpen, setActiveSubtasksOpen] = useState(false);
+  const [activeSubtaskDraft, setActiveSubtaskDraft] = useState("");
+  const [chatMsgChecks, setChatMsgChecks] = useState<Record<string, string>>(() =>
+    loadChatMsgCheckOverrides(activeSessionId),
+  );
   const [width, setWidth] = useState(408);
   const resizing = useRef<{ px: number; startW: number } | null>(null);
   const lastSeen = useRef<string | null>(null);
@@ -497,7 +514,17 @@ export function SessionPanel({
   useEffect(() => {
     setPendingTerminalConfirm(null);
     setTerminalReadOnly(false);
+    setChatMsgChecks(loadChatMsgCheckOverrides(activeSessionId));
   }, [activeSessionId]);
+
+  useEffect(() => {
+    const onOverridesSync = (ev: Event) => {
+      const detail = (ev as CustomEvent<Record<string, string> | undefined>).detail;
+      setSpecOverrides(detail ?? loadTaskSpecOverrides());
+    };
+    window.addEventListener(TASK_SPEC_OVERRIDES_EVENT, onOverridesSync);
+    return () => window.removeEventListener(TASK_SPEC_OVERRIDES_EVENT, onOverridesSync);
+  }, []);
 
   const builtinPresets = useMemo<SavedTaskPreset[]>(
     () => [
@@ -841,6 +868,7 @@ export function SessionPanel({
 
   useEffect(() => {
     if (!scrollTargetTaskId || tab !== "chat") return;
+    pinned.current = false;
     const raf = requestAnimationFrame(() => {
       const root = listRef.current;
       if (!root) return;
@@ -874,7 +902,6 @@ export function SessionPanel({
   }, []);
 
   const jumpToTaskInChat = useCallback((task: BotTask) => {
-    pinned.current = false;
     setFocusedTaskId(task.taskId);
     setChatScope("all");
     setQueueOpen(false);
@@ -951,6 +978,25 @@ export function SessionPanel({
     const nextSpec = appendMarkdownChecklistItem(task.spec || "", label);
     applyTaskChecklistSpec(task, nextSpec);
   }, [applyTaskChecklistSpec]);
+
+  const handleRemoveTaskChecklist = useCallback((task: BotTask, itemIndex: number) => {
+    const nextSpec = removeMarkdownChecklistItem(task.spec || "", itemIndex);
+    applyTaskChecklistSpec(task, nextSpec);
+  }, [applyTaskChecklistSpec]);
+
+  const handleToggleChatMsgChecklist = useCallback(
+    (msg: Msg, msgIdx: number, itemIndex: number) => {
+      const key = chatChecklistKey(msg, msgIdx);
+      const baseText = chatMsgChecks[key] ?? msg.text;
+      const nextText = toggleMarkdownChecklistItem(baseText, itemIndex);
+      setChatMsgChecks((prev) => {
+        const updated = { ...prev, [key]: nextText };
+        saveChatMsgCheckOverrides(activeSessionId, updated);
+        return updated;
+      });
+    },
+    [activeSessionId, chatMsgChecks],
+  );
 
   const handleCancelTask = useCallback(async (task: BotTask) => {
     setBusyTaskId(task.taskId);
@@ -1322,6 +1368,7 @@ export function SessionPanel({
                 onSaveEdit={handleSaveTaskEdit}
                 onToggleChecklist={handleToggleTaskChecklist}
                 onAddChecklist={handleAddTaskChecklist}
+                onRemoveChecklist={handleRemoveTaskChecklist}
                 onCancel={handleCancelTask}
               />
             )}
@@ -1342,6 +1389,7 @@ export function SessionPanel({
                 onSaveEdit={handleSaveTaskEdit}
                 onToggleChecklist={handleToggleTaskChecklist}
                 onAddChecklist={handleAddTaskChecklist}
+                onRemoveChecklist={handleRemoveTaskChecklist}
                 onCancel={handleCancelTask}
               />
             ))}
@@ -1362,6 +1410,7 @@ export function SessionPanel({
                 onSaveEdit={handleSaveTaskEdit}
                 onToggleChecklist={handleToggleTaskChecklist}
                 onAddChecklist={handleAddTaskChecklist}
+                onRemoveChecklist={handleRemoveTaskChecklist}
                 onCancel={handleCancelTask}
               />
             ))}
@@ -1395,17 +1444,27 @@ export function SessionPanel({
                 </li>
               )}
               {timelineMsgs.map((m, i) => {
-                const matchedGate = m.kind === "gate" ? matchGateForMsg(m.text, allRoomGatesList) : null;
+                const key = chatChecklistKey(m, i);
+                const effText = chatMsgChecks[key] ?? m.text;
+                const effMsg = effText === m.text ? m : { ...m, text: effText };
+                const hasMsgChecklist = extractMarkdownChecklist(effMsg.text).total > 0;
+                const matchedGate = effMsg.kind === "gate" ? matchGateForMsg(effMsg.text, allRoomGatesList) : null;
                 return (
                   <ChatMessage
                     key={i}
-                    msg={m}
+                    msg={effMsg}
                     botName={bot.name}
                     pendingGate={matchedGate}
                     gateSent={matchedGate ? sentGateIds?.has(matchedGate.gateId) : false}
                     gateDelivery={matchedGate ? gateDeliveries?.[matchedGate.gateId] ?? null : null}
                     onForwardToTeam={onForwardToTeam ? (item) => onForwardToTeam(formatAiMessageForTeam(item, bot.name)) : undefined}
                     onForwardGateToBa={onForwardGateToBa}
+                    onToggleChecklist={
+                      hasMsgChecklist
+                        ? (itemIdx) => handleToggleChatMsgChecklist(m, i, itemIdx)
+                        : undefined
+                    }
+                    checklistTestIdPrefix={`chat-msg-${i}`}
                     onResolveGate={
                       matchedGate && onResolveGate
                         ? (resolution, note) => {
@@ -1489,34 +1548,139 @@ export function SessionPanel({
       ) : bound ? (
         <>
           {/* Pinned Now-Running + Queue Context Strip */}
-          {sessionTasks.length > 0 && (
-            <div className="bbgo-task-strip mt-2" data-testid="chat-task-strip">
-              <div className="flex items-center gap-2">
-                <span className={`bbgo-task-strip-dot ${activeTask ? "is-live" : "is-idle"}`} aria-hidden />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate text-xs font-semibold bbgo-text">
-                      {activeTask ? activeTask.title : t(msgs.noActiveTask)}
-                    </span>
-                    {activeElapsed && (
-                      <span className={`font-mono text-[10px] ${isActiveStalled ? "text-rose-300" : "text-cyan-300"}`}>
-                        {activeElapsed}{isActiveStalled ? " · stall" : ""}
+          {sessionTasks.length > 0 && (() => {
+            const activeProgress = activeTask ? computeTaskSubtaskProgress(activeTask, allBotTasks) : null;
+            const activeChecklist = activeTask ? parseMarkdownChecklistItems(activeTask.spec) : [];
+            return (
+              <div className="bbgo-task-strip mt-2" data-testid="chat-task-strip">
+                <div className="flex items-center gap-2">
+                  <span className={`bbgo-task-strip-dot ${activeTask ? "is-live" : "is-idle"}`} aria-hidden />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-xs font-semibold bbgo-text">
+                        {activeTask ? activeTask.title : t(msgs.noActiveTask)}
                       </span>
-                    )}
+                      {activeElapsed && (
+                        <span className={`font-mono text-[10px] tabular-nums ${isActiveStalled ? "text-rose-300" : "text-cyan-300"}`}>
+                          {activeElapsed}{isActiveStalled ? " · stall" : ""}
+                        </span>
+                      )}
+                    </div>
                   </div>
+                  {activeProgress && (
+                    <TaskProgressBar
+                      completed={activeProgress.completed}
+                      total={activeProgress.total}
+                      percent={activeProgress.percent}
+                      hasFailure={activeProgress.hasFailure}
+                      compact
+                      testId="chat-active-task-progress"
+                    />
+                  )}
+                  {activeTask && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveSubtasksOpen((prev) => !prev)}
+                      className={`bbgo-task-queue-btn ${activeSubtasksOpen ? "is-open" : ""}`}
+                      data-testid="chat-active-subtasks-toggle"
+                    >
+                      {t(msgs.activeSubtasksToggle)}
+                      {activeChecklist.length > 0
+                        ? ` (${activeChecklist.filter((i) => i.checked).length}/${activeChecklist.length})`
+                        : ""}
+                    </button>
+                  )}
+                  {queuedTasks.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setQueueOpen((prev) => !prev)}
+                      className={`bbgo-task-queue-btn ${queueOpen ? "is-open" : ""}`}
+                      data-testid="chat-queue-toggle"
+                    >
+                      {t(msgs.queueToggle, { n: queuedTasks.length })} {queueOpen ? "▴" : "▾"}
+                    </button>
+                  )}
                 </div>
-                {queuedTasks.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setQueueOpen((prev) => !prev)}
-                    className={`bbgo-task-queue-btn ${queueOpen ? "is-open" : ""}`}
-                    data-testid="chat-queue-toggle"
+                {activeTask && activeSubtasksOpen && (
+                  <div
+                    className="mt-2 space-y-1.5 rounded-md border border-white/10 bg-black/25 p-2"
+                    data-testid="chat-active-subtasks-drawer"
                   >
-                    {t(msgs.queueToggle, { n: queuedTasks.length })} {queueOpen ? "▴" : "▾"}
-                  </button>
+                    {activeProgress && (
+                      <div className="flex items-center justify-between gap-2 pb-1">
+                        <span className="truncate text-[10.5px] font-medium text-slate-300">
+                          {activeTask.title}
+                        </span>
+                        <TaskProgressBar
+                          completed={activeProgress.completed}
+                          total={activeProgress.total}
+                          percent={activeProgress.percent}
+                          hasFailure={activeProgress.hasFailure}
+                          testId="chat-active-subtasks-drawer-progress"
+                        />
+                      </div>
+                    )}
+                    {activeChecklist.length > 0 && (
+                      <div className="space-y-1">
+                        {activeChecklist.map((item) => (
+                          <div
+                            key={item.index}
+                            className="flex items-center justify-between gap-1.5 rounded px-1 py-0.5 text-[11px] hover:bg-white/[0.05]"
+                          >
+                            <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5">
+                              <input
+                                type="checkbox"
+                                checked={item.checked}
+                                onChange={() => handleToggleTaskChecklist(activeTask, item.index)}
+                                data-testid={`chat-active-subtask-check-${item.index}`}
+                                className="h-3.5 w-3.5 shrink-0 cursor-pointer accent-sky-400"
+                              />
+                              <span className={item.checked ? "text-slate-500 line-through" : "text-slate-200"}>
+                                {item.text}
+                              </span>
+                            </label>
+                            <button
+                              type="button"
+                              aria-label={t(msgs.subtaskDeleteAria)}
+                              onClick={() => handleRemoveTaskChecklist(activeTask, item.index)}
+                              data-testid={`chat-active-subtask-del-${item.index}`}
+                              className="shrink-0 rounded px-1 text-[11px] text-slate-500 hover:bg-rose-500/20 hover:text-rose-200"
+                            >
+                              {"×"}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const clean = activeSubtaskDraft.trim();
+                        if (!clean) return;
+                        handleAddTaskChecklist(activeTask, clean);
+                        setActiveSubtaskDraft("");
+                      }}
+                      className="flex items-center gap-1.5"
+                    >
+                      <input
+                        value={activeSubtaskDraft}
+                        onChange={(e) => setActiveSubtaskDraft(e.target.value)}
+                        placeholder={t(msgs.subtaskInputPh)}
+                        data-testid="chat-active-subtask-input"
+                        className="min-w-0 flex-1 rounded border border-white/15 bg-black/30 px-2 py-0.5 text-[11px] text-slate-100 outline-none focus:border-sky-400/60"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!activeSubtaskDraft.trim()}
+                        data-testid="chat-active-subtask-save"
+                        className="bbgo-task-mini-btn is-accent"
+                      >
+                        {t(msgs.subtaskSaveBtn)}
+                      </button>
+                    </form>
+                  </div>
                 )}
-              </div>
-              {queueOpen && queuedTasks.length > 0 && (
+                {queueOpen && queuedTasks.length > 0 && (
                 <div className="bbgo-task-queue-drawer mt-2 space-y-1.5" data-testid="chat-queue-drawer">
                   {taskActionError && (
                     <p className="text-[11px] text-rose-300" role="alert">{taskActionError}</p>
@@ -1635,8 +1799,9 @@ export function SessionPanel({
                   </button>
                 </div>
               )}
-            </div>
-          )}
+              </div>
+            );
+          })()}
 
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xs font-bold uppercase tracking-widest bbgo-muted">{t(msgs.transcript)}</h3>
@@ -1688,16 +1853,20 @@ export function SessionPanel({
               onScroll={(e) => handleListScroll(e.currentTarget)}
             >
               {timelineMsgs.map((m, i) => {
-                const matchedGate = m.kind === "gate" ? matchGateForMsg(m.text, allRoomGatesList) : null;
+                const key = chatChecklistKey(m, i);
+                const effText = chatMsgChecks[key] ?? m.text;
+                const effMsg = effText === m.text ? m : { ...m, text: effText };
+                const hasMsgChecklist = extractMarkdownChecklist(effMsg.text).total > 0;
+                const matchedGate = effMsg.kind === "gate" ? matchGateForMsg(effMsg.text, allRoomGatesList) : null;
                 return (
                   <ChatMessage
                     key={i}
-                    msg={m}
+                    msg={effMsg}
                     botName={bot.name}
                     pendingGate={matchedGate}
                     gateSent={matchedGate ? sentGateIds?.has(matchedGate.gateId) : false}
                     gateDelivery={matchedGate ? gateDeliveries?.[matchedGate.gateId] ?? null : null}
-                    isTaskFocused={Boolean(m.task && focusedTaskId === m.task.taskId)}
+                    isTaskFocused={Boolean(effMsg.task && focusedTaskId === effMsg.task.taskId)}
                     onFocusTask={(taskId) => {
                       pinned.current = false;
                       setFocusedTaskId((prev) => (prev === taskId ? null : taskId));
@@ -1708,6 +1877,12 @@ export function SessionPanel({
                     }}
                     onForwardToTeam={onForwardToTeam ? (item) => onForwardToTeam(formatAiMessageForTeam(item, bot.name)) : undefined}
                     onForwardGateToBa={onForwardGateToBa}
+                    onToggleChecklist={
+                      hasMsgChecklist
+                        ? (itemIdx) => handleToggleChatMsgChecklist(m, i, itemIdx)
+                        : undefined
+                    }
+                    checklistTestIdPrefix={`chat-msg-${i}`}
                     onResolveGate={
                       matchedGate && onResolveGate
                         ? (resolution, note) => {
@@ -1933,6 +2108,7 @@ function TaskCardItem({
   onSaveEdit,
   onToggleChecklist,
   onAddChecklist,
+  onRemoveChecklist,
   onCancel,
 }: {
   task: BotTask;
@@ -1944,6 +2120,7 @@ function TaskCardItem({
   onSaveEdit: (taskId: string, patch: { title?: string; spec?: string }) => Promise<void>;
   onToggleChecklist?: (task: BotTask, index: number) => void;
   onAddChecklist?: (task: BotTask, label: string) => void;
+  onRemoveChecklist?: (task: BotTask, index: number) => void;
   onCancel: (task: BotTask) => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
@@ -1951,10 +2128,11 @@ function TaskCardItem({
   const [editSpec, setEditSpec] = useState(task.spec || "");
   const [addingSubtask, setAddingSubtask] = useState(false);
   const [subtaskDraft, setSubtaskDraft] = useState("");
-  const isQueued = QUEUED_TASK_STATUSES.has(task.status);
   const isActive = ACTIVE_TASK_STATUSES.has(task.status);
+  const isQueued = QUEUED_TASK_STATUSES.has(task.status);
   const isFailed = task.status === "failed";
   const checklistItems = useMemo(() => parseMarkdownChecklistItems(task.spec), [task.spec]);
+  const summarySpec = useMemo(() => extractNonChecklistSummary(task.spec), [task.spec]);
   const subtaskProgress = useMemo(() => computeTaskSubtaskProgress(task, allTasks), [allTasks, task]);
 
   const handleSubmitSubtask = (e: React.FormEvent) => {
@@ -2025,29 +2203,42 @@ function TaskCardItem({
         </form>
       ) : (
         <>
-          {task.spec && task.spec !== task.title && checklistItems.length === 0 && (
+          {summarySpec && summarySpec !== task.title && (
             <p className="bbgo-muted mt-1 text-xs">
-              {task.spec.length > 200 ? `${task.spec.slice(0, 200)}…` : task.spec}
+              {summarySpec.length > 200 ? `${summarySpec.slice(0, 200)}…` : summarySpec}
             </p>
           )}
           {checklistItems.length > 0 && (
             <div className="mt-1.5 space-y-1 rounded-md border border-white/10 bg-black/20 p-1.5" data-testid={`task-subtasks-${task.taskId}`}>
               {checklistItems.map((item) => (
-                <label
+                <div
                   key={item.index}
-                  className="flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 text-[11px] hover:bg-white/[0.05]"
+                  className="flex items-center justify-between gap-1.5 rounded px-1 py-0.5 text-[11px] hover:bg-white/[0.05]"
                 >
-                  <input
-                    type="checkbox"
-                    checked={item.checked}
-                    onChange={() => onToggleChecklist?.(task, item.index)}
-                    data-testid={`task-subtask-check-${task.taskId}-${item.index}`}
-                    className="h-3.5 w-3.5 shrink-0 accent-sky-400"
-                  />
-                  <span className={item.checked ? "text-slate-500 line-through" : "text-slate-200"}>
-                    {item.text}
-                  </span>
-                </label>
+                  <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5">
+                    <input
+                      type="checkbox"
+                      checked={item.checked}
+                      onChange={() => onToggleChecklist?.(task, item.index)}
+                      data-testid={`task-subtask-check-${task.taskId}-${item.index}`}
+                      className="h-3.5 w-3.5 shrink-0 cursor-pointer accent-sky-400"
+                    />
+                    <span className={item.checked ? "text-slate-500 line-through" : "text-slate-200"}>
+                      {item.text}
+                    </span>
+                  </label>
+                  {onRemoveChecklist && (
+                    <button
+                      type="button"
+                      aria-label={t(msgs.subtaskDeleteAria)}
+                      onClick={() => onRemoveChecklist(task, item.index)}
+                      data-testid={`task-subtask-del-${task.taskId}-${item.index}`}
+                      className="shrink-0 rounded px-1 text-[11px] text-slate-500 hover:bg-rose-500/20 hover:text-rose-200"
+                    >
+                      {"×"}
+                    </button>
+                  )}
+                </div>
               ))}
             </div>
           )}

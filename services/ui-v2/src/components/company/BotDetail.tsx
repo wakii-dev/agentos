@@ -1,11 +1,23 @@
 // Copy người dùng qua defineMessages; label dữ liệu (status/task) để nguyên.
 /* eslint-disable formatjs/no-literal-string-in-jsx */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
-import { fetchBotTasks, fetchChatHistory, getChat, type ChatInfo } from "@/lib/session";
+import { fetchBotTasks, fetchChatHistory, getChat, updateTask, type ChatInfo } from "@/lib/session";
 import type { BotBubble, BotTask, HistoryMessage } from "@/lib/companyTypes";
 import { ChatMessage } from "@/components/company/ChatMessage";
 import type { Msg } from "@/components/company/SessionPanel";
+import {
+  TASK_SPEC_OVERRIDES_EVENT,
+  TaskProgressBar,
+  appendMarkdownChecklistItem,
+  computeTaskSubtaskProgress,
+  extractNonChecklistSummary,
+  loadTaskSpecOverrides,
+  parseMarkdownChecklistItems,
+  removeMarkdownChecklistItem,
+  setTaskSpecOverride,
+  toggleMarkdownChecklistItem,
+} from "@/components/company/TaskProgressBar";
 
 /**
  * Chi tiết bot (B 2026-12-22 — tương tác mọi thông tin của bot): 3 tab.
@@ -29,9 +41,14 @@ const msgs = defineMessages({
   terminal: { id: "shell.botd.terminal", defaultMessage: "Worker terminal — chỉ xem (orca giới hạn nhắn theo ID).", description: "Ghi chú terminal" },
   openChat: { id: "shell.botd.open-chat", defaultMessage: "Mở Chat →", description: "Nút mở chat với bot từ modal chi tiết" },
   retryTask: { id: "shell.botd.retry", defaultMessage: "Thử lại", description: "Nút thử lại task lỗi trong BotDetail" },
+  subtaskAdd: { id: "shell.botd.subtask-add", defaultMessage: "+ Subtask", description: "Nút thêm subtask trong chi tiết bot" },
+  subtaskPh: { id: "shell.botd.subtask-ph", defaultMessage: "Tên subtask mới…", description: "Placeholder nhập subtask mới" },
+  subtaskSave: { id: "shell.botd.subtask-save", defaultMessage: "Thêm", description: "Nút lưu subtask" },
+  subtaskDeleteAria: { id: "shell.botd.subtask-del", defaultMessage: "Xoá subtask", description: "Aria label xoá subtask" },
 });
 
 type Tab = "overview" | "tasks" | "history";
+const QUEUED_STATUSES = new Set(["ready", "pending", "blocked", "waiting"]);
 
 export function BotDetail({ bot, botId, onClose, onOpenChat }: {
   botId: string;
@@ -43,6 +60,9 @@ export function BotDetail({ bot, botId, onClose, onOpenChat }: {
   const [live, setLive] = useState<ChatInfo | null>(null);
   const [tasks, setTasks] = useState<BotTask[] | null>(null);
   const [history, setHistory] = useState<HistoryMessage[] | null>(null);
+  const [specOverrides, setSpecOverrides] = useState<Record<string, string>>(() => loadTaskSpecOverrides());
+  const [addingTaskId, setAddingTaskId] = useState<string | null>(null);
+  const [subtaskDraft, setSubtaskDraft] = useState("");
 
   useEffect(() => {
     const tick = () => {
@@ -63,12 +83,39 @@ export function BotDetail({ bot, botId, onClose, onOpenChat }: {
   }, [tab, tasks, history, botId]);
 
   useEffect(() => {
+    const onSync = (ev: Event) => {
+      const detail = (ev as CustomEvent<Record<string, string> | undefined>).detail;
+      setSpecOverrides(detail ?? loadTaskSpecOverrides());
+    };
+    window.addEventListener(TASK_SPEC_OVERRIDES_EVENT, onSync);
+    return () => window.removeEventListener(TASK_SPEC_OVERRIDES_EVENT, onSync);
+  }, []);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+
+  const effectiveTasks = useMemo(
+    () =>
+      tasks
+        ? tasks.map((tk) => (specOverrides[tk.taskId] !== undefined ? { ...tk, spec: specOverrides[tk.taskId] } : tk))
+        : null,
+    [specOverrides, tasks],
+  );
+
+  const applyTaskChecklistSpec = useCallback((task: BotTask, nextSpec: string) => {
+    setSpecOverrides(setTaskSpecOverride(task.taskId, nextSpec));
+    setTasks((prev) =>
+      prev ? prev.map((tk) => (tk.taskId === task.taskId ? { ...tk, spec: nextSpec } : tk)) : prev,
+    );
+    if (QUEUED_STATUSES.has(task.status)) {
+      void updateTask(task.taskId, { spec: nextSpec }).catch(() => undefined);
+    }
+  }, []);
 
   const name = live?.title ?? bot?.name ?? botId;
   const kind = live?.kind ?? bot?.kind ?? "chat";
@@ -139,38 +186,145 @@ export function BotDetail({ bot, botId, onClose, onOpenChat }: {
 
         {tab === "tasks" && (
           <div className="bbgo-botd-list" data-testid="bot-tasks">
-            {tasks === null && <p className="bbgo-muted text-xs">…</p>}
-            {tasks?.length === 0 && <p className="bbgo-muted text-xs">{t(msgs.noTasks)}</p>}
-            {tasks?.map((task) => (
-              <div key={task.taskId} className="bbgo-botd-task" data-status={task.status}>
-                <div className="flex items-center gap-2">
-                  <span className={`bbgo-task-pill st-${task.status}`}>{task.status}</span>
-                  <span className="bbgo-text text-xs font-semibold">{task.title}</span>
-                  {task.status === "failed" && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        import("@/lib/session").then(({ retryTask }) => {
-                          retryTask(task.taskId, botId)
-                            .then(() => fetchBotTasks(botId).then(setTasks))
-                            .catch(() => undefined);
-                        });
+            {effectiveTasks === null && <p className="bbgo-muted text-xs">…</p>}
+            {effectiveTasks?.length === 0 && <p className="bbgo-muted text-xs">{t(msgs.noTasks)}</p>}
+            {effectiveTasks?.map((task) => {
+              const checklist = parseMarkdownChecklistItems(task.spec);
+              const summarySpec = extractNonChecklistSummary(task.spec);
+              const progress = computeTaskSubtaskProgress(task, effectiveTasks);
+              const isAddingHere = addingTaskId === task.taskId;
+              return (
+                <div key={task.taskId} className="bbgo-botd-task" data-status={task.status}>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <span className={`bbgo-task-pill st-${task.status}`}>{task.status}</span>
+                      <span className="bbgo-text truncate text-xs font-semibold">{task.title}</span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {progress && (
+                        <TaskProgressBar
+                          completed={progress.completed}
+                          total={progress.total}
+                          percent={progress.percent}
+                          hasFailure={progress.hasFailure}
+                          compact
+                          testId={`botd-task-progress-${task.taskId}`}
+                        />
+                      )}
+                      {task.status === "failed" && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            import("@/lib/session").then(({ retryTask }) => {
+                              retryTask(task.taskId, botId)
+                                .then(() => fetchBotTasks(botId).then(setTasks))
+                                .catch(() => undefined);
+                            });
+                          }}
+                          className="bbgo-task-mini-btn is-accent"
+                          data-testid={`bot-detail-retry-${task.taskId}`}
+                        >
+                          {t(msgs.retryTask)}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  {summarySpec && summarySpec !== task.title && (
+                    <p className="bbgo-muted mt-1 text-xs">
+                      {summarySpec.length > 200 ? `${summarySpec.slice(0, 200)}…` : summarySpec}
+                    </p>
+                  )}
+                  {checklist.length > 0 && (
+                    <div className="mt-1.5 space-y-1 rounded-md border border-white/10 bg-black/20 p-1.5" data-testid={`botd-task-subtasks-${task.taskId}`}>
+                      {checklist.map((item) => (
+                        <div
+                          key={item.index}
+                          className="flex items-center justify-between gap-1.5 rounded px-1 py-0.5 text-[11px] hover:bg-white/[0.05]"
+                        >
+                          <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5">
+                            <input
+                              type="checkbox"
+                              checked={item.checked}
+                              onChange={() =>
+                                applyTaskChecklistSpec(task, toggleMarkdownChecklistItem(task.spec || "", item.index))
+                              }
+                              data-testid={`botd-task-subtask-check-${task.taskId}-${item.index}`}
+                              className="h-3.5 w-3.5 shrink-0 cursor-pointer accent-sky-400"
+                            />
+                            <span className={item.checked ? "text-slate-500 line-through" : "text-slate-200"}>
+                              {item.text}
+                            </span>
+                          </label>
+                          <button
+                            type="button"
+                            aria-label={t(msgs.subtaskDeleteAria)}
+                            onClick={() =>
+                              applyTaskChecklistSpec(task, removeMarkdownChecklistItem(task.spec || "", item.index))
+                            }
+                            className="shrink-0 rounded px-1 text-[11px] text-slate-500 hover:bg-rose-500/20 hover:text-rose-200"
+                          >
+                            {"×"}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {isAddingHere ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const clean = subtaskDraft.trim();
+                        if (!clean) return;
+                        applyTaskChecklistSpec(task, appendMarkdownChecklistItem(task.spec || "", clean));
+                        setSubtaskDraft("");
+                        setAddingTaskId(null);
                       }}
-                      className="bbgo-task-mini-btn is-accent ml-auto"
-                      data-testid={`bot-detail-retry-${task.taskId}`}
+                      className="mt-1.5 flex items-center gap-1"
                     >
-                      {t(msgs.retryTask)}
-                    </button>
+                      <input
+                        value={subtaskDraft}
+                        onChange={(e) => setSubtaskDraft(e.target.value)}
+                        placeholder={t(msgs.subtaskPh)}
+                        className="min-w-0 flex-1 rounded border border-white/15 bg-black/30 px-2 py-0.5 text-[11px] text-slate-100 outline-none focus:border-sky-400/60"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!subtaskDraft.trim()}
+                        className="bbgo-task-mini-btn is-accent"
+                      >
+                        {t(msgs.subtaskSave)}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAddingTaskId(null);
+                          setSubtaskDraft("");
+                        }}
+                        className="bbgo-task-mini-btn"
+                      >
+                        {"×"}
+                      </button>
+                    </form>
+                  ) : (
+                    <div className="mt-1.5 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAddingTaskId(task.taskId);
+                          setSubtaskDraft("");
+                        }}
+                        className="bbgo-task-mini-btn"
+                      >
+                        {t(msgs.subtaskAdd)}
+                      </button>
+                    </div>
+                  )}
+                  {task.result && (
+                    <p className="bbgo-muted mt-1 text-xs">{t(msgs.taskResult)}: {task.result}</p>
                   )}
                 </div>
-                {task.spec && task.spec !== task.title && (
-                  <p className="bbgo-muted mt-1 text-xs">{task.spec.length > 200 ? `${task.spec.slice(0, 200)}…` : task.spec}</p>
-                )}
-                {task.result && (
-                  <p className="bbgo-muted mt-1 text-xs">{t(msgs.taskResult)}: {task.result}</p>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 

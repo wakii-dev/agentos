@@ -7,16 +7,12 @@ import type { FocusSoundId } from "./vrFocusAudio";
 import {
   loadHomeDesktopConfig,
   loadTaskChatPanels,
-  loadTaskChatPresets,
   sanitizeHomeDesktopConfig,
   sanitizeTaskChatPanels,
-  sanitizeTaskChatPresets,
   saveHomeDesktopConfig,
   saveTaskChatPanels,
-  saveTaskChatPresets,
   type HomeDesktopConfig,
   type TaskChatPanelItem,
-  type TaskChatPreset,
 } from "./vrTaskChatGrid";
 import {
   loadCustomWidgetDefs,
@@ -251,7 +247,7 @@ export interface DeskUserProfileBundle {
   customWidgets?: CustomWidgetDefinition[];
   homeConfig?: HomeDesktopConfig;
   taskChatPanels?: TaskChatPanelItem[];
-  taskChatPresets?: TaskChatPreset[];
+  taskChatPresets?: unknown;
   todos: DeskTodoItem[];
   notes: string;
 }
@@ -296,7 +292,6 @@ export function exportDeskProfileBackup(userKey?: string | null): DeskUserProfil
     customWidgets: loadCustomWidgetDefs(userKey),
     homeConfig: loadHomeDesktopConfig(userKey),
     taskChatPanels: loadTaskChatPanels(userKey),
-    taskChatPresets: loadTaskChatPresets(userKey),
     todos: loadDeskTodos(userKey),
     notes: loadDeskNotes(userKey),
   };
@@ -345,9 +340,6 @@ export function importDeskProfileBackup(
   const taskChatPanels = Array.isArray(src.taskChatPanels)
     ? sanitizeTaskChatPanels(src.taskChatPanels)
     : loadTaskChatPanels(userKey);
-  const taskChatPresets = Array.isArray(src.taskChatPresets)
-    ? sanitizeTaskChatPresets(src.taskChatPresets)
-    : loadTaskChatPresets(userKey);
   const todos = Array.isArray(src.todos)
     ? src.todos
         .filter((x): x is DeskTodoItem => Boolean(x && typeof x.id === "string" && typeof x.text === "string"))
@@ -361,7 +353,6 @@ export function importDeskProfileBackup(
   saveCustomWidgetDefs(userKey, customWidgets);
   saveHomeDesktopConfig(userKey, homeConfig);
   saveTaskChatPanels(userKey, taskChatPanels);
-  saveTaskChatPresets(userKey, taskChatPresets);
   saveDeskTodos(userKey, todos);
   saveDeskNotes(userKey, notes);
   saveLocalProfileUpdatedAt(userKey, nowIso);
@@ -376,7 +367,6 @@ export function importDeskProfileBackup(
     customWidgets,
     homeConfig,
     taskChatPanels,
-    taskChatPresets,
     todos,
     notes,
   };

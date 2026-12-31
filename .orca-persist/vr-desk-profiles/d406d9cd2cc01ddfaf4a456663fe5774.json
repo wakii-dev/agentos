@@ -1,0 +1,114 @@
+{
+  "version": 1,
+  "userKey": "admin@agentos.local",
+  "updatedAt": "2026-12-31T17:52:04.457Z",
+  "vrConfig": null,
+  "userPrefs": {
+    "displayName": "",
+    "gateWarnMin": 15,
+    "gateSlaMin": 30,
+    "breakIntervalMin": 50,
+    "focusSound": "off",
+    "focusVolume": 0.3,
+    "chimeEnabled": true
+  },
+  "quickPrompts": [
+    {
+      "id": "summary",
+      "label": "Tóm tắt",
+      "category": "Báo cáo",
+      "prompt": "Hãy tóm tắt ngắn gọn tiến độ hiện tại của {bot} cho task {task} ngày {date}."
+    },
+    {
+      "id": "debug",
+      "label": "Kiểm lỗi",
+      "category": "Kỹ thuật",
+      "prompt": "Hãy kiểm tra các lỗi gần nhất, nêu nguyên nhân gốc và đề xuất cách sửa cụ thể."
+    },
+    {
+      "id": "test",
+      "label": "Chạy test",
+      "category": "Kỹ thuật",
+      "prompt": "Hãy chạy lại bộ kiểm thử liên quan và báo cáo kết quả chi tiết."
+    },
+    {
+      "id": "review",
+      "label": "Review code",
+      "category": "Chất lượng",
+      "prompt": "Hãy rà soát các thay đổi vừa thực hiện để tìm rủi ro bảo mật hoặc lỗi logic."
+    },
+    {
+      "id": "report",
+      "label": "Báo cáo",
+      "category": "Báo cáo",
+      "prompt": "Hãy viết báo cáo ngắn gọn cho quản lý về kết quả công việc hôm nay ({date})."
+    }
+  ],
+  "presets": null,
+  "windowLayout": null,
+  "multiScreen": null,
+  "widgets": null,
+  "customWidgets": [],
+  "homeConfig": {
+    "wallpaper": "sonoma",
+    "widgets": [
+      {
+        "id": "hw_jira",
+        "kind": "builtin",
+        "builtInId": "jira",
+        "size": "L"
+      },
+      {
+        "id": "hw_priority_queue",
+        "kind": "builtin",
+        "builtInId": "priority_queue",
+        "size": "M"
+      },
+      {
+        "id": "hw_kpi",
+        "kind": "builtin",
+        "builtInId": "kpi",
+        "size": "S"
+      },
+      {
+        "id": "hw_checklist",
+        "kind": "builtin",
+        "builtInId": "checklist",
+        "size": "M"
+      },
+      {
+        "id": "hw_pomodoro",
+        "kind": "builtin",
+        "builtInId": "pomodoro",
+        "size": "S"
+      },
+      {
+        "id": "hw_notes",
+        "kind": "builtin",
+        "builtInId": "notes",
+        "size": "M"
+      }
+    ]
+  },
+  "taskChatPanels": [
+    {
+      "id": "tc_1798712231553",
+      "source": "firebase",
+      "title": "Task Chat BA ↔ DEV",
+      "botId": "bot của applet",
+      "activeTab": "ai",
+      "openBlockers": 0,
+      "minimized": false,
+      "lastActiveAt": 1798739523554,
+      "subtasks": [
+        {
+          "id": "sub_mybv0g2t_if1l",
+          "text": "đọc hiểu project",
+          "done": false
+        }
+      ]
+    }
+  ],
+  "todos": [],
+  "notes": ""
+}

@@ -447,6 +447,22 @@
     "defaultMessage": "Trạng thái",
     "description": "Nhãn trạng thái"
   },
+  "shell.botd.subtask-add": {
+    "defaultMessage": "+ Subtask",
+    "description": "Nút thêm subtask trong chi tiết bot"
+  },
+  "shell.botd.subtask-del": {
+    "defaultMessage": "Xoá subtask",
+    "description": "Aria label xoá subtask"
+  },
+  "shell.botd.subtask-ph": {
+    "defaultMessage": "Tên subtask mới…",
+    "description": "Placeholder nhập subtask mới"
+  },
+  "shell.botd.subtask-save": {
+    "defaultMessage": "Thêm",
+    "description": "Nút lưu subtask"
+  },
   "shell.botd.tab-history": {
     "defaultMessage": "Lịch sử chat",
     "description": "Tab lịch sử chat"
@@ -1191,6 +1207,10 @@
     "defaultMessage": "Chưa kết nối được repository git cục bộ.",
     "description": "Fallback when git commit feed unavailable"
   },
+  "shell.deskos.header-gates-count": {
+    "defaultMessage": "{n} Gate",
+    "description": "Pending gate count indicator in workspace header"
+  },
   "shell.deskos.home.customize": {
     "defaultMessage": "Tùy chỉnh",
     "description": "Enter edit mode button"
@@ -1518,54 +1538,6 @@
   "shell.deskos.pq.sla-over": {
     "defaultMessage": "Quá SLA {m}p",
     "description": "SLA overdue label"
-  },
-  "shell.deskos.presets.applied-toast": {
-    "defaultMessage": "Đã mở bộ tab “{name}”.",
-    "description": "Toast after applying preset"
-  },
-  "shell.deskos.presets.btn": {
-    "defaultMessage": "Bộ tab",
-    "description": "Button label to open Task Chat presets popover"
-  },
-  "shell.deskos.presets.btn-title": {
-    "defaultMessage": "Lưu & chuyển nhanh bộ tab Task Chat mẫu",
-    "description": "Tooltip for presets button"
-  },
-  "shell.deskos.presets.count": {
-    "defaultMessage": "{n} tab",
-    "description": "Panel count inside a preset row"
-  },
-  "shell.deskos.presets.delete-aria": {
-    "defaultMessage": "Xoá bộ tab {name}",
-    "description": "Delete preset aria label"
-  },
-  "shell.deskos.presets.deleted-toast": {
-    "defaultMessage": "Đã xoá bộ tab “{name}”.",
-    "description": "Toast after deleting preset"
-  },
-  "shell.deskos.presets.empty": {
-    "defaultMessage": "Chưa có bộ tab mẫu nào. Mở các khung chat rồi lưu để chuyển nhanh.",
-    "description": "Empty state in presets popover"
-  },
-  "shell.deskos.presets.heading": {
-    "defaultMessage": "Bộ tab Task Chat mẫu",
-    "description": "Heading inside presets popover"
-  },
-  "shell.deskos.presets.max-toast": {
-    "defaultMessage": "Đã đạt trần {max} bộ tab mẫu.",
-    "description": "Toast when preset limit reached"
-  },
-  "shell.deskos.presets.name-ph": {
-    "defaultMessage": "Tên bộ tab (vd: Ca sáng, Review PR)…",
-    "description": "Input placeholder for preset name"
-  },
-  "shell.deskos.presets.save-btn": {
-    "defaultMessage": "Lưu",
-    "description": "Save current panels as preset button"
-  },
-  "shell.deskos.presets.saved-toast": {
-    "defaultMessage": "Đã lưu bộ tab “{name}” ({n} khung).",
-    "description": "Toast after saving preset"
   },
   "shell.deskos.promote-bottom": {
     "defaultMessage": "Đưa xuống khung rộng hàng dưới",
@@ -3739,6 +3711,10 @@
     "defaultMessage": "{n} đang chạy",
     "description": "Số task đang chạy trên header panel"
   },
+  "shell.session.active-subtasks-toggle": {
+    "defaultMessage": "Subtasks",
+    "description": "Nút mở checklist subtask của task đang chạy ngay trên khung chat"
+  },
   "shell.session.chat-here": {
     "defaultMessage": "Nhắn cho worker hoặc gõ /task để xếp việc…",
     "description": "Placeholder chat session"
@@ -3950,6 +3926,10 @@
   "shell.session.subtask-add-btn": {
     "defaultMessage": "+ Subtask",
     "description": "Nút thêm subtask cho task card"
+  },
+  "shell.session.subtask-delete-aria": {
+    "defaultMessage": "Xoá subtask",
+    "description": "Aria label xoá subtask khỏi task card"
   },
   "shell.session.subtask-input-ph": {
     "defaultMessage": "Tên subtask mới…",

@@ -221,8 +221,25 @@ function parseBlocks(text: string): Block[] {
   return blocks;
 }
 
-export function MarkdownText({ text }: { text: string }) {
+export function MarkdownText({
+  text,
+  onToggleChecklist,
+  testIdPrefix,
+}: {
+  text: string;
+  onToggleChecklist?: (itemIndex: number) => void;
+  testIdPrefix?: string;
+}) {
   const blocks = parseBlocks(text);
+  const blockChecklistStarts = blocks.reduce<number[]>((acc, _b, idx) => {
+    if (idx === 0) {
+      acc.push(0);
+    } else {
+      const prev = blocks[idx - 1];
+      acc.push(acc[idx - 1] + (prev.t === "task" ? prev.items.length : 0));
+    }
+    return acc;
+  }, []);
   return (
     <div className="bbgo-md">
       {blocks.map((b, i) => {
@@ -276,19 +293,42 @@ export function MarkdownText({ text }: { text: string }) {
                 </table>
               </div>
             );
-          case "task":
+          case "task": {
+            const blockStartIdx = blockChecklistStarts[i] ?? 0;
             return (
               <ul key={k} className="m-0 flex list-none flex-col gap-1 pl-1">
-                {b.items.map((it, j) => (
-                  <li key={j} className="flex items-start gap-2">
-                    <span aria-hidden className="mt-0.5 text-xs" style={{ color: it.done ? "#4ade80" : "rgba(255,255,255,0.4)" }}>
-                      {it.done ? "☑" : "☐"}
-                    </span>
-                    <span className={it.done ? "opacity-75 line-through" : ""}>{renderInline(it.text, `${k}-${j}`)}</span>
-                  </li>
-                ))}
+                {b.items.map((it, j) => {
+                  const itemIdx = blockStartIdx + j;
+                  if (onToggleChecklist) {
+                    return (
+                      <li key={j}>
+                        <label className="flex cursor-pointer items-start gap-2 rounded px-1 py-0.5 hover:bg-white/[0.06]">
+                          <input
+                            type="checkbox"
+                            checked={it.done}
+                            onChange={() => onToggleChecklist(itemIdx)}
+                            data-testid={testIdPrefix ? `${testIdPrefix}-check-${itemIdx}` : `chat-msg-check-${itemIdx}`}
+                            className="mt-0.5 h-3.5 w-3.5 shrink-0 cursor-pointer accent-sky-400"
+                          />
+                          <span className={it.done ? "text-slate-400 line-through" : ""}>
+                            {renderInline(it.text, `${k}-${j}`)}
+                          </span>
+                        </label>
+                      </li>
+                    );
+                  }
+                  return (
+                    <li key={j} className="flex items-start gap-2">
+                      <span aria-hidden className="mt-0.5 text-xs" style={{ color: it.done ? "#4ade80" : "rgba(255,255,255,0.4)" }}>
+                        {it.done ? "☑" : "☐"}
+                      </span>
+                      <span className={it.done ? "opacity-75 line-through" : ""}>{renderInline(it.text, `${k}-${j}`)}</span>
+                    </li>
+                  );
+                })}
               </ul>
             );
+          }
           case "ul":
             return (
               <ul key={k} className="bbgo-md-ul">
@@ -321,8 +361,16 @@ export function MarkdownText({ text }: { text: string }) {
   );
 }
 
-function Md({ text }: { text: string }) {
-  return <MarkdownText text={text} />;
+function Md({
+  text,
+  onToggleChecklist,
+  testIdPrefix,
+}: {
+  text: string;
+  onToggleChecklist?: (itemIndex: number) => void;
+  testIdPrefix?: string;
+}) {
+  return <MarkdownText text={text} onToggleChecklist={onToggleChecklist} testIdPrefix={testIdPrefix} />;
 }
 
 function shortClock(ts?: string | null): string {
@@ -344,6 +392,8 @@ export function ChatMessage({
   onResolveGate,
   onForwardToTeam,
   onForwardGateToBa,
+  onToggleChecklist,
+  checklistTestIdPrefix,
 }: {
   msg: Msg;
   botName: string;
@@ -356,6 +406,8 @@ export function ChatMessage({
   onResolveGate?: (resolution: string, note?: string) => void;
   onForwardToTeam?: (msg: Msg) => void;
   onForwardGateToBa?: (gate: PendingGate) => void;
+  onToggleChecklist?: (itemIndex: number) => void;
+  checklistTestIdPrefix?: string;
 }) {
   const [pendingResolution, setPendingResolution] = useState<string | null>(null);
 
@@ -565,7 +617,9 @@ export function ChatMessage({
   return (
     <li className={`bbgo-msg-row group ${mine ? "text-right" : ""}`}>
       {head}
-      <span className="bbgo-text"><Md text={msg.text} /></span>
+      <span className="bbgo-text">
+        <Md text={msg.text} onToggleChecklist={onToggleChecklist} testIdPrefix={checklistTestIdPrefix} />
+      </span>
       {onForwardToTeam && (
         <div className={`mt-1 flex ${mine ? "justify-end" : "justify-start"}`}>
           <button

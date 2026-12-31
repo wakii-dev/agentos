@@ -1,11 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { t, useLocale } from "@/lib/i18n";
 import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
-import { fetchOrcaRepos, launchBot, type GitCommitItem, type OrcaRepo, type TicketBoardRow, type WatchFinding } from "@/lib/session";
+import { fetchOrcaRepos, launchBot, updateTask, type GitCommitItem, type OrcaRepo, type TicketBoardRow, type WatchFinding } from "@/lib/session";
 import { GateApproveModal } from "@/components/company/GateApproveModal";
 import type { GateDeliveryState } from "@/components/company/GatesBar";
 import { SessionPanel, type ForwardAiMessagePayload } from "@/components/company/SessionPanel";
-import { TaskProgressBar, computePanelSubtaskProgress } from "@/components/company/TaskProgressBar";
+import {
+  TASK_SPEC_OVERRIDES_EVENT,
+  TaskProgressBar,
+  computePanelSubtaskProgress,
+  loadTaskSpecOverrides,
+  parseMarkdownChecklistItems,
+  removeMarkdownChecklistItem,
+  setTaskSpecOverride,
+  toggleMarkdownChecklistItem,
+} from "@/components/company/TaskProgressBar";
 import { VRBaDevChatWidgetBody, type ExternalTeamPrefill } from "./VRBaDevChatWidgetBody";
 import { VRDeskOSHomeScreen } from "./VRDeskOSHomeScreen";
 import { deskOsMsgs } from "./deskMessages";
@@ -22,8 +31,6 @@ import {
   linkTaskPanelBot,
   loadHomeDesktopConfig,
   loadTaskChatPanels,
-  loadTaskChatPresets,
-  MAX_TASK_CHAT_PRESETS,
   MAX_VISIBLE_TASK_CHATS,
   minimizeTaskChatPanel,
   openTaskChatPanel,
@@ -34,12 +41,10 @@ import {
   restoreTaskChatPanel,
   saveHomeDesktopConfig,
   saveTaskChatPanels,
-  saveTaskChatPresets,
   setTaskPanelTab,
   toggleTaskPanelSubtask,
   type HomeDesktopConfig,
   type TaskChatPanelItem,
-  type TaskChatPreset,
   type TaskChatSource,
   type TaskChatTabId,
 } from "./vrTaskChatGrid";
@@ -89,8 +94,6 @@ export interface VRDeskOSWorkspaceProps {
   onDeleteCustomWidgetDef?: (id: string) => void;
   panels?: TaskChatPanelItem[];
   onChangePanels?: (updater: (prev: TaskChatPanelItem[]) => TaskChatPanelItem[]) => void;
-  taskChatPresets?: TaskChatPreset[];
-  onChangeTaskChatPresets?: (updater: (prev: TaskChatPreset[]) => TaskChatPreset[]) => void;
   homeConfig?: HomeDesktopConfig;
   onChangeHomeConfig?: (updater: (prev: HomeDesktopConfig) => HomeDesktopConfig) => void;
   openWidgetPickerSignal?: number;
@@ -213,8 +216,6 @@ export function VRDeskOSWorkspace({
   onDeleteCustomWidgetDef,
   panels: controlledPanels,
   onChangePanels: onControlledPanelsChange,
-  taskChatPresets: controlledPresets,
-  onChangeTaskChatPresets: onControlledPresetsChange,
   homeConfig: controlledHomeConfig,
   onChangeHomeConfig: onControlledHomeConfigChange,
   openWidgetPickerSignal = 0,
@@ -240,18 +241,6 @@ export function VRDeskOSWorkspace({
     },
     [onControlledPanelsChange],
   );
-  const [localPresets, setLocalPresets] = useState<TaskChatPreset[]>(() => loadTaskChatPresets(userKey));
-  const taskChatPresets = controlledPresets ?? localPresets;
-  const setTaskChatPresets = useCallback(
-    (updater: (prev: TaskChatPreset[]) => TaskChatPreset[]) => {
-      if (onControlledPresetsChange) {
-        onControlledPresetsChange(updater);
-      } else {
-        setLocalPresets(updater);
-      }
-    },
-    [onControlledPresetsChange],
-  );
   const [screen, setScreen] = useState<DeskOSScreen>(
     () => initialScreen ?? (panels.some((p) => !p.minimized) ? "work" : "home"),
   );
@@ -260,8 +249,6 @@ export function VRDeskOSWorkspace({
   const [maximizedId, setMaximizedId] = useState<string | null>(null);
   const [activeMobilePanelId, setActiveMobilePanelId] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
-  const [presetsOpen, setPresetsOpen] = useState(false);
-  const [newPresetName, setNewPresetName] = useState("");
   const [selectedBotId, setSelectedBotId] = useState<string>(bots[0]?.id ?? "");
   const [baSummary, setBaSummary] = useState<BaDevDeskSummary>({
     threadCount: 0,
@@ -293,10 +280,10 @@ export function VRDeskOSWorkspace({
   const [teamPrefills, setTeamPrefills] = useState<Record<string, ExternalTeamPrefill>>({});
   const [refreshTicks, setRefreshTicks] = useState<Record<string, number>>({});
   const [sessionTasksByBot, setSessionTasksByBot] = useState<Record<string, BotTask[]>>({});
+  const [taskSpecOverrides, setTaskSpecOverrides] = useState<Record<string, string>>(() => loadTaskSpecOverrides());
   const [subtaskOpenPanels, setSubtaskOpenPanels] = useState<Record<string, boolean>>({});
   const [subtaskDrafts, setSubtaskDrafts] = useState<Record<string, string>>({});
   const addMenuRef = useRef<HTMLDivElement>(null);
-  const presetsMenuRef = useRef<HTMLDivElement>(null);
 
   const effectiveCustomDefs = customWidgetDefs ?? localCustomDefs;
   const effectiveHomeConfig = controlledHomeConfig ?? localHomeConfig;
@@ -325,36 +312,15 @@ export function VRDeskOSWorkspace({
   }, [controlledHomeConfig, localHomeConfig, userKey]);
 
   useEffect(() => {
-    if (!controlledPresets) {
-      saveTaskChatPresets(userKey, localPresets);
-    }
-  }, [controlledPresets, localPresets, userKey]);
-
-  useEffect(() => {
-    if (openWidgetPickerSignal > 0) {
-      setScreen("home");
-    }
-  }, [openWidgetPickerSignal]);
-
-  useEffect(() => {
-    if (!selectedBotId && bots[0]?.id) {
-      setSelectedBotId(bots[0].id);
-    }
-  }, [bots, selectedBotId]);
-
-  useEffect(() => {
-    if (!addOpen && !presetsOpen) return undefined;
+    if (!addOpen) return undefined;
     const onDocClick = (e: MouseEvent) => {
-      if (addOpen && addMenuRef.current && !addMenuRef.current.contains(e.target as Node)) {
+      if (addMenuRef.current && !addMenuRef.current.contains(e.target as Node)) {
         setAddOpen(false);
-      }
-      if (presetsOpen && presetsMenuRef.current && !presetsMenuRef.current.contains(e.target as Node)) {
-        setPresetsOpen(false);
       }
     };
     window.addEventListener("click", onDocClick);
     return () => window.removeEventListener("click", onDocClick);
-  }, [addOpen, presetsOpen]);
+  }, [addOpen]);
 
   const { visible, minimized, placement } = useMemo(
     () => partitionTaskChatPanels(panels),
@@ -385,8 +351,6 @@ export function VRDeskOSWorkspace({
           setSessionModal(null);
         } else if (addOpen) {
           setAddOpen(false);
-        } else if (presetsOpen) {
-          setPresetsOpen(false);
         } else if (maximizedId) {
           setMaximizedId(null);
         }
@@ -410,15 +374,79 @@ export function VRDeskOSWorkspace({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [addOpen, gateApprovalModal, maximizedId, presetsOpen, sessionModal, setPanels, visible]);
+  }, [addOpen, gateApprovalModal, maximizedId, sessionModal, setPanels, visible]);
+
+  useEffect(() => {
+    const onOverridesSync = (ev: Event) => {
+      const detail = (ev as CustomEvent<Record<string, string> | undefined>).detail;
+      setTaskSpecOverrides(detail ?? loadTaskSpecOverrides());
+    };
+    window.addEventListener(TASK_SPEC_OVERRIDES_EVENT, onOverridesSync);
+    return () => window.removeEventListener(TASK_SPEC_OVERRIDES_EVENT, onOverridesSync);
+  }, []);
+
+  const handleToggleLinkedTaskChecklist = useCallback(
+    (botId: string | undefined, task: BotTask, itemIndex: number) => {
+      const nextSpec = toggleMarkdownChecklistItem(task.spec || "", itemIndex);
+      setTaskSpecOverrides(setTaskSpecOverride(task.taskId, nextSpec));
+      if (botId) {
+        setSessionTasksByBot((prev) => {
+          const cur = prev[botId];
+          if (!cur) return prev;
+          return {
+            ...prev,
+            [botId]: cur.map((tk) => (tk.taskId === task.taskId ? { ...tk, spec: nextSpec } : tk)),
+          };
+        });
+      }
+      if (
+        (task.status === "ready" || task.status === "pending" || task.status === "blocked" || task.status === "waiting") &&
+        typeof updateTask === "function"
+      ) {
+        void updateTask(task.taskId, { spec: nextSpec }).catch(() => undefined);
+      }
+    },
+    [],
+  );
+
+  const handleRemoveLinkedTaskChecklist = useCallback(
+    (botId: string | undefined, task: BotTask, itemIndex: number) => {
+      const nextSpec = removeMarkdownChecklistItem(task.spec || "", itemIndex);
+      setTaskSpecOverrides(setTaskSpecOverride(task.taskId, nextSpec));
+      if (botId) {
+        setSessionTasksByBot((prev) => {
+          const cur = prev[botId];
+          if (!cur) return prev;
+          return {
+            ...prev,
+            [botId]: cur.map((tk) => (tk.taskId === task.taskId ? { ...tk, spec: nextSpec } : tk)),
+          };
+        });
+      }
+      if (
+        (task.status === "ready" || task.status === "pending" || task.status === "blocked" || task.status === "waiting") &&
+        typeof updateTask === "function"
+      ) {
+        void updateTask(task.taskId, { spec: nextSpec }).catch(() => undefined);
+      }
+    },
+    [],
+  );
 
   const getPanelTaskState = useCallback(
     (panel: TaskChatPanelItem) => {
       const bot = panel.botId ? botMap.get(panel.botId) : bots[0];
       const liveBotTasks = bot ? sessionTasksByBot[bot.id] : undefined;
-      const panelTasks =
+      const rawPanelTasks =
         liveBotTasks ?? (bot ? companyTasks.filter((tk) => tk.botId === bot.id) : []);
-      const activeTask = bot?.activeTask ?? panelTasks[0];
+      const panelTasks = rawPanelTasks.map((tk) =>
+        taskSpecOverrides[tk.taskId] !== undefined ? { ...tk, spec: taskSpecOverrides[tk.taskId] } : tk,
+      );
+      const rawActive = bot?.activeTask ?? panelTasks[0];
+      const activeTask =
+        rawActive && taskSpecOverrides[rawActive.taskId] !== undefined
+          ? { ...rawActive, spec: taskSpecOverrides[rawActive.taskId] }
+          : rawActive;
       const taskTitle =
         activeTask?.title?.trim() ||
         (panel.source !== "ai" ? panel.title.trim() : "");
@@ -430,7 +458,7 @@ export function VRDeskOSWorkspace({
       );
       return { bot, panelTasks, activeTask, taskTitle, hasTask };
     },
-    [botMap, bots, companyTasks, sessionTasksByBot],
+    [botMap, bots, companyTasks, sessionTasksByBot, taskSpecOverrides],
   );
 
   // Clear maximized if panel was minimized or closed
@@ -985,12 +1013,12 @@ export function VRDeskOSWorkspace({
       className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#060a14] text-slate-100"
       data-testid="desk-os-workspace"
     >
-      {/* Clean Single-Row OS Header */}
-      <header className="relative z-30 flex h-11 shrink-0 items-center justify-between gap-3 border-b border-white/[0.08] bg-[#0a1020]/90 px-3 backdrop-blur-md">
-        {/* Left: Primary View Switcher (Work Grid vs Home Widgets) */}
-        <div className="flex items-center gap-2">
+      {/* Cohesive 2-Zone Workspace Sub-Header */}
+      <header className="relative z-30 flex h-12 shrink-0 items-center justify-between gap-4 border-b border-white/[0.08] bg-[#080d1a]/95 px-4 backdrop-blur-md">
+        {/* Left Zone: Screen Switcher + Clean Unboxed Context Readout */}
+        <div className="flex min-w-0 items-center gap-3">
           <div
-            className="inline-flex items-center rounded-lg bg-white/[0.05] p-0.5"
+            className="inline-flex items-center rounded-lg border border-white/[0.08] bg-white/[0.04] p-0.5"
             role="tablist"
             aria-label={t(deskOsMsgs.switchAria)}
           >
@@ -999,15 +1027,21 @@ export function VRDeskOSWorkspace({
               role="tab"
               aria-selected={screen === "work"}
               onClick={() => setScreen("work")}
-              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
                 screen === "work"
-                  ? "bg-white/[0.14] text-white"
+                  ? "bg-white/[0.14] text-white shadow-sm"
                   : "text-slate-400 hover:text-slate-100"
               }`}
               data-testid="desk-os-tab-work"
             >
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 opacity-85">
+                <rect x="2" y="2" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.4" />
+                <rect x="9" y="2" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.4" />
+                <rect x="2" y="9" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.4" />
+                <rect x="9" y="9" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.4" />
+              </svg>
               <span>{t(deskOsMsgs.tabWork)}</span>
-              <span className="font-mono text-[10px] tabular-nums opacity-75">
+              <span className="font-mono text-[10.5px] tabular-nums opacity-75">
                 {`${visible.length}/${MAX_VISIBLE_TASK_CHATS}`}
               </span>
             </button>
@@ -1016,198 +1050,121 @@ export function VRDeskOSWorkspace({
               role="tab"
               aria-selected={screen === "home"}
               onClick={() => setScreen("home")}
-              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
                 screen === "home"
-                  ? "bg-white/[0.14] text-white"
+                  ? "bg-white/[0.14] text-white shadow-sm"
                   : "text-slate-400 hover:text-slate-100"
               }`}
               data-testid="desk-os-tab-home"
             >
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 opacity-85">
+                <path d="M2.5 7.25L8 2.5L13.5 7.25V13.5H9.75V9.5H6.25V13.5H2.5V7.25Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+              </svg>
               <span>{t(deskOsMsgs.tabHome)}</span>
               {(totalOpenBlockers > 0 || gates.length > 0) && (
-                <span className="font-mono text-[10px] tabular-nums text-amber-300">
+                <span className="font-mono text-[10.5px] font-semibold tabular-nums text-amber-300">
                   {totalOpenBlockers + gates.length}
                 </span>
               )}
             </button>
           </div>
 
-          <span className="hidden text-[11px] text-slate-500 sm:inline whitespace-nowrap">
-            {displayUserName}
-          </span>
-        </div>
-
-        {/* Center: Dynamic Grid Indicator + New Task Chat trigger */}
-        <div className="flex items-center gap-2">
           {screen === "work" && (
-            <span
-              className="hidden font-mono text-[11px] tabular-nums text-slate-400 md:inline whitespace-nowrap"
-              data-testid="desk-os-grid-label"
-            >
-              {maximizedId ? t(deskOsMsgs.maximized) : placement.label}
-            </span>
-          )}
-
-          <div ref={presetsMenuRef} className="relative">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setAddOpen(false);
-                setPresetsOpen((v) => !v);
-              }}
-              title={t(deskOsMsgs.presetsBtnTitle)}
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-white/14 bg-white/[0.04] px-2.5 text-[11px] font-medium text-slate-200 whitespace-nowrap transition-colors hover:bg-white/[0.1]"
-              data-testid="desk-os-presets-btn"
-            >
-              <span>{t(deskOsMsgs.presetsBtn)}</span>
-              {taskChatPresets.length > 0 && (
-                <span className="font-mono text-[10px] tabular-nums text-sky-300">
-                  {taskChatPresets.length}
-                </span>
-              )}
-            </button>
-
-            {presetsOpen && (
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="absolute right-0 top-full z-40 mt-1.5 w-72 rounded-xl border border-white/12 bg-[#0d1424] p-3 shadow-2xl"
-                data-testid="desk-os-presets-menu"
-              >
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-slate-100">
-                    {t(deskOsMsgs.presetsHeading)}
-                  </span>
-                  <span className="font-mono text-[10px] tabular-nums text-slate-400">
-                    {`${taskChatPresets.length}/${MAX_TASK_CHAT_PRESETS}`}
-                  </span>
-                </div>
-
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const trimmed = newPresetName.trim();
-                    if (!trimmed || visible.length === 0) return;
-                    if (taskChatPresets.length >= MAX_TASK_CHAT_PRESETS) {
-                      onNotify?.(t(deskOsMsgs.presetsMaxToast, { max: MAX_TASK_CHAT_PRESETS }));
-                      return;
-                    }
-                    const nextPreset: TaskChatPreset = {
-                      id: `preset_${Date.now()}`,
-                      name: trimmed.slice(0, 60),
-                      panels: visible.slice(0, MAX_VISIBLE_TASK_CHATS).map((p) => ({
-                        ...p,
-                        minimized: false,
-                      })),
-                      updatedAt: new Date().toISOString(),
-                    };
-                    setTaskChatPresets((prev) => [nextPreset, ...prev].slice(0, MAX_TASK_CHAT_PRESETS));
-                    setNewPresetName("");
-                    onNotify?.(t(deskOsMsgs.presetsSavedToast, { name: nextPreset.name, n: nextPreset.panels.length }));
-                  }}
-                  className="mb-2.5 flex items-center gap-1.5"
+            <>
+              <span className="hidden h-4 w-px bg-white/[0.08] md:block" aria-hidden="true" />
+              <div className="hidden min-w-0 items-center gap-2 text-xs text-slate-400 md:flex">
+                <span
+                  className="font-mono text-[11px] tabular-nums text-slate-300 whitespace-nowrap"
+                  data-testid="desk-os-grid-label"
                 >
-                  <input
-                    value={newPresetName}
-                    onChange={(e) => setNewPresetName(e.target.value)}
-                    placeholder={t(deskOsMsgs.presetsNamePh)}
-                    className="min-w-0 flex-1 rounded-md border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] text-slate-100 placeholder:text-slate-500 outline-none focus:border-sky-400/60"
-                    data-testid="desk-os-preset-name-input"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!newPresetName.trim() || visible.length === 0}
-                    className="shrink-0 rounded-md border border-sky-400/45 bg-sky-500/20 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-sky-500/30 disabled:opacity-40"
-                    data-testid="desk-os-preset-save-btn"
-                  >
-                    {t(deskOsMsgs.presetsSaveBtn)}
-                  </button>
-                </form>
-
-                {taskChatPresets.length === 0 ? (
-                  <p className="py-2 text-[11px] leading-relaxed text-slate-400" data-testid="desk-os-presets-empty">
-                    {t(deskOsMsgs.presetsEmpty)}
-                  </p>
-                ) : (
-                  <div className="max-h-56 space-y-1 overflow-y-auto">
-                    {taskChatPresets.map((preset) => (
-                      <div
-                        key={preset.id}
-                        className="flex items-center gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.03] px-2 py-1.5"
-                        data-testid={`desk-os-preset-row-${preset.id}`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const cloned = preset.panels.slice(0, MAX_VISIBLE_TASK_CHATS).map((p, i) => ({
-                              ...p,
-                              minimized: false,
-                              lastActiveAt: Date.now() + i,
-                            }));
-                            setPanels(() => cloned);
-                            setMaximizedId(null);
-                            setActiveMobilePanelId(cloned[0]?.id ?? null);
-                            setScreen("work");
-                            setPresetsOpen(false);
-                            onNotify?.(t(deskOsMsgs.presetsAppliedToast, { name: preset.name }));
-                          }}
-                          className="min-w-0 flex-1 text-left"
-                          data-testid={`desk-os-preset-apply-${preset.id}`}
-                        >
-                          <div className="truncate text-[11px] font-medium text-slate-100 hover:text-sky-200">
-                            {preset.name}
-                          </div>
-                          <div className="font-mono text-[10px] tabular-nums text-slate-400">
-                            {t(deskOsMsgs.presetsCount, { n: preset.panels.length })}
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setTaskChatPresets((prev) => prev.filter((item) => item.id !== preset.id));
-                            onNotify?.(t(deskOsMsgs.presetsDeletedToast, { name: preset.name }));
-                          }}
-                          aria-label={t(deskOsMsgs.presetsDeleteAria, { name: preset.name })}
-                          title={t(deskOsMsgs.presetsDeleteAria, { name: preset.name })}
-                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-xs text-slate-400 hover:bg-rose-500/20 hover:text-rose-200"
-                          data-testid={`desk-os-preset-delete-${preset.id}`}
-                        >
-                          {"×"}
-                        </button>
-                      </div>
-                    ))}
-                  </div>
+                  {maximizedId ? t(deskOsMsgs.maximized) : placement.label}
+                </span>
+                {gates.length > 0 && (
+                  <>
+                    <span className="text-slate-600" aria-hidden="true">{"·"}</span>
+                    <span className="font-mono text-[11px] tabular-nums text-amber-300/90 whitespace-nowrap">
+                      {t(deskOsMsgs.headerGatesCount, { n: gates.length })}
+                    </span>
+                  </>
                 )}
               </div>
-            )}
-          </div>
+            </>
+          )}
+        </div>
+
+        {/* Right Zone: Active Timer, Compact Utilities & Primary Task Chat CTA */}
+        <div className="flex shrink-0 items-center gap-2">
+          {timerRunning && (
+            <button
+              type="button"
+              onClick={() => setScreen("home")}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-sky-400/30 bg-sky-500/12 px-2.5 font-mono text-[11px] tabular-nums text-sky-200 whitespace-nowrap transition-colors hover:bg-sky-500/22"
+            >
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeWidth="1.4" />
+                <path d="M8 5V8.25L10.25 9.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+              </svg>
+              <span>{formatCountdown(timerSeconds)}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onOpenPalette}
+            title={t(deskOsMsgs.searchTitle)}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-slate-300 whitespace-nowrap transition-colors hover:bg-white/[0.07] hover:text-white"
+          >
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="opacity-80">
+              <circle cx="7" cy="7" r="4.5" stroke="currentColor" strokeWidth="1.4" />
+              <path d="M10.5 10.5L13.5 13.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+            </svg>
+            <span className="hidden sm:inline">{t(deskOsMsgs.searchBtn)}</span>
+          </button>
+
+          {onOpenDeskSettings && (
+            <button
+              type="button"
+              onClick={onOpenDeskSettings}
+              title={t(deskOsMsgs.settingsBtn)}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-slate-300 whitespace-nowrap transition-colors hover:bg-white/[0.07] hover:text-white"
+            >
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="opacity-80">
+                <path d="M2.5 4.5H13.5M2.5 8H13.5M2.5 11.5H13.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                <circle cx="5.5" cy="4.5" r="1.4" fill="#080d1a" stroke="currentColor" strokeWidth="1.3" />
+                <circle cx="10.5" cy="8" r="1.4" fill="#080d1a" stroke="currentColor" strokeWidth="1.3" />
+                <circle cx="6.5" cy="11.5" r="1.4" fill="#080d1a" stroke="currentColor" strokeWidth="1.3" />
+              </svg>
+              <span className="hidden lg:inline">{t(deskOsMsgs.settingsBtn)}</span>
+            </button>
+          )}
+
+          <span className="h-4 w-px bg-white/[0.08]" aria-hidden="true" />
 
           <div ref={addMenuRef} className="relative">
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                setPresetsOpen(false);
                 setAddOpen((v) => !v);
               }}
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-sky-400/45 bg-sky-500/18 px-2.5 text-[11px] font-medium text-sky-50 whitespace-nowrap transition-colors hover:bg-sky-500/28"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-sky-500 px-3 text-xs font-semibold text-slate-950 whitespace-nowrap transition-colors hover:bg-sky-400"
               data-testid="desk-os-add-task-btn"
             >
-              <span aria-hidden="true">+</span>
+              <span aria-hidden="true" className="text-sm leading-none">+</span>
               <span>{t(deskOsMsgs.addTaskChat)}</span>
             </button>
 
             {addOpen && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="absolute right-0 top-full z-40 mt-1.5 w-72 rounded-xl border border-white/12 bg-[#0d1424] p-3 shadow-2xl md:left-1/2 md:right-auto md:-translate-x-1/2"
+                className="absolute right-0 top-full z-40 mt-2 w-72 rounded-xl border border-white/12 bg-[#0d1424] p-3.5 shadow-2xl"
                 data-testid="desk-os-add-menu"
               >
-                <div className="mb-2 space-y-0.5">
-                  <div className="text-[11.5px] font-semibold text-slate-100">
+                <div className="mb-2.5 space-y-0.5">
+                  <div className="text-xs font-semibold text-slate-100">
                     {t(deskOsMsgs.addAiHeading)}
                   </div>
-                  <p className="text-[10.5px] leading-relaxed text-slate-400">
+                  <p className="text-[11px] leading-relaxed text-slate-400">
                     {t(deskOsMsgs.addAiHint)}
                   </p>
                 </div>
@@ -1217,7 +1174,7 @@ export function VRDeskOSWorkspace({
                     value={selectedBotId}
                     onChange={(e) => setSelectedBotId(e.target.value)}
                     data-testid="desk-os-new-bot-select"
-                    className="w-full rounded-md border border-white/10 bg-[#0b1220] px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-400/60"
+                    className="w-full rounded-lg border border-white/10 bg-[#0b1220] px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-400/60"
                   >
                     {bots.length === 0 ? (
                       <option value="">{t(deskOsMsgs.noAiOption)}</option>
@@ -1233,7 +1190,7 @@ export function VRDeskOSWorkspace({
                   <button
                     type="submit"
                     disabled={bots.length === 0}
-                    className="rounded-md border border-sky-400/45 bg-sky-500/20 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-500/30 disabled:opacity-45"
+                    className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-400 disabled:opacity-45"
                     data-testid="desk-os-create-submit"
                   >
                     {t(deskOsMsgs.openAiFrame)}
@@ -1242,39 +1199,6 @@ export function VRDeskOSWorkspace({
               </div>
             )}
           </div>
-        </div>
-
-        {/* Right: Clock, Pomodoro indicator, Mode Switches */}
-        <div className="flex shrink-0 items-center gap-1.5">
-          {timerRunning && (
-            <button
-              type="button"
-              onClick={() => setScreen("home")}
-              className="rounded-md bg-sky-500/18 px-2 py-0.5 font-mono text-[11px] tabular-nums text-sky-200 hover:bg-sky-500/28"
-            >
-              {formatCountdown(timerSeconds)}
-            </button>
-          )}
-          <span className="hidden font-mono text-[11px] tabular-nums text-slate-400 sm:inline">
-            {clockText}
-          </span>
-          <button
-            type="button"
-            onClick={onOpenPalette}
-            title={t(deskOsMsgs.searchTitle)}
-            className="rounded-md px-2 py-1 text-[11px] text-slate-300 hover:bg-white/[0.08] hover:text-white whitespace-nowrap"
-          >
-            {t(deskOsMsgs.searchBtn)}
-          </button>
-          {onOpenDeskSettings && (
-            <button
-              type="button"
-              onClick={onOpenDeskSettings}
-              className="rounded-md px-2 py-1 text-[11px] text-slate-300 hover:bg-white/[0.08] hover:text-white whitespace-nowrap"
-            >
-              {t(deskOsMsgs.settingsBtn)}
-            </button>
-          )}
         </div>
       </header>
 
@@ -1486,7 +1410,15 @@ export function VRDeskOSWorkspace({
                   const { panelTasks, activeTask: activeTaskForPanel, taskTitle: taskTitleForPanel, hasTask: hasTaskForBaChat } =
                     getPanelTaskState(panel);
                   const panelSubtasks = panel.subtasks ?? [];
-                  const doneSubtasksCount = panelSubtasks.filter((s) => s.done).length;
+                  const linkedTaskChecklists = panelTasks
+                    .map((tk) => ({
+                      task: tk,
+                      items: parseMarkdownChecklistItems(tk.spec),
+                    }))
+                    .filter((entry) => entry.items.length > 0);
+                  const totalChecklistEntries =
+                    panelSubtasks.length +
+                    linkedTaskChecklists.reduce((sum, entry) => sum + entry.items.length, 0);
                   const isSubtasksOpen = Boolean(subtaskOpenPanels[panel.id]);
                   const panelProgress = computePanelSubtaskProgress({
                     panelSubtasks,
@@ -1705,7 +1637,6 @@ export function VRDeskOSWorkspace({
                             percent={panelProgress.percent}
                             hasFailure={panelProgress.hasFailure}
                             compact
-                            className="hidden sm:flex"
                             testId={`desk-os-panel-progress-${panel.id}`}
                           />
                         )}
@@ -1863,9 +1794,9 @@ export function VRDeskOSWorkspace({
                           }`}
                         >
                           <span>{t(deskOsMsgs.subtasksToggle)}</span>
-                          {panelSubtasks.length > 0 && (
+                          {panelProgress && (
                             <span className="font-mono text-[9.5px] tabular-nums text-emerald-300">
-                              {`${doneSubtasksCount}/${panelSubtasks.length}`}
+                              {`${panelProgress.completed}/${panelProgress.total}`}
                             </span>
                           )}
                         </button>
@@ -1906,6 +1837,20 @@ export function VRDeskOSWorkspace({
                         data-testid={`desk-os-panel-subtasks-${panel.id}`}
                         className="shrink-0 space-y-1.5 border-b border-white/[0.07] bg-white/[0.02] px-2.5 py-2"
                       >
+                        {panelProgress && (
+                          <div className="flex items-center justify-between gap-2 pb-0.5">
+                            <span className="truncate text-[10px] font-medium text-slate-400">
+                              {panel.jiraKey ? `${panel.jiraKey} · ${panel.title}` : panel.title}
+                            </span>
+                            <TaskProgressBar
+                              completed={panelProgress.completed}
+                              total={panelProgress.total}
+                              percent={panelProgress.percent}
+                              hasFailure={panelProgress.hasFailure}
+                              testId={`desk-os-panel-subtasks-progress-${panel.id}`}
+                            />
+                          </div>
+                        )}
                         <form
                           onSubmit={(e) => {
                             e.preventDefault();
@@ -1934,12 +1879,12 @@ export function VRDeskOSWorkspace({
                             {t(deskOsMsgs.subtaskAddBtn)}
                           </button>
                         </form>
-                        {panelSubtasks.length === 0 ? (
+                        {totalChecklistEntries === 0 ? (
                           <div className="text-[10px] text-slate-500">
                             {t(deskOsMsgs.subtaskEmptyHint)}
                           </div>
                         ) : (
-                          <div className="max-h-28 space-y-1 overflow-y-auto">
+                          <div className="max-h-36 space-y-1 overflow-y-auto">
                             {panelSubtasks.map((sub) => (
                               <div
                                 key={sub.id}
@@ -1974,6 +1919,53 @@ export function VRDeskOSWorkspace({
                                 >
                                   {"×"}
                                 </button>
+                              </div>
+                            ))}
+                            {linkedTaskChecklists.map(({ task: linkedTk, items }) => (
+                              <div
+                                key={linkedTk.taskId}
+                                className="space-y-1 rounded border border-white/[0.07] bg-white/[0.02] p-1.5"
+                                data-testid={`desk-os-panel-task-subtasks-${panel.id}-${linkedTk.taskId}`}
+                              >
+                                <div className="truncate font-mono text-[9.5px] text-slate-400">
+                                  {linkedTk.title}
+                                </div>
+                                {items.map((item) => (
+                                  <div
+                                    key={item.index}
+                                    className="flex items-center justify-between gap-2 rounded bg-white/[0.025] px-1.5 py-0.5 text-[11px]"
+                                  >
+                                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5">
+                                      <input
+                                        type="checkbox"
+                                        checked={item.checked}
+                                        onChange={() =>
+                                          handleToggleLinkedTaskChecklist(bot?.id, linkedTk, item.index)
+                                        }
+                                        data-testid={`desk-os-panel-task-check-${panel.id}-${linkedTk.taskId}-${item.index}`}
+                                        className="h-3.5 w-3.5 shrink-0 cursor-pointer accent-sky-400"
+                                      />
+                                      <span
+                                        className={`truncate ${
+                                          item.checked ? "text-slate-500 line-through" : "text-slate-200"
+                                        }`}
+                                      >
+                                        {item.text}
+                                      </span>
+                                    </label>
+                                    <button
+                                      type="button"
+                                      aria-label={t(deskOsMsgs.subtaskDeleteAria)}
+                                      onClick={() =>
+                                        handleRemoveLinkedTaskChecklist(bot?.id, linkedTk, item.index)
+                                      }
+                                      data-testid={`desk-os-panel-task-del-${panel.id}-${linkedTk.taskId}-${item.index}`}
+                                      className="shrink-0 rounded px-1 text-[11px] text-slate-500 hover:bg-rose-500/20 hover:text-rose-200"
+                                    >
+                                      {"×"}
+                                    </button>
+                                  </div>
+                                ))}
                               </div>
                             ))}
                           </div>

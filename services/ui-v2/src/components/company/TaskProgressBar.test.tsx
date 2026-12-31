@@ -8,7 +8,11 @@ import {
   computePhaseProgress,
   computeTaskSubtaskProgress,
   extractMarkdownChecklist,
+  extractNonChecklistSummary,
+  loadTaskSpecOverrides,
   parseMarkdownChecklistItems,
+  removeMarkdownChecklistItem,
+  setTaskSpecOverride,
   toggleMarkdownChecklistItem,
 } from "./TaskProgressBar";
 
@@ -26,8 +30,9 @@ function makeTask(id: string, overrides: Partial<BotTask> = {}): BotTask {
 }
 
 describe("TaskProgressBar helpers", () => {
-  it("extracts, parses, toggles, and appends markdown checklist subtasks accurately", () => {
+  it("extracts, parses, toggles, appends, removes markdown checklist subtasks, and preserves summary prose", () => {
     const spec = "Plan:\n- [x] Setup schema\n- [X] Build API\n- [ ] Write tests\n* [ ] Deploy";
+    expect(extractNonChecklistSummary(spec)).toBe("Plan:");
     expect(extractMarkdownChecklist(spec)).toEqual({ completed: 2, total: 4 });
     const parsed = parseMarkdownChecklistItems(spec);
     expect(parsed.map((p) => ({ index: p.index, checked: p.checked, text: p.text }))).toEqual([
@@ -41,6 +46,11 @@ describe("TaskProgressBar helpers", () => {
     expect(extractMarkdownChecklist(toggled)).toEqual({ completed: 3, total: 4 });
     const appended = appendMarkdownChecklistItem(toggled, "Smoke check staging");
     expect(extractMarkdownChecklist(appended)).toEqual({ completed: 3, total: 5 });
+    const removed = removeMarkdownChecklistItem(appended, 0);
+    expect(extractMarkdownChecklist(removed)).toEqual({ completed: 2, total: 4 });
+
+    setTaskSpecOverride("tk-override-1", removed);
+    expect(loadTaskSpecOverrides()["tk-override-1"]).toBe(removed);
   });
 
   it("computes BotTask progress from spec checklist, child subtasks, or dependencies", () => {

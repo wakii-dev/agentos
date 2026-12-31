@@ -174,4 +174,68 @@ describe("VRBaDevChatWidgetBody", () => {
     expect(screen.queryByTestId("badev-jira-required-hint")).toBeNull();
     expect(submitBtn.disabled).toBe(false);
   });
+
+  it("toggles markdown checklist items in team chat messages and updates progress bar live", async () => {
+    const sampleThread: BaDevThread = {
+      id: "th-cl",
+      ownerId: "u-1",
+      title: "Checklist verify",
+      jiraKey: "PAY-120",
+      status: "open",
+      memberUids: ["u-1"],
+      openBlockerCount: 0,
+      decisionCount: 0,
+      lastMessagePreview: "QA checklist",
+    };
+    const sampleMessages: BaDevMessage[] = [
+      {
+        id: "m-cl-1",
+        threadId: "th-cl",
+        senderUid: "u-1",
+        senderName: "Lan BA",
+        senderRole: "ba",
+        kind: "chat",
+        body: "Checklist:\n- [ ] Check staging build\n- [ ] Sign off release",
+        severity: "non_blocker",
+        optionA: "",
+        optionB: "",
+        resolutionStatus: "open",
+        selectedOption: "",
+        decisionNote: "",
+        resolvedByUid: "",
+        resolvedByName: "",
+      },
+    ];
+
+    mockOnAuthStateChanged.mockImplementation((_auth, cb: (u: { uid: string; displayName: string }) => void) => {
+      cb({ uid: "u-1", displayName: "Lan BA" });
+      return () => undefined;
+    });
+    mockSyncUserProfiles.mockResolvedValue({
+      uid: "u-1",
+      displayName: "Lan BA",
+      role: "ba",
+    });
+    mockSubscribeUserThreads.mockImplementation((_uid: string, cb: (list: BaDevThread[]) => void) => {
+      cb([sampleThread]);
+      return () => undefined;
+    });
+    mockSubscribeThreadMessages.mockImplementation((_tid: string, cb: (list: BaDevMessage[]) => void) => {
+      cb(sampleMessages);
+      return () => undefined;
+    });
+
+    render(<VRBaDevChatWidgetBody initialThreadId="th-cl" />);
+
+    const prog = await screen.findByTestId("badev-thread-checklist-progress");
+    expect(prog.getAttribute("data-percent")).toBe("0");
+
+    fireEvent.click(screen.getByTestId("badev-msg-check-m-cl-1-0"));
+    expect(prog.getAttribute("data-completed")).toBe("1");
+    expect(prog.getAttribute("data-percent")).toBe("50");
+
+    fireEvent.click(screen.getByTestId("badev-msg-check-m-cl-1-1"));
+    expect(prog.getAttribute("data-completed")).toBe("2");
+    expect(prog.getAttribute("data-percent")).toBe("100");
+  });
 });

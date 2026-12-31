@@ -6,6 +6,7 @@ export const deskOsMsgs = defineMessages({
   tabWork: { id: "shell.deskos.tab-work", defaultMessage: "Làm việc", description: "Work screen tab label" },
   tabHome: { id: "shell.deskos.tab-home", defaultMessage: "Home", description: "Home screen tab label" },
   maximized: { id: "shell.deskos.maximized", defaultMessage: "Phóng to", description: "Grid status label when a panel is maximized" },
+  headerGatesCount: { id: "shell.deskos.header-gates-count", defaultMessage: "{n} Gate", description: "Pending gate count indicator in workspace header" },
   addTaskChat: { id: "shell.deskos.add-task-chat", defaultMessage: "Task Chat", description: "Button label to open new AI Task Chat popover" },
   addAiHeading: { id: "shell.deskos.add-ai-heading", defaultMessage: "Mở chat AI với Bot", description: "Heading inside + Task Chat AI-only popover" },
   addAiHint: { id: "shell.deskos.add-ai-hint", defaultMessage: "Mở khung chat AI trước; sau khi có task bạn có thể mở chat với BA ngay trong khung.", description: "Hint explaining AI-first flow before opening BA chat" },
@@ -259,19 +260,7 @@ export const deskOsMsgs = defineMessages({
   actPomo: { id: "shell.deskos.vp.act-pomo", defaultMessage: "Bắt đầu hẹn giờ tập trung 25 phút", description: "Command palette start pomodoro" },
   actSelfHeal: { id: "shell.deskos.vp.act-self-heal", defaultMessage: "Mở Self-Heal watchdog", description: "Command palette open self-heal" },
 
-  // Task Chat Presets & Mobile Tabs
-  presetsBtn: { id: "shell.deskos.presets.btn", defaultMessage: "Bộ tab", description: "Button label to open Task Chat presets popover" },
-  presetsBtnTitle: { id: "shell.deskos.presets.btn-title", defaultMessage: "Lưu & chuyển nhanh bộ tab Task Chat mẫu", description: "Tooltip for presets button" },
-  presetsHeading: { id: "shell.deskos.presets.heading", defaultMessage: "Bộ tab Task Chat mẫu", description: "Heading inside presets popover" },
-  presetsNamePh: { id: "shell.deskos.presets.name-ph", defaultMessage: "Tên bộ tab (vd: Ca sáng, Review PR)…", description: "Input placeholder for preset name" },
-  presetsSaveBtn: { id: "shell.deskos.presets.save-btn", defaultMessage: "Lưu", description: "Save current panels as preset button" },
-  presetsEmpty: { id: "shell.deskos.presets.empty", defaultMessage: "Chưa có bộ tab mẫu nào. Mở các khung chat rồi lưu để chuyển nhanh.", description: "Empty state in presets popover" },
-  presetsCount: { id: "shell.deskos.presets.count", defaultMessage: "{n} tab", description: "Panel count inside a preset row" },
-  presetsDeleteAria: { id: "shell.deskos.presets.delete-aria", defaultMessage: "Xoá bộ tab {name}", description: "Delete preset aria label" },
-  presetsSavedToast: { id: "shell.deskos.presets.saved-toast", defaultMessage: "Đã lưu bộ tab “{name}” ({n} khung).", description: "Toast after saving preset" },
-  presetsAppliedToast: { id: "shell.deskos.presets.applied-toast", defaultMessage: "Đã mở bộ tab “{name}”.", description: "Toast after applying preset" },
-  presetsDeletedToast: { id: "shell.deskos.presets.deleted-toast", defaultMessage: "Đã xoá bộ tab “{name}”.", description: "Toast after deleting preset" },
-  presetsMaxToast: { id: "shell.deskos.presets.max-toast", defaultMessage: "Đã đạt trần {max} bộ tab mẫu.", description: "Toast when preset limit reached" },
+  // Mobile Tabs & Subtasks
   mobileTabsAria: { id: "shell.deskos.mobile-tabs-aria", defaultMessage: "Chuyển nhanh khung Task Chat trên di động", description: "Aria label for mobile panel tab strip" },
   subtasksToggle: { id: "shell.deskos.subtasks-toggle", defaultMessage: "Subtasks", description: "Button label to toggle panel subtasks bar" },
   subtaskInputPh: { id: "shell.deskos.subtask-input-ph", defaultMessage: "Thêm subtask mới…", description: "Placeholder for adding subtask in Task Chat" },

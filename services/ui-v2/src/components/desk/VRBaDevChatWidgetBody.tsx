@@ -46,7 +46,11 @@ import {
   BA_DEV_WORKFLOW_PHASES,
 } from "./vrBaDevWorkflow";
 import { BaDevPhaseStepper, BaDevWorkflowBlueprint } from "./VRBaDevWorkflowView";
-import { toggleMarkdownChecklistItem } from "@/components/company/TaskProgressBar";
+import {
+  TaskProgressBar,
+  extractMarkdownChecklist,
+  toggleMarkdownChecklistItem,
+} from "@/components/company/TaskProgressBar";
 
 export interface ExternalTeamPrefill {
   version: number;
@@ -494,6 +498,22 @@ function VRBaDevChatInner({
       ).length,
     [effectiveMessages],
   );
+
+  const threadChecklistProgress = useMemo(() => {
+    let completed = 0;
+    let total = 0;
+    for (const m of effectiveMessages) {
+      const cl = extractMarkdownChecklist(m.body);
+      completed += cl.completed;
+      total += cl.total;
+    }
+    if (total <= 0) return null;
+    return {
+      completed,
+      total,
+      percent: Math.round((completed / total) * 100),
+    };
+  }, [effectiveMessages]);
 
   const filteredMessages = useMemo(() => {
     if (filter === "open_qa") {
@@ -1157,25 +1177,36 @@ function VRBaDevChatInner({
                 </button>
               ))}
             </div>
-            {(onForwardToAi || onSendContextToCenter) && lockedDecisionCount > 0 && (
-              <button
-                type="button"
-                data-testid="badev-forward-decision-log"
-                title={t(baDevChatMsgs.forwardDecisionLogTitle)}
-                onClick={() => {
-                  const md = buildJiraDecisionMarkdown(activeThread, messages);
-                  const prompt = `Ngữ cảnh Decision Log đã chốt từ Team:\n${md}\n\nHãy bám sát các quyết định trên khi triển khai và báo ngay nếu còn thiếu thông tin.`;
-                  if (onForwardToAi) {
-                    onForwardToAi(prompt, activeThread, null);
-                  } else {
-                    onSendContextToCenter?.(prompt, activeThread);
-                  }
-                }}
-                className="mb-1 shrink-0 rounded border border-sky-400/35 bg-sky-500/15 px-1.5 py-0.5 text-[9.5px] font-medium text-sky-200 transition-colors hover:bg-sky-500/28"
-              >
-                {t(baDevChatMsgs.forwardDecisionLog)}
-              </button>
-            )}
+            <div className="mb-1 flex shrink-0 items-center gap-2">
+              {threadChecklistProgress && (
+                <TaskProgressBar
+                  completed={threadChecklistProgress.completed}
+                  total={threadChecklistProgress.total}
+                  percent={threadChecklistProgress.percent}
+                  compact
+                  testId="badev-thread-checklist-progress"
+                />
+              )}
+              {(onForwardToAi || onSendContextToCenter) && lockedDecisionCount > 0 && (
+                <button
+                  type="button"
+                  data-testid="badev-forward-decision-log"
+                  title={t(baDevChatMsgs.forwardDecisionLogTitle)}
+                  onClick={() => {
+                    const md = buildJiraDecisionMarkdown(activeThread, messages);
+                    const prompt = `Ngữ cảnh Decision Log đã chốt từ Team:\n${md}\n\nHãy bám sát các quyết định trên khi triển khai và báo ngay nếu còn thiếu thông tin.`;
+                    if (onForwardToAi) {
+                      onForwardToAi(prompt, activeThread, null);
+                    } else {
+                      onSendContextToCenter?.(prompt, activeThread);
+                    }
+                  }}
+                  className="shrink-0 rounded border border-sky-400/35 bg-sky-500/15 px-1.5 py-0.5 text-[9.5px] font-medium text-sky-200 transition-colors hover:bg-sky-500/28"
+                >
+                  {t(baDevChatMsgs.forwardDecisionLog)}
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Message & Q&A Stream */}

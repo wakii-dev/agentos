@@ -44,16 +44,12 @@ import { VRDeskOSWorkspace } from "./VRDeskOSWorkspace";
 import {
   loadHomeDesktopConfig,
   loadTaskChatPanels,
-  loadTaskChatPresets,
   sanitizeHomeDesktopConfig,
   sanitizeTaskChatPanels,
-  sanitizeTaskChatPresets,
   saveHomeDesktopConfig,
   saveTaskChatPanels,
-  saveTaskChatPresets,
   type HomeDesktopConfig,
   type TaskChatPanelItem,
-  type TaskChatPreset,
 } from "./vrTaskChatGrid";
 import {
   buildBackupHash,
@@ -209,9 +205,6 @@ export function VRDeskViewport({
     loadCustomWidgetDefs(me.email),
   );
   const [panels, setPanels] = useState<TaskChatPanelItem[]>(() => loadTaskChatPanels(me.email));
-  const [taskChatPresets, setTaskChatPresets] = useState<TaskChatPreset[]>(() =>
-    loadTaskChatPresets(me.email),
-  );
   const [homeConfig, setHomeConfig] = useState<HomeDesktopConfig>(() =>
     loadHomeDesktopConfig(me.email),
   );
@@ -225,7 +218,6 @@ export function VRDeskViewport({
     setQuickPrompts(loadQuickPrompts(me.email));
     setCustomWidgetDefs(loadCustomWidgetDefs(me.email));
     setPanels(loadTaskChatPanels(me.email));
-    setTaskChatPresets(loadTaskChatPresets(me.email));
     setHomeConfig(loadHomeDesktopConfig(me.email));
   }, [backupVersion, me.email]);
 
@@ -372,11 +364,6 @@ export function VRDeskViewport({
           setPanels(nextPanels);
           saveTaskChatPanels(me.email, nextPanels);
         }
-        if (Array.isArray(remote.taskChatPresets)) {
-          const nextPresets = sanitizeTaskChatPresets(remote.taskChatPresets);
-          setTaskChatPresets(nextPresets);
-          saveTaskChatPresets(me.email, nextPresets);
-        }
         if (Array.isArray(remote.todos)) {
           setTodos(remote.todos);
           saveDeskTodos(me.email, remote.todos);
@@ -405,11 +392,10 @@ export function VRDeskViewport({
       customWidgets: customWidgetDefs,
       homeConfig,
       taskChatPanels: panels,
-      taskChatPresets,
       todos,
       notes,
     };
-  }, [customWidgetDefs, homeConfig, me.email, notes, panels, quickPrompts, taskChatPresets, todos, userPrefs]);
+  }, [customWidgetDefs, homeConfig, me.email, notes, panels, quickPrompts, todos, userPrefs]);
 
   // Persist local homeConfig, panels, and customWidgetDefs
   useEffect(() => {
@@ -421,11 +407,6 @@ export function VRDeskViewport({
     const tid = window.setTimeout(() => saveTaskChatPanels(me.email, panels), 180);
     return () => window.clearTimeout(tid);
   }, [me.email, panels]);
-
-  useEffect(() => {
-    const tid = window.setTimeout(() => saveTaskChatPresets(me.email, taskChatPresets), 180);
-    return () => window.clearTimeout(tid);
-  }, [me.email, taskChatPresets]);
 
   useEffect(() => {
     const tid = window.setTimeout(() => saveCustomWidgetDefs(me.email, customWidgetDefs), 180);
@@ -815,17 +796,6 @@ export function VRDeskViewport({
     [me.email],
   );
 
-  const handleChangeTaskChatPresets = useCallback(
-    (updater: (prev: TaskChatPreset[]) => TaskChatPreset[]) => {
-      setTaskChatPresets((prev) => {
-        const next = updater(prev);
-        saveTaskChatPresets(me.email, next);
-        return next;
-      });
-    },
-    [me.email],
-  );
-
   const handleChangeFocusSound = useCallback(
     (sound: FocusSoundId) => {
       setUserPrefs((prev) => {
@@ -1170,8 +1140,6 @@ export function VRDeskViewport({
         onDeleteCustomWidgetDef={handleDeleteCustomWidgetDef}
         panels={panels}
         onChangePanels={handleChangePanels}
-        taskChatPresets={taskChatPresets}
-        onChangeTaskChatPresets={handleChangeTaskChatPresets}
         homeConfig={homeConfig}
         onChangeHomeConfig={handleChangeHomeConfig}
         openWidgetPickerSignal={widgetPickerSignal}

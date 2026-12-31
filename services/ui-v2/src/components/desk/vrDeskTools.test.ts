@@ -19,7 +19,6 @@ import {
   saveQuickPrompts,
   saveUserPreferences,
 } from "./vrDeskTools";
-import { loadTaskChatPresets, saveTaskChatPresets } from "./vrTaskChatGrid";
 
 describe("vrDeskTools", () => {
   beforeEach(() => {
@@ -179,25 +178,16 @@ describe("vrDeskTools", () => {
     expect(formatElapsedCompact(125)).toBe("2g5p");
   });
 
-  it("exports and imports sanitized JSON backups including task chat presets", () => {
+  it("exports and imports sanitized JSON backups", () => {
     const srcUser = "alice@company.test";
     const dstUser = "bob@company.test";
     saveDeskNotes(srcUser, "Ghi chú bàn Alice");
     saveDeskTodos(srcUser, [{ id: "td-1", text: "Kiểm tra build", done: true }]);
     saveQuickPrompts(srcUser, [{ id: "qp-1", label: "Check PR", category: "Code", prompt: "Review {task}" }]);
     saveUserPreferences(srcUser, { ...DEFAULT_USER_PREFS, displayName: "Alice", gateSlaMin: 25 });
-    saveTaskChatPresets(srcUser, [
-      {
-        id: "preset-1",
-        name: "Ca sáng",
-        panels: [{ id: "p-1", source: "firebase", title: "PAY-10", minimized: false, lastActiveAt: 1000 }],
-        updatedAt: "2026-12-30T08:00:00.000Z",
-      },
-    ]);
 
     const bundle = exportDeskProfileBackup(srcUser);
     expect(bundle.version).toBe(1);
-    expect(bundle.taskChatPresets).toHaveLength(1);
 
     const okRes = importDeskProfileBackup(dstUser, JSON.stringify(bundle));
     expect(okRes.ok).toBe(true);
@@ -206,7 +196,6 @@ describe("vrDeskTools", () => {
     expect(loadQuickPrompts(dstUser)[0].label).toBe("Check PR");
     expect(loadUserPreferences(dstUser).displayName).toBe("Alice");
     expect(loadUserPreferences(dstUser).gateSlaMin).toBe(25);
-    expect(loadTaskChatPresets(dstUser)[0].name).toBe("Ca sáng");
 
     expect(importDeskProfileBackup(dstUser, "{bad json")).toEqual({ ok: false, error: "invalid_json" });
     expect(importDeskProfileBackup(dstUser, JSON.stringify({ version: 99 }))).toEqual({

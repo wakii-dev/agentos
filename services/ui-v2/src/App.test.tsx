@@ -23,7 +23,17 @@ vi.mock("@/lib/session", () => ({
   retryTask: vi.fn().mockResolvedValue({ ok: true }),
   forceDispatchTask: vi.fn().mockResolvedValue({ ok: true }),
   cancelTask: vi.fn().mockResolvedValue({ ok: true }),
+  updateTask: vi.fn().mockResolvedValue({ ok: true }),
   resolveGate: vi.fn().mockResolvedValue({ ok: true }),
+  fetchGitCommitFeed: vi.fn().mockResolvedValue({
+    available: false,
+    repoPath: "",
+    repoName: "",
+    branch: "main",
+    dirtyCount: 0,
+    repos: [],
+    commits: [],
+  }),
 }));
 
 vi.mock("@/lib/useCompanySnapshot", () => ({

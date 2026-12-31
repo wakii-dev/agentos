@@ -101,6 +101,66 @@ export function appendMarkdownChecklistItem(text: string | undefined | null, raw
   return base ? `${base}\n- [ ] ${clean}` : `- [ ] ${clean}`;
 }
 
+export function removeMarkdownChecklistItem(text: string, targetIndex: number): string {
+  if (!text || targetIndex < 0) return text;
+  const lines = text.split(/\r?\n/);
+  let currentIdx = 0;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (!CHECKLIST_LINE_RE.test(lines[i])) continue;
+    if (currentIdx === targetIndex) {
+      lines.splice(i, 1);
+      return lines.join("\n").replace(/^\n+|\n+$/g, "");
+    }
+    currentIdx += 1;
+  }
+  return text;
+}
+
+export function extractNonChecklistSummary(text?: string | null): string {
+  if (!text) return "";
+  return text
+    .split(/\r?\n/)
+    .filter((line) => !CHECKLIST_LINE_RE.test(line))
+    .join("\n")
+    .trim();
+}
+
+export const TASK_SPEC_OVERRIDES_KEY = "agentos.task_spec_overrides.v1";
+export const TASK_SPEC_OVERRIDES_EVENT = "agentos:task-spec-overrides";
+
+export function loadTaskSpecOverrides(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(TASK_SPEC_OVERRIDES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === "string") out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function saveTaskSpecOverrides(next: Record<string, string>): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(TASK_SPEC_OVERRIDES_KEY, JSON.stringify(next));
+    window.dispatchEvent(new CustomEvent(TASK_SPEC_OVERRIDES_EVENT, { detail: next }));
+  } catch {
+    /* ignore storage quota failures */
+  }
+}
+
+export function setTaskSpecOverride(taskId: string, spec: string): Record<string, string> {
+  const updated = { ...loadTaskSpecOverrides(), [taskId]: spec };
+  saveTaskSpecOverrides(updated);
+  return updated;
+}
+
 /**
  * Computes real subtask progress for a BotTask from:
  * 1. Markdown checklist items inside `task.spec` (`- [x]` / `- [ ]`)
