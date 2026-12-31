@@ -2,9 +2,15 @@ import { describe, expect, it } from "vitest";
 import {
   closeTaskChatPanel,
   computeDynamicChatGridSlots,
+  DEFAULT_HOME_DESKTOP_CONFIG,
   minimizeTaskChatPanel,
+  moveHomeWidget,
   openTaskChatPanel,
   partitionTaskChatPanels,
+  pinHomeBuiltInWidget,
+  pinHomeCustomWidget,
+  removeHomeWidget,
+  resizeHomeWidget,
   restoreTaskChatPanel,
   type TaskChatPanelItem,
 } from "./vrTaskChatGrid";
@@ -51,5 +57,24 @@ describe("vrTaskChatGrid dynamic 1–6 layout", () => {
 
     panels = closeTaskChatPanel(panels, "t_1");
     expect(panels).toHaveLength(3);
+  });
+
+  it("pins, resizes, reorders, and removes built-in & custom macOS Home widgets", () => {
+    let cfg = DEFAULT_HOME_DESKTOP_CONFIG;
+    cfg = pinHomeBuiltInWidget(cfg, "sessions");
+    expect(cfg.widgets.some((w) => w.builtInId === "sessions")).toBe(true);
+
+    cfg = pinHomeCustomWidget(cfg, "c_kpi_1", "M");
+    expect(cfg.widgets.some((w) => w.customDefId === "c_kpi_1" && w.size === "M")).toBe(true);
+
+    cfg = resizeHomeWidget(cfg, "hw_custom_c_kpi_1", "L");
+    expect(cfg.widgets.find((w) => w.customDefId === "c_kpi_1")?.size).toBe("L");
+
+    const prevIndex = cfg.widgets.findIndex((w) => w.customDefId === "c_kpi_1");
+    cfg = moveHomeWidget(cfg, "hw_custom_c_kpi_1", -1);
+    expect(cfg.widgets.findIndex((w) => w.customDefId === "c_kpi_1")).toBe(prevIndex - 1);
+
+    cfg = removeHomeWidget(cfg, "hw_custom_c_kpi_1");
+    expect(cfg.widgets.some((w) => w.customDefId === "c_kpi_1")).toBe(false);
   });
 });

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
 import { VRDeskOSWorkspace, type VRDeskOSWorkspaceProps } from "./VRDeskOSWorkspace";
 import { saveTaskChatPanels, type TaskChatPanelItem } from "./vrTaskChatGrid";
@@ -85,14 +85,11 @@ function makeProps(overrides: Partial<VRDeskOSWorkspaceProps> = {}): VRDeskOSWor
     onSelectTimerDuration: vi.fn(),
     onToggleTimer: vi.fn(),
     onResetTimer: vi.fn(),
-    customWidgetCount: 2,
     onOpenWidgetGallery: vi.fn(),
     onOpenBulkLauncher: vi.fn(),
     onOpenBriefing: vi.fn(),
     onOpenPalette: vi.fn(),
     onOpenDeskSettings: vi.fn(),
-    onSwitchToVR3D: vi.fn(),
-    onSwitchTo2D: vi.fn(),
     onNotify: vi.fn(),
     ...overrides,
   };
@@ -114,11 +111,14 @@ describe("VRDeskOSWorkspace", () => {
     window.localStorage.clear();
   });
 
-  it("renders Home screen launcher badges, widgets, and opens a Jira issue straight into the Work grid", () => {
+  it("renders macOS Home screen Dock badges, hides 3D/2D switches, and opens a Jira issue straight into Work grid", () => {
     const props = makeProps({ initialScreen: "home" });
     render(<VRDeskOSWorkspace {...props} />);
 
     expect(screen.getByTestId("desk-os-home-screen")).toBeTruthy();
+    expect(screen.getByTestId("desk-os-macos-dock")).toBeTruthy();
+    expect(screen.queryByTestId("desk-os-switch-vr3d")).toBeNull();
+    expect(screen.queryByTestId("desk-os-switch-2d")).toBeNull();
     expect(screen.getByTestId("desk-os-badge-app-gates").textContent).toBe("1");
     expect(screen.getByTestId("desk-os-badge-app-todo").textContent).toBe("1");
     expect(screen.getByTestId("desk-os-badge-app-briefing").textContent).toBe("1");
@@ -129,6 +129,31 @@ describe("VRDeskOSWorkspace", () => {
     fireEvent.click(screen.getByTestId("mock-jira-open-issue"));
     expect(screen.getByTestId("desk-os-chat-grid")).toBeTruthy();
     expect(screen.getByTestId("desk-os-panel-jira_PAY-42").getAttribute("data-col-span")).toBe("6");
+  });
+
+  it("supports macOS Home widget customization, resizing, and creating custom widgets", () => {
+    render(<VRDeskOSWorkspace {...makeProps({ initialScreen: "home" })} />);
+
+    // Enter edit mode, resize Jira widget to S, remove Notes widget
+    fireEvent.click(screen.getByTestId("desk-os-home-edit-toggle"));
+    fireEvent.click(screen.getByTestId("desk-os-widget-size-hw_jira-S"));
+    expect(screen.getByTestId("desk-os-widget-hw_jira").getAttribute("data-widget-size")).toBe("S");
+
+    fireEvent.click(screen.getByTestId("desk-os-widget-remove-hw_notes"));
+    expect(screen.queryByTestId("desk-os-widget-hw_notes")).toBeNull();
+
+    // Create and pin a custom metric widget directly from Home picker
+    fireEvent.click(screen.getByTestId("desk-os-open-widget-picker"));
+    expect(screen.getByTestId("desk-os-widget-picker")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("desk-os-custom-tab"));
+    fireEvent.change(screen.getByTestId("desk-os-custom-title"), { target: { value: "PR Review" } });
+    fireEvent.click(screen.getByTestId("desk-os-custom-submit"));
+
+    const titleEl = screen.getByText("PR Review");
+    const customCard = titleEl.closest("[data-testid^='desk-os-widget-']") as HTMLElement;
+    expect(customCard).toBeTruthy();
+    fireEvent.click(within(customCard).getByText("+ 1"));
+    expect(within(customCard).getByText("1")).toBeTruthy();
   });
 
   it("reflows dynamic 1-4 layouts, minimizes to Messenger dock, restores, and toggles maximize", () => {

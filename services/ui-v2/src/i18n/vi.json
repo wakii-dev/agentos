@@ -859,9 +859,29 @@
     "defaultMessage": "Thu gọn",
     "description": "Thu gọn cột danh sách trái"
   },
+  "shell.desk.dock-dispatch": {
+    "defaultMessage": "Giao việc",
+    "description": "Nút bật form giao việc nhanh trên Dock nổi"
+  },
+  "shell.desk.dock-focus": {
+    "defaultMessage": "Tập trung",
+    "description": "Nút phóng to/thu nhỏ cửa sổ hiện tại kiểu Stage Manager"
+  },
+  "shell.desk.dock-inbox": {
+    "defaultMessage": "Hộp thư",
+    "description": "Nút mở hộp thư Gate/Lỗi trên Dock nổi"
+  },
+  "shell.desk.dock-search": {
+    "defaultMessage": "Tìm nhanh",
+    "description": "Nút focus ô tìm kiếm trên Dock nổi"
+  },
   "shell.desk.drag-panel-tip": {
     "defaultMessage": "Kéo để đổi vị trí panel",
     "description": "Tooltip tay kéo hoán đổi vị trí panel"
+  },
+  "shell.desk.drag-slot-hint": {
+    "defaultMessage": "Kéo bot từ cột trái vào đây",
+    "description": "Gợi ý ngắn gọn trong khung trống"
   },
   "shell.desk.empty-bots": {
     "defaultMessage": "Không có bot khớp bộ lọc hiện tại.",
@@ -954,34 +974,6 @@
   "shell.desk.open-settings": {
     "defaultMessage": "Cài đặt Bàn làm việc",
     "description": "Nút mở cài đặt Bàn làm việc Dev"
-  },
-  "shell.desk.drag-slot-hint": {
-    "defaultMessage": "Kéo bot từ cột trái vào đây",
-    "description": "Gợi ý ngắn gọn trong khung trống"
-  },
-  "shell.desk.toggle-scope-hint": {
-    "defaultMessage": "Nhấn để đổi phạm vi hiển thị",
-    "description": "Tooltip chuyển đổi phạm vi Của tôi / Toàn dự án"
-  },
-  "shell.desk.stage-active": {
-    "defaultMessage": "Đang trên sân khấu",
-    "description": "Nhãn khu vực các cửa sổ đang mở trong Stage Strip"
-  },
-  "shell.desk.dock-inbox": {
-    "defaultMessage": "Hộp thư",
-    "description": "Nút mở hộp thư Gate/Lỗi trên Dock nổi"
-  },
-  "shell.desk.dock-focus": {
-    "defaultMessage": "Tập trung",
-    "description": "Nút phóng to/thu nhỏ cửa sổ hiện tại kiểu Stage Manager"
-  },
-  "shell.desk.dock-dispatch": {
-    "defaultMessage": "Giao việc",
-    "description": "Nút bật form giao việc nhanh trên Dock nổi"
-  },
-  "shell.desk.dock-search": {
-    "defaultMessage": "Tìm nhanh",
-    "description": "Nút focus ô tìm kiếm trên Dock nổi"
   },
   "shell.desk.panel-full": {
     "defaultMessage": "Đã mở đủ 4 panel và tất cả đang ghim — hãy bỏ ghim hoặc đóng 1 panel để mở thêm.",
@@ -1155,6 +1147,10 @@
     "defaultMessage": "+ Mở bot vào khung",
     "description": "Nút mở bot vào khung trống"
   },
+  "shell.desk.stage-active": {
+    "defaultMessage": "Đang trên sân khấu",
+    "description": "Nhãn khu vực các cửa sổ đang mở trong Stage Strip"
+  },
   "shell.desk.status-active": {
     "defaultMessage": "Đang chạy",
     "description": "Lọc task đang chạy"
@@ -1187,6 +1183,10 @@
     "defaultMessage": "Bàn làm việc Dev",
     "description": "Tiêu đề màn hình Bàn làm việc Dev"
   },
+  "shell.desk.toggle-scope-hint": {
+    "defaultMessage": "Nhấn để đổi phạm vi hiển thị",
+    "description": "Tooltip chuyển đổi phạm vi Của tôi / Toàn dự án"
+  },
   "shell.desk.unassigned": {
     "defaultMessage": "Chưa gán worker",
     "description": "Nhãn task/gate chưa gán bot"
@@ -1198,10 +1198,6 @@
   "shell.desk.unpin-panel": {
     "defaultMessage": "Bỏ ghim panel",
     "description": "Mở khoá panel"
-  },
-  "shell.deskcfg.layout-title": {
-    "defaultMessage": "Bố cục & độ rộng cột",
-    "description": "Tiêu đề nhóm bố cục mặc định"
   },
   "shell.deskcfg.pins-bots": {
     "defaultMessage": "Bot ghim",
@@ -1219,44 +1215,36 @@
     "defaultMessage": "Bot & Repo đã ghim",
     "description": "Tiêu đề nhóm bot và repo ghim mặc định"
   },
-  "shell.deskcfg.presets-title": {
-    "defaultMessage": "Preset bố cục đã lưu",
-    "description": "Tiêu đề nhóm quản lý preset bố cục"
-  },
-  "shell.deskcfg.reset-split": {
-    "defaultMessage": "Đặt lại tỷ lệ cột",
-    "description": "Nút đặt lại tỷ lệ chia cột mặc định"
-  },
   "shell.deskcfg.sc-close": {
-    "defaultMessage": "Đóng khung đang chọn",
-    "description": "Mô tả phím tắt Shift+Alt+W"
+    "defaultMessage": "Mở nhanh Kho Widget cá nhân",
+    "description": "Mô tả phím tắt Alt+W"
   },
   "shell.deskcfg.sc-esc": {
-    "defaultMessage": "Đóng menu, xoá tìm kiếm hoặc thu nhỏ khung",
+    "defaultMessage": "Đóng menu, thu gọn khung đang phóng to",
     "description": "Mô tả phím tắt Esc"
   },
   "shell.deskcfg.sc-search": {
-    "defaultMessage": "Đưa con trỏ vào ô tìm kiếm",
-    "description": "Mô tả phím tắt /"
+    "defaultMessage": "Mở tìm nhanh (Command Palette)",
+    "description": "Mô tả phím tắt Ctrl+K"
   },
   "shell.deskcfg.sc-switch": {
-    "defaultMessage": "Chuyển nhanh giữa các khung 1–4",
-    "description": "Mô tả phím tắt Alt+1..4"
+    "defaultMessage": "Mở / thu gọn bảng lệnh nhanh hàng loạt",
+    "description": "Mô tả phím tắt Alt+B"
   },
   "shell.deskcfg.scope-title": {
     "defaultMessage": "Phạm vi danh sách mặc định",
     "description": "Tiêu đề nhóm phạm vi mặc định"
   },
   "shell.deskcfg.shortcuts-title": {
-    "defaultMessage": "Phím tắt Bàn làm việc",
+    "defaultMessage": "Phím tắt Desk OS",
     "description": "Tiêu đề bảng tham chiếu phím tắt"
   },
   "shell.deskcfg.subtitle": {
-    "defaultMessage": "Gom các tuỳ chọn bố cục, phạm vi, bot/repo ghim và phím tắt để giữ Bàn làm việc gọn cho công việc hằng ngày.",
+    "defaultMessage": "Gom các tuỳ chọn phạm vi, bot/repo ghim và phím tắt để giữ không gian làm việc gọn cho công việc hằng ngày.",
     "description": "Mô tả ngắn mục cài đặt Bàn làm việc Dev"
   },
   "shell.deskcfg.title": {
-    "defaultMessage": "Bàn làm việc Dev",
+    "defaultMessage": "Desk OS & Công việc hằng ngày",
     "description": "Tiêu đề mục cài đặt Bàn làm việc Dev"
   },
   "shell.gates.approve": {
@@ -1755,10 +1743,6 @@
     "defaultMessage": "Không tải được danh sách host đã ghép nối",
     "description": "Lỗi tải danh sách"
   },
-  "shell.pair.offline": {
-    "defaultMessage": "Mất kết nối",
-    "description": "Trạng thái host Orca từ xa đang offline"
-  },
   "shell.pair.name-label": {
     "defaultMessage": "Tên máy (host alias)",
     "description": "Nhãn tên máy"
@@ -1786,6 +1770,10 @@
   "shell.pair.offer-unavailable": {
     "defaultMessage": "Chưa thể tạo pairing offer.",
     "description": "Không khả dụng"
+  },
+  "shell.pair.offline": {
+    "defaultMessage": "Mất kết nối",
+    "description": "Trạng thái host Orca từ xa đang offline"
   },
   "shell.pair.paired-ok": {
     "defaultMessage": "Đã ghép nối host \"{name}\" thành công.",

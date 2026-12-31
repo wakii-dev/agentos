@@ -3,25 +3,28 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
 import type { GateDeliveryState } from "@/components/company/GatesBar";
 import { SessionPanel } from "@/components/company/SessionPanel";
-import { normalizeDeskTaskBucket } from "@/lib/devDesk";
 import { VRBaDevChatWidgetBody } from "./VRBaDevChatWidgetBody";
-import { VRJiraSyncWidgetBody } from "./VRJiraSyncWidgetBody";
+import { VRDeskOSHomeScreen } from "./VRDeskOSHomeScreen";
 import type { BaDevDeskSummary, BaDevThread } from "./vrBaDevSync";
 import { formatCountdown, type DeskTodoItem } from "./vrDeskTools";
 import type { JiraSyncedIssue } from "./vrJiraSync";
 import {
   closeTaskChatPanel,
   getColSpanClass,
+  loadHomeDesktopConfig,
   loadTaskChatPanels,
   MAX_VISIBLE_TASK_CHATS,
   minimizeTaskChatPanel,
   openTaskChatPanel,
   partitionTaskChatPanels,
   restoreTaskChatPanel,
+  saveHomeDesktopConfig,
   saveTaskChatPanels,
+  type HomeDesktopConfig,
   type TaskChatPanelItem,
   type TaskChatSource,
 } from "./vrTaskChatGrid";
+import type { CustomWidgetDefinition } from "./vrWidgets";
 
 export type DeskOSScreen = "work" | "home";
 
@@ -52,21 +55,20 @@ export interface VRDeskOSWorkspaceProps {
   onSelectTimerDuration: (min: number) => void;
   onToggleTimer: () => void;
   onResetTimer: () => void;
-  customWidgetCount: number;
-  // Quick modal triggers & view switches
+  customWidgetDefs?: CustomWidgetDefinition[];
+  onCreateCustomWidgetDef?: (def: CustomWidgetDefinition, mountNow: boolean) => void;
+  onUpdateCustomWidgetDef?: (id: string, updater: (prev: CustomWidgetDefinition) => CustomWidgetDefinition) => void;
+  onDeleteCustomWidgetDef?: (id: string) => void;
+  // Quick modal triggers
   onOpenWidgetGallery: () => void;
   onOpenBulkLauncher: () => void;
   onOpenBriefing: () => void;
   onOpenPalette: () => void;
   onOpenDeskSettings?: () => void;
-  onSwitchToVR3D: () => void;
-  onSwitchTo2D: () => void;
   onNotify?: (msg: string) => void;
   /** Optional override for initial screen ("work" default) */
   initialScreen?: DeskOSScreen;
 }
-
-const TIMER_PRESETS = [25, 50, 15, 5];
 
 function sourceBadgeMeta(source: TaskChatSource): {
   label: string;
@@ -133,26 +135,28 @@ export function VRDeskOSWorkspace({
   onSelectTimerDuration,
   onToggleTimer,
   onResetTimer,
-  customWidgetCount,
+  customWidgetDefs,
+  onCreateCustomWidgetDef,
+  onUpdateCustomWidgetDef,
+  onDeleteCustomWidgetDef,
   onOpenWidgetGallery,
   onOpenBulkLauncher,
   onOpenBriefing,
   onOpenPalette,
   onOpenDeskSettings,
-  onSwitchToVR3D,
-  onSwitchTo2D,
   onNotify,
   initialScreen = "work",
 }: VRDeskOSWorkspaceProps) {
   const [screen, setScreen] = useState<DeskOSScreen>(initialScreen);
   const [panels, setPanels] = useState<TaskChatPanelItem[]>(() => loadTaskChatPanels(userKey));
+  const [homeConfig, setHomeConfig] = useState<HomeDesktopConfig>(() => loadHomeDesktopConfig(userKey));
+  const [localCustomDefs, setLocalCustomDefs] = useState<CustomWidgetDefinition[]>([]);
   const [maximizedId, setMaximizedId] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [addKind, setAddKind] = useState<"firebase" | "ai">("firebase");
   const [newTitle, setNewTitle] = useState("");
   const [newJiraKey, setNewJiraKey] = useState("");
   const [selectedBotId, setSelectedBotId] = useState<string>(bots[0]?.id ?? "");
-  const [todoDraft, setTodoDraft] = useState("");
   const [baSummary, setBaSummary] = useState<BaDevDeskSummary>({
     threadCount: 0,
     openBlockers: 0,
@@ -163,11 +167,16 @@ export function VRDeskOSWorkspace({
   const [refreshTicks, setRefreshTicks] = useState<Record<string, number>>({});
   const addMenuRef = useRef<HTMLDivElement>(null);
 
+  const effectiveCustomDefs = customWidgetDefs ?? localCustomDefs;
   const botMap = useMemo(() => new Map(bots.map((b) => [b.id, b])), [bots]);
 
   useEffect(() => {
     saveTaskChatPanels(userKey, panels);
   }, [panels, userKey]);
+
+  useEffect(() => {
+    saveHomeDesktopConfig(userKey, homeConfig);
+  }, [homeConfig, userKey]);
 
   useEffect(() => {
     if (!selectedBotId && bots[0]?.id) {
@@ -212,24 +221,10 @@ export function VRDeskOSWorkspace({
     }
   }, [maximizedId, visible]);
 
-  const workingCount = useMemo(() => bots.filter((b) => b.status === "working").length, [bots]);
-  const failedTasksCount = useMemo(
-    () => companyTasks.filter((tk) => normalizeDeskTaskBucket(tk.status) === "failed").length,
-    [companyTasks],
-  );
-  const doneTasksCount = useMemo(
-    () => companyTasks.filter((tk) => normalizeDeskTaskBucket(tk.status) === "done").length,
-    [companyTasks],
-  );
-  const activeTasksCount = useMemo(
-    () => companyTasks.filter((tk) => normalizeDeskTaskBucket(tk.status) === "active").length,
-    [companyTasks],
-  );
   const totalOpenBlockers = useMemo(() => {
     const fromPanels = panels.reduce((sum, p) => sum + (p.openBlockers ?? 0), 0);
     return Math.max(baSummary.openBlockers, fromPanels);
   }, [baSummary.openBlockers, panels]);
-  const openTodosCount = useMemo(() => todos.filter((t) => !t.done).length, [todos]);
 
   const openPanelWithNotice = useCallback(
     (incoming: Omit<TaskChatPanelItem, "minimized" | "lastActiveAt">) => {
@@ -414,13 +409,38 @@ export function VRDeskOSWorkspace({
     [],
   );
 
-  const handleTodoSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    const clean = todoDraft.trim();
-    if (!clean) return;
-    onAddTodo(clean);
-    setTodoDraft("");
-  };
+  const handleCreateCustomDef = useCallback(
+    (def: CustomWidgetDefinition, mountNow: boolean) => {
+      if (onCreateCustomWidgetDef) {
+        onCreateCustomWidgetDef(def, mountNow);
+      } else {
+        setLocalCustomDefs((prev) => [def, ...prev]);
+      }
+    },
+    [onCreateCustomWidgetDef],
+  );
+
+  const handleUpdateCustomDef = useCallback(
+    (id: string, updater: (prev: CustomWidgetDefinition) => CustomWidgetDefinition) => {
+      if (onUpdateCustomWidgetDef) {
+        onUpdateCustomWidgetDef(id, updater);
+      } else {
+        setLocalCustomDefs((prev) => prev.map((d) => (d.id === id ? updater(d) : d)));
+      }
+    },
+    [onUpdateCustomWidgetDef],
+  );
+
+  const handleDeleteCustomDef = useCallback(
+    (id: string) => {
+      if (onDeleteCustomWidgetDef) {
+        onDeleteCustomWidgetDef(id);
+      } else {
+        setLocalCustomDefs((prev) => prev.filter((d) => d.id !== id));
+      }
+    },
+    [onDeleteCustomWidgetDef],
+  );
 
   const renderedPanels = useMemo(() => {
     if (maximizedId) {
@@ -660,329 +680,64 @@ export function VRDeskOSWorkspace({
               Cài đặt
             </button>
           )}
-          <button
-            type="button"
-            onClick={onSwitchToVR3D}
-            className="rounded-md border border-white/12 px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-white/[0.08] hover:text-white whitespace-nowrap"
-            data-testid="desk-os-switch-vr3d"
-          >
-            Bàn 3D
-          </button>
-          <button
-            type="button"
-            onClick={onSwitchTo2D}
-            className="rounded-md border border-white/12 px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-white/[0.08] hover:text-white whitespace-nowrap"
-            data-testid="desk-os-switch-2d"
-          >
-            2D
-          </button>
         </div>
       </header>
 
       {/* Main Content Stage */}
       {screen === "home" ? (
-        <div
-          className="min-h-0 flex-1 overflow-y-auto px-4 py-5 md:px-6"
-          data-testid="desk-os-home-screen"
-        >
-          <div className="mx-auto flex max-w-6xl flex-col gap-6">
-            {/* App Icons Launcher Row with Real Notification Badges */}
-            <section>
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold tracking-tight text-slate-100">
-                  Ứng dụng nhanh
-                </h2>
-                <span className="text-[11px] text-slate-500">
-                  Chạm để mở ngay widget hoặc đưa task vào lưới chat
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
-                {[
-                  {
-                    id: "app-chat",
-                    label: "Task Chat",
-                    sub: `${visible.length} đang mở`,
-                    badge: totalOpenBlockers,
-                    accent: "text-violet-300 border-violet-400/25 bg-violet-500/[0.08]",
-                    onClick: () => setScreen("work"),
-                  },
-                  {
-                    id: "app-ai",
-                    label: "AI Agents",
-                    sub: `${workingCount} đang chạy`,
-                    badge: bots.filter((b) => b.status === "blocked").length,
-                    accent: "text-sky-300 border-sky-400/25 bg-sky-500/[0.08]",
-                    onClick: () => {
-                      const first = bots[0];
-                      if (first) {
-                        openPanelWithNotice({
-                          id: `ai_${first.id}`,
-                          source: "ai",
-                          title: first.name,
-                          botId: first.id,
-                        });
-                      } else {
-                        setScreen("work");
-                      }
-                    },
-                  },
-                  {
-                    id: "app-gates",
-                    label: "Gates chờ duyệt",
-                    sub: `${gates.length} yêu cầu`,
-                    badge: gates.length,
-                    accent: "text-amber-300 border-amber-400/25 bg-amber-500/[0.08]",
-                    onClick: onOpenBulkLauncher,
-                  },
-                  {
-                    id: "app-widgets",
-                    label: "Kho Widget",
-                    sub: `${customWidgetCount} tùy chỉnh`,
-                    badge: 0,
-                    accent: "text-emerald-300 border-emerald-400/25 bg-emerald-500/[0.08]",
-                    onClick: onOpenWidgetGallery,
-                  },
-                  {
-                    id: "app-todo",
-                    label: "Checklist",
-                    sub: `${openTodosCount} việc còn`,
-                    badge: openTodosCount,
-                    accent: "text-cyan-300 border-cyan-400/25 bg-cyan-500/[0.08]",
-                    onClick: () => {
-                      const el = document.getElementById("desk-os-todo-input");
-                      el?.focus();
-                    },
-                  },
-                  {
-                    id: "app-briefing",
-                    label: "Briefing ca",
-                    sub: "Tóm tắt ngày",
-                    badge: failedTasksCount,
-                    accent: "text-rose-300 border-rose-400/25 bg-rose-500/[0.08]",
-                    onClick: onOpenBriefing,
-                  },
-                ].map((app) => (
-                  <button
-                    key={app.id}
-                    type="button"
-                    onClick={app.onClick}
-                    className={`relative flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition-colors hover:bg-white/[0.09] ${app.accent}`}
-                    data-testid={`desk-os-${app.id}`}
-                  >
-                    {app.badge > 0 && (
-                      <span
-                        className="absolute right-2.5 top-2.5 rounded-full bg-white/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-white"
-                        data-testid={`desk-os-badge-${app.id}`}
-                      >
-                        {app.badge}
-                      </span>
-                    )}
-                    <span className="text-xs font-semibold text-slate-100 whitespace-nowrap">
-                      {app.label}
-                    </span>
-                    <span className="text-[11px] tabular-nums text-slate-400 whitespace-nowrap">
-                      {app.sub}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </section>
-
-            {/* Home Widgets Bento Grid */}
-            <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-              {/* Jira Sync Widget */}
-              <div className="flex min-h-[290px] flex-col rounded-xl border border-white/[0.09] bg-[#0b1222]/85 p-3.5 lg:col-span-2">
-                <div className="mb-2.5 flex items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-xs font-semibold text-slate-100">Jira Sync (RAI MCP)</h3>
-                    <p className="text-[11px] text-slate-500">
-                      Bấm vào issue để mở thẳng thành 1 Task Chat Panel trong màn làm việc
-                    </p>
-                  </div>
-                </div>
-                <div className="min-h-0 flex-1 overflow-y-auto">
-                  <VRJiraSyncWidgetBody onSendIssueToCenter={handleOpenJiraIssue} />
-                </div>
-              </div>
-
-              {/* KPI Summary Widget */}
-              <div className="flex flex-col justify-between gap-3 rounded-xl border border-white/[0.09] bg-[#0b1222]/85 p-3.5">
-                <div>
-                  <h3 className="text-xs font-semibold text-slate-100">Chỉ số công việc</h3>
-                  <p className="text-[11px] text-slate-500">Tổng hợp thời gian thực</p>
-                </div>
-                <div className="grid grid-cols-2 gap-3 pt-1">
-                  <div className="border-t border-white/[0.07] pt-2">
-                    <div className="text-[11px] text-slate-400">Agent chạy</div>
-                    <div className="mt-0.5 font-mono text-2xl font-semibold tabular-nums text-emerald-300">
-                      {workingCount}
-                    </div>
-                  </div>
-                  <div className="border-t border-white/[0.07] pt-2">
-                    <div className="text-[11px] text-slate-400">Gate chờ</div>
-                    <div className="mt-0.5 font-mono text-2xl font-semibold tabular-nums text-amber-300">
-                      {gates.length}
-                    </div>
-                  </div>
-                  <div className="border-t border-white/[0.07] pt-2">
-                    <div className="text-[11px] text-slate-400">Task active</div>
-                    <div className="mt-0.5 font-mono text-2xl font-semibold tabular-nums text-sky-300">
-                      {activeTasksCount}
-                    </div>
-                  </div>
-                  <div className="border-t border-white/[0.07] pt-2">
-                    <div className="text-[11px] text-slate-400">Hoàn thành</div>
-                    <div className="mt-0.5 font-mono text-2xl font-semibold tabular-nums text-slate-100">
-                      {doneTasksCount}
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center justify-between border-t border-white/[0.07] pt-2.5 text-[11px] text-slate-400">
-                  <span>{`Lỗi cần xem: ${failedTasksCount}`}</span>
-                  <button
-                    type="button"
-                    onClick={onOpenWidgetGallery}
-                    className="text-sky-300 hover:text-sky-200 hover:underline whitespace-nowrap"
-                  >
-                    Quản lý Widget →
-                  </button>
-                </div>
-              </div>
-
-              {/* Checklist Widget */}
-              <div className="flex min-h-[250px] flex-col gap-2.5 rounded-xl border border-white/[0.09] bg-[#0b1222]/85 p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-semibold text-slate-100">
-                    Checklist hôm nay
-                    <span className="ml-1.5 font-mono text-[10px] tabular-nums text-slate-500">
-                      {`${openTodosCount}/${todos.length}`}
-                    </span>
-                  </h3>
-                  {todos.some((t) => t.done) && (
-                    <button
-                      type="button"
-                      onClick={onClearDoneTodos}
-                      className="text-[10.5px] text-slate-400 hover:text-slate-100"
-                    >
-                      Dọn mục xong
-                    </button>
-                  )}
-                </div>
-                <form onSubmit={handleTodoSubmit} className="flex items-center gap-1.5">
-                  <input
-                    id="desk-os-todo-input"
-                    value={todoDraft}
-                    onChange={(e) => setTodoDraft(e.target.value)}
-                    placeholder="Thêm việc cần làm…"
-                    className="min-w-0 flex-1 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 outline-none focus:border-sky-400/60"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!todoDraft.trim()}
-                    className="rounded-md bg-sky-500/20 px-2.5 py-1.5 text-xs font-medium text-sky-100 hover:bg-sky-500/30 disabled:opacity-45"
-                  >
-                    Thêm
-                  </button>
-                </form>
-                <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
-                  {todos.length === 0 ? (
-                    <p className="py-4 text-center text-[11px] text-slate-500">
-                      Chưa có đầu việc cá nhân nào.
-                    </p>
-                  ) : (
-                    todos.map((item) => (
-                      <div
-                        key={item.id}
-                        className="flex items-center gap-2 rounded-md px-1.5 py-1 hover:bg-white/[0.04]"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={item.done}
-                          onChange={() => onToggleTodo(item.id)}
-                          className="h-3.5 w-3.5 accent-sky-400"
-                        />
-                        <span
-                          className={`min-w-0 flex-1 truncate text-xs ${
-                            item.done ? "text-slate-500 line-through" : "text-slate-200"
-                          }`}
-                        >
-                          {item.text}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteTodo(item.id)}
-                          aria-label="Xoá việc"
-                          className="text-xs text-slate-500 hover:text-rose-300"
-                        >
-                          ×
-                        </button>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              {/* Pomodoro Focus Widget */}
-              <div className="flex min-h-[250px] flex-col justify-between gap-3 rounded-xl border border-white/[0.09] bg-[#0b1222]/85 p-3.5">
-                <div>
-                  <h3 className="text-xs font-semibold text-slate-100">Pomodoro & Tập trung</h3>
-                  <p className="text-[11px] text-slate-500">Đồng bộ xuyên suốt cả màn làm việc</p>
-                </div>
-                <div className="text-center font-mono text-4xl font-semibold tracking-tight tabular-nums text-white">
-                  {formatCountdown(timerSeconds)}
-                </div>
-                <div className="flex flex-wrap items-center justify-center gap-1">
-                  {TIMER_PRESETS.map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => onSelectTimerDuration(m)}
-                      className={`rounded-md px-2 py-1 font-mono text-[11px] tabular-nums transition-colors ${
-                        timerDurationMin === m
-                          ? "bg-white/[0.14] text-white"
-                          : "text-slate-400 hover:bg-white/[0.06] hover:text-slate-100"
-                      }`}
-                    >
-                      {`${m}p`}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={onToggleTimer}
-                    className="flex-1 rounded-md border border-sky-400/45 bg-sky-500/20 py-1.5 text-xs font-medium text-white hover:bg-sky-500/30"
-                  >
-                    {timerRunning ? "Tạm dừng" : "Bắt đầu"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onResetTimer}
-                    className="rounded-md border border-white/12 px-3 py-1.5 text-xs text-slate-300 hover:bg-white/[0.08] hover:text-white"
-                  >
-                    Đặt lại
-                  </button>
-                </div>
-              </div>
-
-              {/* Quick Notes Widget */}
-              <div className="flex min-h-[250px] flex-col gap-2 rounded-xl border border-white/[0.09] bg-[#0b1222]/85 p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-semibold text-slate-100">Quick Notes</h3>
-                  <span className="font-mono text-[10px] tabular-nums text-slate-500">
-                    {`${notes.length} ký tự`}
-                  </span>
-                </div>
-                <textarea
-                  value={notes}
-                  onChange={(e) => onChangeNotes(e.target.value)}
-                  placeholder="Ghi chú nhanh spec, checklist review, hoặc câu hỏi cho BA…"
-                  className="min-h-0 flex-1 resize-none rounded-md border border-white/10 bg-white/[0.03] p-2.5 text-xs leading-relaxed text-slate-200 placeholder:text-slate-500 outline-none focus:border-sky-400/60"
-                />
-              </div>
-            </section>
-          </div>
-        </div>
+        <VRDeskOSHomeScreen
+          displayUserName={displayUserName}
+          clockText={clockText}
+          bots={bots}
+          gates={gates}
+          companyTasks={companyTasks}
+          knownThreads={knownThreads}
+          visibleChatCount={visible.length}
+          totalOpenBlockers={totalOpenBlockers}
+          todos={todos}
+          onAddTodo={onAddTodo}
+          onToggleTodo={onToggleTodo}
+          onDeleteTodo={onDeleteTodo}
+          onClearDoneTodos={onClearDoneTodos}
+          notes={notes}
+          onChangeNotes={onChangeNotes}
+          timerSeconds={timerSeconds}
+          timerRunning={timerRunning}
+          timerDurationMin={timerDurationMin}
+          onSelectTimerDuration={onSelectTimerDuration}
+          onToggleTimer={onToggleTimer}
+          onResetTimer={onResetTimer}
+          customWidgetDefs={effectiveCustomDefs}
+          onCreateCustomWidgetDef={handleCreateCustomDef}
+          onUpdateCustomWidgetDef={handleUpdateCustomDef}
+          onDeleteCustomWidgetDef={handleDeleteCustomDef}
+          homeConfig={homeConfig}
+          onChangeHomeConfig={setHomeConfig}
+          onOpenJiraIssue={handleOpenJiraIssue}
+          onOpenAiChat={(bot) =>
+            openPanelWithNotice({
+              id: `ai_${bot.id}`,
+              source: "ai",
+              title: bot.name,
+              botId: bot.id,
+            })
+          }
+          onOpenThreadChat={(th) =>
+            openPanelWithNotice({
+              id: th.jiraKey ? `jira_${th.jiraKey}` : `th_${th.id}`,
+              source: th.jiraKey ? "jira" : "firebase",
+              title: th.title,
+              jiraKey: th.jiraKey || undefined,
+              threadId: th.id,
+              openBlockers: th.openBlockerCount ?? 0,
+            })
+          }
+          onOpenWorkScreen={() => setScreen("work")}
+          onOpenWidgetGallery={onOpenWidgetGallery}
+          onOpenBulkLauncher={onOpenBulkLauncher}
+          onOpenBriefing={onOpenBriefing}
+          onNotify={onNotify}
+        />
       ) : (
         /* Main Work Screen — Dynamic 1..6 Task Chat Grid */
         <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden p-2.5">

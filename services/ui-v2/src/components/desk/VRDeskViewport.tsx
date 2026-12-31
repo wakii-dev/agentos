@@ -106,7 +106,7 @@ import {
   type DeskWidgetType,
 } from "./vrWidgets";
 import { VRDeskOSWorkspace } from "./VRDeskOSWorkspace";
-import { loadDeskViewMode, saveDeskViewMode, type DeskViewMode } from "./vrTaskChatGrid";
+import type { DeskViewMode } from "./vrTaskChatGrid";
 
 type CustomTabId = "display" | "profile" | "props" | "spatial" | "material" | "env";
 type LeftTabId = "inbox" | "bots" | "tasks" | "tickets";
@@ -315,7 +315,7 @@ export interface VRDeskViewportProps {
   onJumpMap: (botId: string) => void;
   onOpenSelfHeal: () => void;
   onOpenDeskSettings?: () => void;
-  onSwitchTo2D: () => void;
+  onSwitchTo2D?: () => void;
 }
 
 export function VRDeskViewport({
@@ -343,7 +343,6 @@ export function VRDeskViewport({
   onJumpMap,
   onOpenSelfHeal,
   onOpenDeskSettings,
-  onSwitchTo2D,
 }: VRDeskViewportProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -445,14 +444,7 @@ export function VRDeskViewport({
   const [todos, setTodos] = useState<DeskTodoItem[]>(() => loadDeskTodos(me.email));
   const [notes, setNotes] = useState<string>(() => loadDeskNotes(me.email));
   const [quickPrompts, setQuickPrompts] = useState<DeskQuickPrompt[]>(() => loadQuickPrompts(me.email));
-  const [deskViewMode, setDeskViewMode] = useState<DeskViewMode>(() => loadDeskViewMode(me.email));
-  const switchDeskViewMode = useCallback(
-    (mode: DeskViewMode) => {
-      setDeskViewMode(mode);
-      saveDeskViewMode(me.email, mode);
-    },
-    [me.email],
-  );
+  const [deskViewMode] = useState<DeskViewMode>("os");
 
   // Inline gate resolution & quick dispatch
   const [resolvingGateId, setResolvingGateId] = useState<string | null>(null);
@@ -1431,6 +1423,13 @@ export function VRDeskViewport({
     [customWidgetDefs.length, handleAddWidget, showToast],
   );
 
+  const handleUpdateCustomWidgetDef = useCallback(
+    (defId: string, updater: (prev: CustomWidgetDefinition) => CustomWidgetDefinition) => {
+      setCustomWidgetDefs((prev) => prev.map((d) => (d.id === defId ? updater(d) : d)));
+    },
+    [],
+  );
+
   const handleDeleteCustomWidgetDef = useCallback(
     (defId: string) => {
       setCustomWidgetDefs((prev) => prev.filter((d) => d.id !== defId));
@@ -1662,10 +1661,11 @@ export function VRDeskViewport({
     };
   }, [botMap, bots, deskState.panels]);
 
-  // Mount Three.js VRDeskController once
+  // Mount Three.js VRDeskController only when not in Desk OS mode
   useEffect(() => {
+    if (deskViewMode === "os") return undefined;
     const el = mountRef.current;
-    if (!el) return;
+    if (!el) return undefined;
     const controller = new VRDeskController(el, {
       onSelectScreen: (slotIndex) => handleSelectScreenRef.current(slotIndex),
       onClickWing: (side) => handleClickWingRef.current(side),
@@ -1682,7 +1682,7 @@ export function VRDeskViewport({
       controller.dispose();
       controllerRef.current = null;
     };
-  }, [me.email]);
+  }, [deskViewMode, me.email]);
 
   useEffect(() => {
     controllerRef.current?.applyCustomConfig(
@@ -2077,35 +2077,6 @@ export function VRDeskViewport({
   const paletteActions = useMemo<PaletteAction[]>(
     () => [
       {
-        id: "act-dispatch",
-        group: "Thao tác",
-        title: "Mở Giao việc nhanh",
-        run: () => {
-          setWorkMode(true);
-          setRightOpen(true);
-          setRightTab("dispatch");
-        },
-      },
-      {
-        id: "act-broadcast",
-        group: "Thao tác",
-        title: "Gửi lệnh hàng loạt tới nhiều agent",
-        run: () => {
-          setBroadcastTargets(bots.map((b) => b.id));
-          setBroadcastOpen(true);
-        },
-      },
-      {
-        id: "act-tools",
-        group: "Thao tác",
-        title: "Mở Tiện ích (Pomodoro, Việc hôm nay, Ghi chú)",
-        run: () => {
-          setWorkMode(true);
-          setRightOpen(true);
-          setRightTab("tools");
-        },
-      },
-      {
         id: "act-widgets",
         group: "Thao tác",
         title: "Mở Kho Widget & Add-ons tùy chỉnh (Alt+W)",
@@ -2132,21 +2103,6 @@ export function VRDeskViewport({
         run: () => setBriefingOpen(true),
       },
       {
-        id: "act-quiet",
-        group: "Chế độ xem",
-        title: vrConfig.quietMode ? "Tắt chế độ im lặng tập trung" : "Bật chế độ im lặng tập trung (M)",
-        run: () => updateConfig({ quietMode: !vrConfig.quietMode }),
-      },
-      {
-        id: "act-freelayout",
-        group: "Chế độ xem",
-        title: vrConfig.freeLayout ? "Chuyển về 3 màn cong cố định" : "Bật kéo thả cửa sổ tự do (L)",
-        run: () => {
-          updateConfig({ freeLayout: !vrConfig.freeLayout });
-          setFocusWin("none");
-        },
-      },
-      {
         id: "act-pomo",
         group: "Thao tác",
         title: "Bắt đầu hẹn giờ tập trung 25 phút",
@@ -2163,90 +2119,11 @@ export function VRDeskViewport({
         title: "Mở Self-Heal watchdog",
         run: onOpenSelfHeal,
       },
-      {
-        id: "act-preset-full",
-        group: "Bố cục",
-        title: "Chế độ Đầy đủ",
-        run: () => applyDisplayPreset("full"),
-      },
-      {
-        id: "act-preset-focus",
-        group: "Bố cục",
-        title: "Chế độ Tập trung",
-        run: () => applyDisplayPreset("focus"),
-      },
-      {
-        id: "act-preset-monitor",
-        group: "Bố cục",
-        title: "Chế độ Giám sát",
-        run: () => applyDisplayPreset("monitor"),
-      },
-      {
-        id: "act-3d",
-        group: "Chế độ xem",
-        title: workMode ? "Ngắm bàn 3D" : "Mở màn làm việc VR",
-        run: () => setWorkMode((v) => !v),
-      },
-      {
-        id: "act-spawn-bot",
-        group: "Đa màn hình",
-        title: "Mở thêm màn hình Agent nổi",
-        run: () => handleSpawnScreen("bot"),
-      },
-      {
-        id: "act-spawn-notes",
-        group: "Đa màn hình",
-        title: "Mở thêm màn hình Ghi chú nổi",
-        run: () => handleSpawnScreen("notes"),
-      },
-      {
-        id: "act-tile-screens",
-        group: "Đa màn hình",
-        title: "Tự động xếp lưới các màn nổi",
-        run: handleTileExtraScreens,
-      },
-      {
-        id: "act-ws-1",
-        group: "Không gian ảo",
-        title: `Chuyển Không gian 1: ${multiScreen.workspaceNames.ws1}`,
-        run: () => switchVirtualWorkspace("ws1"),
-      },
-      {
-        id: "act-ws-2",
-        group: "Không gian ảo",
-        title: `Chuyển Không gian 2: ${multiScreen.workspaceNames.ws2}`,
-        run: () => switchVirtualWorkspace("ws2"),
-      },
-      {
-        id: "act-ws-3",
-        group: "Không gian ảo",
-        title: `Chuyển Không gian 3: ${multiScreen.workspaceNames.ws3}`,
-        run: () => switchVirtualWorkspace("ws3"),
-      },
-      {
-        id: "act-2d",
-        group: "Chế độ xem",
-        title: "Chuyển sang giao diện 2D",
-        run: onSwitchTo2D,
-      },
     ],
     [
-      applyDisplayPreset,
-      bots,
       bulkLauncherOpen,
-      handleSpawnScreen,
-      handleTileExtraScreens,
-      multiScreen.workspaceNames.ws1,
-      multiScreen.workspaceNames.ws2,
-      multiScreen.workspaceNames.ws3,
       onOpenSelfHeal,
-      onSwitchTo2D,
       showToast,
-      switchVirtualWorkspace,
-      updateConfig,
-      vrConfig.freeLayout,
-      vrConfig.quietMode,
-      workMode,
     ],
   );
 
@@ -2977,14 +2854,15 @@ export function VRDeskViewport({
             setTimerRunning(false);
             setTimerSeconds(timerDurationMin * 60);
           }}
-          customWidgetCount={customWidgetDefs.length}
+          customWidgetDefs={customWidgetDefs}
+          onCreateCustomWidgetDef={handleCreateCustomWidgetDef}
+          onUpdateCustomWidgetDef={handleUpdateCustomWidgetDef}
+          onDeleteCustomWidgetDef={handleDeleteCustomWidgetDef}
           onOpenWidgetGallery={() => setWidgetGalleryOpen(true)}
           onOpenBulkLauncher={() => setBulkLauncherOpen(true)}
           onOpenBriefing={() => setBriefingOpen(true)}
           onOpenPalette={() => setPaletteOpen(true)}
           onOpenDeskSettings={onOpenDeskSettings}
-          onSwitchToVR3D={() => switchDeskViewMode("vr3d")}
-          onSwitchTo2D={onSwitchTo2D}
           onNotify={(msg) => showToast(msg)}
         />
       ) : (
@@ -3129,29 +3007,6 @@ export function VRDeskViewport({
               data-testid="vr-open-display-settings"
             >
               Cá nhân
-            </button>
-            <button
-              type="button"
-              onClick={() => switchDeskViewMode("os")}
-              className="whitespace-nowrap shrink-0 rounded-lg border border-sky-400/40 bg-sky-500/14 px-2.5 py-1 text-[11px] font-medium text-sky-100 hover:bg-sky-500/24"
-              data-testid="vr-switch-to-os"
-            >
-              Desk OS
-            </button>
-            <button
-              type="button"
-              onClick={() => setWorkMode((v) => !v)}
-              className="whitespace-nowrap shrink-0 rounded-lg border border-slate-200/14 bg-[#0a0f1c]/90 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-sky-400/45 hover:text-white"
-            >
-              {workMode ? "Bàn 3D" : "Mở UI"}
-            </button>
-            <button
-              type="button"
-              onClick={onSwitchTo2D}
-              className="whitespace-nowrap shrink-0 rounded-lg border border-slate-200/14 bg-[#0a0f1c]/90 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-sky-400/45 hover:text-white"
-              data-testid="vr-switch-to-2d"
-            >
-              2D
             </button>
           </div>
         </header>
@@ -4406,15 +4261,8 @@ export function VRDeskViewport({
           <div className="flex max-w-sm flex-col items-center gap-3 rounded-xl border border-white/15 bg-[#0c1322] p-5 text-center">
             <h2 className="text-sm font-semibold text-slate-100">Mất kết nối đồ họa 3D</h2>
             <p className="text-xs text-slate-300">
-              Trình duyệt tạm ngắt WebGL. Bạn có thể chuyển sang chế độ 2D để tiếp tục làm việc bình thường.
+              Trình duyệt tạm ngắt WebGL. Vui lòng tải lại trang để khôi phục.
             </p>
-            <button
-              type="button"
-              onClick={onSwitchTo2D}
-              className="rounded-lg border border-cyan-400/50 bg-cyan-500/20 px-3 py-1.5 text-xs font-medium text-white hover:bg-cyan-500/30"
-            >
-              Mở Bàn làm việc 2D
-            </button>
           </div>
         </div>
       )}

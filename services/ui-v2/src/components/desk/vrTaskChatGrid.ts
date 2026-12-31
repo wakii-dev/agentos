@@ -139,6 +139,10 @@ function modeStorageKey(userKey?: string | null): string {
   return `agentos.desk_os.mode.v1.${(userKey || "anon").trim().toLowerCase()}`;
 }
 
+function homeDesktopStorageKey(userKey?: string | null): string {
+  return `agentos.desk_os.home.v2.${(userKey || "anon").trim().toLowerCase()}`;
+}
+
 export function loadTaskChatPanels(userKey?: string | null): TaskChatPanelItem[] {
   try {
     const raw = window.localStorage.getItem(panelsStorageKey(userKey));
@@ -186,6 +190,281 @@ export function loadDeskViewMode(userKey?: string | null): DeskViewMode {
 export function saveDeskViewMode(userKey: string | null | undefined, mode: DeskViewMode): void {
   try {
     window.localStorage.setItem(modeStorageKey(userKey), mode);
+  } catch {
+    /* ignore quota errors */
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* macOS Sonoma-style Home Screen Widget Desktop Configuration                */
+/* -------------------------------------------------------------------------- */
+
+export type HomeWidgetSize = "S" | "M" | "L";
+
+export type HomeBuiltInWidgetId =
+  | "jira"
+  | "pomodoro"
+  | "kpi"
+  | "checklist"
+  | "notes"
+  | "sessions";
+
+export type HomeWallpaperId = "sonoma" | "sequoia" | "midnight" | "slate";
+
+export interface HomePinnedWidget {
+  id: string;
+  kind: "builtin" | "custom";
+  builtInId?: HomeBuiltInWidgetId;
+  customDefId?: string;
+  size: HomeWidgetSize;
+}
+
+export interface HomeDesktopConfig {
+  wallpaper: HomeWallpaperId;
+  widgets: HomePinnedWidget[];
+}
+
+export const HOME_WALLPAPERS: Array<{
+  id: HomeWallpaperId;
+  label: string;
+  previewClass: string;
+  backdropClass: string;
+}> = [
+  {
+    id: "sonoma",
+    label: "Sonoma Twilight",
+    previewClass: "from-sky-500/70 via-indigo-900 to-emerald-500/60",
+    backdropClass:
+      "bg-[radial-gradient(ellipse_at_top_left,_rgba(56,189,248,0.18),_transparent_52%),radial-gradient(ellipse_at_bottom_right,_rgba(16,185,129,0.14),_transparent_55%),linear-gradient(180deg,#081020_0%,#050912_100%)]",
+  },
+  {
+    id: "sequoia",
+    label: "Sequoia Night",
+    previewClass: "from-emerald-500/70 via-teal-950 to-amber-500/50",
+    backdropClass:
+      "bg-[radial-gradient(ellipse_at_top_right,_rgba(16,185,129,0.18),_transparent_50%),radial-gradient(ellipse_at_bottom_left,_rgba(245,158,11,0.11),_transparent_55%),linear-gradient(180deg,#061316_0%,#04090c_100%)]",
+  },
+  {
+    id: "midnight",
+    label: "Midnight Studio",
+    previewClass: "from-violet-500/70 via-slate-900 to-blue-600/60",
+    backdropClass:
+      "bg-[radial-gradient(ellipse_at_top,_rgba(139,92,246,0.20),_transparent_54%),radial-gradient(ellipse_at_bottom_right,_rgba(59,130,246,0.14),_transparent_55%),linear-gradient(180deg,#0b0c1c_0%,#05060f_100%)]",
+  },
+  {
+    id: "slate",
+    label: "Graphite Pro",
+    previewClass: "from-slate-500/60 via-slate-900 to-slate-800",
+    backdropClass:
+      "bg-[radial-gradient(ellipse_at_top,_rgba(148,163,184,0.13),_transparent_55%),linear-gradient(180deg,#0a0f18_0%,#06080f_100%)]",
+  },
+];
+
+export const HOME_WIDGET_CATALOG: Array<{
+  builtInId: HomeBuiltInWidgetId;
+  title: string;
+  subtitle: string;
+  defaultSize: HomeWidgetSize;
+  category: string;
+}> = [
+  {
+    builtInId: "jira",
+    title: "Jira Sync (RAI MCP)",
+    subtitle: "Chọn issue để mở thẳng vào lưới Task Chat",
+    defaultSize: "L",
+    category: "Công việc",
+  },
+  {
+    builtInId: "kpi",
+    title: "Chỉ số công việc",
+    subtitle: "Agent chạy, Gate chờ, Task & SLA thời gian thực",
+    defaultSize: "S",
+    category: "Theo dõi",
+  },
+  {
+    builtInId: "pomodoro",
+    title: "Pomodoro & Tập trung",
+    subtitle: "Đồng hồ đếm ngược 25p / 50p đồng bộ cả OS",
+    defaultSize: "S",
+    category: "Tập trung",
+  },
+  {
+    builtInId: "checklist",
+    title: "Checklist hôm nay",
+    subtitle: "Đầu việc cá nhân trong ca làm việc",
+    defaultSize: "M",
+    category: "Ghi nhớ",
+  },
+  {
+    builtInId: "notes",
+    title: "Quick Notes",
+    subtitle: "Ghi chú nhanh spec, câu hỏi BA & lệnh nháp",
+    defaultSize: "M",
+    category: "Ghi nhớ",
+  },
+  {
+    builtInId: "sessions",
+    title: "AI & Luồng Task Chat",
+    subtitle: "Mở nhanh phiên AI hoặc luồng BA ↔ DEV gần đây",
+    defaultSize: "S",
+    category: "Điều phối",
+  },
+];
+
+export const DEFAULT_HOME_DESKTOP_CONFIG: HomeDesktopConfig = {
+  wallpaper: "sonoma",
+  widgets: [
+    { id: "hw_jira", kind: "builtin", builtInId: "jira", size: "L" },
+    { id: "hw_kpi", kind: "builtin", builtInId: "kpi", size: "S" },
+    { id: "hw_checklist", kind: "builtin", builtInId: "checklist", size: "M" },
+    { id: "hw_pomodoro", kind: "builtin", builtInId: "pomodoro", size: "S" },
+    { id: "hw_notes", kind: "builtin", builtInId: "notes", size: "M" },
+  ],
+};
+
+const VALID_WALLPAPERS = new Set<HomeWallpaperId>(HOME_WALLPAPERS.map((w) => w.id));
+const VALID_BUILTINS = new Set<HomeBuiltInWidgetId>(HOME_WIDGET_CATALOG.map((w) => w.builtInId));
+const VALID_SIZES = new Set<HomeWidgetSize>(["S", "M", "L"]);
+
+export function getHomeWidgetSpanClass(size: HomeWidgetSize): string {
+  switch (size) {
+    case "S":
+      return "col-span-12 md:col-span-6 xl:col-span-4";
+    case "L":
+      return "col-span-12 xl:col-span-8";
+    default:
+      return "col-span-12 md:col-span-6 xl:col-span-6";
+  }
+}
+
+export function pinHomeBuiltInWidget(
+  config: HomeDesktopConfig,
+  builtInId: HomeBuiltInWidgetId,
+): HomeDesktopConfig {
+  if (config.widgets.some((w) => w.kind === "builtin" && w.builtInId === builtInId)) {
+    return config;
+  }
+  const meta = HOME_WIDGET_CATALOG.find((item) => item.builtInId === builtInId);
+  return {
+    ...config,
+    widgets: [
+      ...config.widgets,
+      {
+        id: `hw_${builtInId}`,
+        kind: "builtin",
+        builtInId,
+        size: meta?.defaultSize ?? "M",
+      },
+    ],
+  };
+}
+
+export function pinHomeCustomWidget(
+  config: HomeDesktopConfig,
+  customDefId: string,
+  size: HomeWidgetSize = "S",
+): HomeDesktopConfig {
+  if (!customDefId.trim()) return config;
+  if (config.widgets.some((w) => w.kind === "custom" && w.customDefId === customDefId)) {
+    return config;
+  }
+  return {
+    ...config,
+    widgets: [
+      ...config.widgets,
+      {
+        id: `hw_custom_${customDefId}`,
+        kind: "custom",
+        customDefId,
+        size,
+      },
+    ],
+  };
+}
+
+export function removeHomeWidget(config: HomeDesktopConfig, widgetId: string): HomeDesktopConfig {
+  return {
+    ...config,
+    widgets: config.widgets.filter((w) => w.id !== widgetId),
+  };
+}
+
+export function resizeHomeWidget(
+  config: HomeDesktopConfig,
+  widgetId: string,
+  size: HomeWidgetSize,
+): HomeDesktopConfig {
+  return {
+    ...config,
+    widgets: config.widgets.map((w) => (w.id === widgetId ? { ...w, size } : w)),
+  };
+}
+
+export function moveHomeWidget(
+  config: HomeDesktopConfig,
+  widgetId: string,
+  direction: -1 | 1,
+): HomeDesktopConfig {
+  const index = config.widgets.findIndex((w) => w.id === widgetId);
+  if (index === -1) return config;
+  const nextIndex = index + direction;
+  if (nextIndex < 0 || nextIndex >= config.widgets.length) return config;
+  const copy = [...config.widgets];
+  const [item] = copy.splice(index, 1);
+  copy.splice(nextIndex, 0, item);
+  return {
+    ...config,
+    widgets: copy,
+  };
+}
+
+export function setHomeWallpaper(
+  config: HomeDesktopConfig,
+  wallpaper: HomeWallpaperId,
+): HomeDesktopConfig {
+  return {
+    ...config,
+    wallpaper,
+  };
+}
+
+export function loadHomeDesktopConfig(userKey?: string | null): HomeDesktopConfig {
+  try {
+    const raw = window.localStorage.getItem(homeDesktopStorageKey(userKey));
+    if (!raw) return DEFAULT_HOME_DESKTOP_CONFIG;
+    const parsed = JSON.parse(raw) as Partial<HomeDesktopConfig> | null;
+    if (!parsed || typeof parsed !== "object") return DEFAULT_HOME_DESKTOP_CONFIG;
+    const wallpaper: HomeWallpaperId =
+      parsed.wallpaper && VALID_WALLPAPERS.has(parsed.wallpaper) ? parsed.wallpaper : "sonoma";
+    if (!Array.isArray(parsed.widgets)) {
+      return { wallpaper, widgets: DEFAULT_HOME_DESKTOP_CONFIG.widgets };
+    }
+    const seen = new Set<string>();
+    const cleanWidgets: HomePinnedWidget[] = [];
+    for (const item of parsed.widgets) {
+      if (!item || typeof item !== "object" || typeof item.id !== "string") continue;
+      if (seen.has(item.id)) continue;
+      const size: HomeWidgetSize = item.size && VALID_SIZES.has(item.size) ? item.size : "M";
+      if (item.kind === "builtin" && item.builtInId && VALID_BUILTINS.has(item.builtInId)) {
+        seen.add(item.id);
+        cleanWidgets.push({ id: item.id, kind: "builtin", builtInId: item.builtInId, size });
+      } else if (item.kind === "custom" && typeof item.customDefId === "string" && item.customDefId.trim()) {
+        seen.add(item.id);
+        cleanWidgets.push({ id: item.id, kind: "custom", customDefId: item.customDefId, size });
+      }
+    }
+    return { wallpaper, widgets: cleanWidgets };
+  } catch {
+    return DEFAULT_HOME_DESKTOP_CONFIG;
+  }
+}
+
+export function saveHomeDesktopConfig(
+  userKey: string | null | undefined,
+  config: HomeDesktopConfig,
+): void {
+  try {
+    window.localStorage.setItem(homeDesktopStorageKey(userKey), JSON.stringify(config));
   } catch {
     /* ignore quota errors */
   }
