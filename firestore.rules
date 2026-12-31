@@ -141,6 +141,67 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidDeskWorkspaceState(data, userId) {
+      return data.keys().hasAll(['uid', 'homeConfig', 'customWidgets', 'panels', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'homeConfig', 'customWidgets', 'panels', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidUid(data.uid)
+        && data.homeConfig is map
+        && data.homeConfig.keys().hasAll(['wallpaper', 'widgets'])
+        && data.homeConfig.keys().hasOnly(['wallpaper', 'widgets'])
+        && data.homeConfig.wallpaper is string
+        && data.homeConfig.wallpaper in ['sonoma', 'sequoia', 'midnight', 'slate']
+        && data.homeConfig.widgets is list
+        && data.homeConfig.widgets.size() <= 24
+        && (
+          data.homeConfig.widgets.size() == 0
+          || (
+            data.homeConfig.widgets[0] is map
+            && data.homeConfig.widgets[0].id is string
+            && data.homeConfig.widgets[0].id.size() >= 1
+            && data.homeConfig.widgets[0].id.size() <= 64
+            && data.homeConfig.widgets[0].kind is string
+            && data.homeConfig.widgets[0].kind in ['builtin', 'custom']
+            && data.homeConfig.widgets[0].size is string
+            && data.homeConfig.widgets[0].size in ['S', 'M', 'L']
+          )
+        )
+        && data.customWidgets is list
+        && data.customWidgets.size() <= 24
+        && (
+          data.customWidgets.size() == 0
+          || (
+            data.customWidgets[0] is map
+            && data.customWidgets[0].id is string
+            && data.customWidgets[0].id.size() >= 1
+            && data.customWidgets[0].id.size() <= 64
+            && data.customWidgets[0].kind is string
+            && data.customWidgets[0].kind in ['metric_card', 'link_board', 'embed_frame', 'checklist_custom']
+            && data.customWidgets[0].title is string
+            && data.customWidgets[0].title.size() >= 1
+            && data.customWidgets[0].title.size() <= 80
+          )
+        )
+        && data.panels is list
+        && data.panels.size() <= 18
+        && (
+          data.panels.size() == 0
+          || (
+            data.panels[0] is map
+            && data.panels[0].id is string
+            && data.panels[0].id.size() >= 1
+            && data.panels[0].id.size() <= 64
+            && data.panels[0].source is string
+            && data.panels[0].source in ['firebase', 'jira', 'ai']
+            && data.panels[0].title is string
+            && data.panels[0].title.size() >= 1
+            && data.panels[0].title.size() <= 120
+            && data.panels[0].minimized is bool
+          )
+        )
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isThreadMember(threadId) {
       return isSignedIn()
         && exists(/databases/$(database)/documents/threads/$(threadId))
@@ -195,6 +256,26 @@ service cloud.firestore {
             'email', 'updatedAt'
           ]);
         allow delete: if false;
+      }
+
+      match /deskState/{stateId} {
+        allow get: if (isOwner(userId) || isAdmin()) && stateId == 'workspace';
+        allow list: if false;
+        allow create: if isVerifiedOwner(userId)
+          && stateId == 'workspace'
+          && isValidDeskWorkspaceState(request.resource.data, userId)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && stateId == 'workspace'
+          && isValidDeskWorkspaceState(request.resource.data, userId)
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'homeConfig', 'customWidgets', 'panels', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(userId) && stateId == 'workspace';
       }
     }
 

@@ -1,4 +1,11 @@
 import { describe, expect, it } from "vitest";
+import type { BotBubble, PendingGate } from "@/lib/companyTypes";
+import type { BaDevMessage } from "./vrBaDevSync";
+import {
+  sanitizeCustomWidgetsForSync,
+  sanitizeHomeConfigForSync,
+  sanitizePanelsForSync,
+} from "./vrDeskWorkspaceSync";
 import {
   closeTaskChatPanel,
   computeDynamicChatGridSlots,
@@ -7,11 +14,13 @@ import {
   moveHomeWidget,
   openTaskChatPanel,
   partitionTaskChatPanels,
+  pickSessionForTaskPanel,
   pinHomeBuiltInWidget,
   pinHomeCustomWidget,
   removeHomeWidget,
   reorderHomeWidget,
   resizeHomeWidget,
+  resolvePanelGateSuggestion,
   restoreTaskChatPanel,
   sanitizeHomeDesktopConfig,
   sanitizeTaskChatPanels,
@@ -117,6 +126,102 @@ describe("vrTaskChatGrid dynamic 1–6 layout", () => {
       openBlockers: 2,
       minimized: false,
     });
+  });
+
+  it("picks an unclaimed session on the selected bot for each task panel", () => {
+    const bot: BotBubble = {
+      id: "bot-1",
+      name: "Claude Dev",
+      kind: "chat",
+      repo: "agentos",
+      status: "working",
+      sessions: [
+        { sessionId: "sess-a", status: "working", repo: "agentos" },
+        { sessionId: "sess-b", status: "idle", repo: "agentos" },
+      ],
+    };
+    const panels: TaskChatPanelItem[] = [
+      { id: "t1", source: "jira", title: "Task 1", botId: "bot-1", sessionId: "sess-a", minimized: false, lastActiveAt: 1 },
+      { id: "t2", source: "jira", title: "Task 2", botId: "bot-1", minimized: false, lastActiveAt: 2 },
+    ];
+    expect(pickSessionForTaskPanel(bot, panels, "t1")).toBe("sess-a");
+    expect(pickSessionForTaskPanel(bot, panels, "t2")).toBe("sess-b");
+  });
+
+  it("derives a suggested Gate resolution from a BA-resolved question in Team chat", () => {
+    const gate: PendingGate = {
+      gateId: "gate-9",
+      runId: "run-1",
+      taskId: "task-1",
+      question: "Dùng webhook v1 hay v2?",
+      options: ["approve", "reject"],
+      createdAt: null,
+      botId: "bot-1",
+      botName: "Claude Dev",
+    };
+    const messages: BaDevMessage[] = [
+      {
+        id: "qst_1",
+        threadId: "th_1",
+        senderUid: "u1",
+        senderName: "Dev",
+        senderRole: "dev",
+        kind: "question",
+        body: "Gate gate-9 đang chờ chốt với BA:\nDùng webhook v1 hay v2?",
+        severity: "blocker",
+        optionA: "approve",
+        optionB: "reject",
+        resolutionStatus: "resolved",
+        selectedOption: "B",
+        decisionNote: "Chưa đủ quota nên tạm từ chối v2",
+        resolvedByUid: "u2",
+        resolvedByName: "Lan BA",
+      },
+    ];
+    const suggestion = resolvePanelGateSuggestion(gate, messages, "qst_1");
+    expect(suggestion).toEqual({
+      gateId: "gate-9",
+      messageId: "qst_1",
+      resolution: "reject",
+      note: "[BA Lan BA]: Chưa đủ quota nên tạm từ chối v2",
+      decidedBy: "Lan BA",
+      decisionSummary: "reject — Chưa đủ quota nên tạm từ chối v2",
+    });
+  });
+
+  it("sanitizes Home config, custom widgets, and panels safely for Firestore sync", () => {
+    const home = sanitizeHomeConfigForSync({
+      wallpaper: "sequoia",
+      widgets: [{ id: "hw_jira", kind: "builtin", builtInId: "jira", size: "L" }],
+    });
+    expect(home.wallpaper).toBe("sequoia");
+    expect(home.widgets).toHaveLength(1);
+
+    const custom = sanitizeCustomWidgetsForSync([
+      {
+        id: "cw_1",
+        kind: "embed_frame",
+        title: "Board",
+        embedUrl: "javascript:alert(1)",
+      },
+    ]);
+    expect(custom).toHaveLength(1);
+    expect(custom[0].embedUrl).toBeUndefined();
+
+    const panels = sanitizePanelsForSync([
+      {
+        id: "p_1",
+        source: "jira",
+        title: "PAY-10",
+        botId: "bot-1",
+        sessionId: "sess-b",
+        linkedGateId: "gate-9",
+        minimized: false,
+        lastActiveAt: 100,
+      },
+    ]);
+    expect(panels[0].sessionId).toBe("sess-b");
+    expect(panels[0].linkedGateId).toBe("gate-9");
   });
 });
 

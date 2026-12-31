@@ -261,6 +261,42 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "DeskWorkspaceState": {
+      "title": "DeskWorkspaceState",
+      "description": "Per-user synced Desk OS state storing Home layout, custom widget definitions, and open Task Chat panels with bound Orca session and Gate links.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the parent user ID.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "homeConfig": {
+          "type": "object",
+          "description": "Wallpaper selection and pinned Home widgets (max 24)."
+        },
+        "customWidgets": {
+          "type": "array",
+          "description": "User-created custom widget definitions (max 24)."
+        },
+        "panels": {
+          "type": "array",
+          "description": "Open and minimized Task Chat panels (max 18) with session and Gate links."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Workspace document creation server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Latest workspace sync server timestamp."
+        }
+      },
+      "required": ["uid", "homeConfig", "customWidgets", "panels", "createdAt", "updatedAt"]
     }
   },
   "auth": {
@@ -282,6 +318,10 @@
     "/threads/{threadId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/Message" },
       "description": "Append-only chat messages, structured Q&A cards, and locked Decision Log entries scoped to thread members."
+    },
+    "/users/{userId}/deskState/{stateId}": {
+      "schema": { "$ref": "#/entities/DeskWorkspaceState" },
+      "description": "Owner-only synced Desk OS workspace document (homeConfig, customWidgets, panels)."
     }
   }
 }

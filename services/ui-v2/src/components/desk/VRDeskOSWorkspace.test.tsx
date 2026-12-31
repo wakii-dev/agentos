@@ -2,7 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
 import { VRDeskOSWorkspace, type VRDeskOSWorkspaceProps } from "./VRDeskOSWorkspace";
+import type { BaDevMessage } from "./vrBaDevSync";
 import { saveTaskChatPanels, type TaskChatPanelItem } from "./vrTaskChatGrid";
+
+const launchBotMock = vi.hoisted(() => vi.fn(async () => ({ id: "sess-new-77", orcaSessionId: "sess-new-77" })));
+
+vi.mock("@/lib/session", () => ({
+  launchBot: launchBotMock,
+}));
 
 vi.mock("./VRBaDevChatWidgetBody", () => ({
   VRBaDevChatWidgetBody: ({
@@ -53,12 +60,14 @@ vi.mock("./VRJiraSyncWidgetBody", () => ({
 vi.mock("@/components/company/SessionPanel", () => ({
   SessionPanel: ({
     bot,
+    activeSessionIdOverride,
     prefillText,
     gates = [],
     onForwardToTeam,
     onForwardGateToBa,
   }: {
     bot: BotBubble;
+    activeSessionIdOverride?: string | null;
     prefillText?: string;
     gates?: PendingGate[];
     onForwardToTeam?: (payload: { kind: "chat" | "question"; body: string }) => void;
@@ -66,6 +75,9 @@ vi.mock("@/components/company/SessionPanel", () => ({
   }) => (
     <div data-testid="mock-session-panel">
       <span>{bot.name}</span>
+      {activeSessionIdOverride && (
+        <span data-testid="mock-session-id">{activeSessionIdOverride}</span>
+      )}
       {prefillText && <span data-testid="mock-ai-prefill">{prefillText}</span>}
       {onForwardToTeam && (
         <button
@@ -95,6 +107,10 @@ const sampleBot: BotBubble = {
   kind: "chat",
   repo: "agentos",
   status: "working",
+  sessions: [
+    { sessionId: "sess-01", status: "working", repo: "agentos" },
+    { sessionId: "sess-02", status: "idle", repo: "agentos" },
+  ],
 };
 
 const sampleGate: PendingGate = {
@@ -329,5 +345,69 @@ describe("VRDeskOSWorkspace", () => {
     expect(panel.getAttribute("data-active-tab")).toBe("team");
     expect(within(panel).getByTestId("mock-badev-prefill").textContent).toContain("question:");
     expect(within(panel).getByTestId("mock-badev-prefill").textContent).toContain("Duyệt deploy?");
+  });
+
+  it("binds dedicated sessions per task and shows BA-resolved Gate confirmation in AI Bot tab", async () => {
+    const onResolveGate = vi.fn(async () => {});
+    const resolvedBaMsg: BaDevMessage = {
+      id: "qst-ba-1",
+      threadId: "th-88",
+      senderUid: "u-dev",
+      senderName: "Dev",
+      senderRole: "dev",
+      kind: "question",
+      body: "Gate gate-1 đang chờ chốt với BA:\nDuyệt deploy?",
+      severity: "blocker",
+      optionA: "approve",
+      optionB: "reject",
+      resolutionStatus: "resolved",
+      selectedOption: "A",
+      decisionNote: "OK deploy lên staging",
+      resolvedByUid: "u-ba",
+      resolvedByName: "Minh BA",
+    };
+
+    saveTaskChatPanels("dev@example.com", [
+      makePanel(1, {
+        jiraKey: "PAY-88",
+        botId: "bot-alpha",
+        sessionId: "sess-01",
+        threadId: "th-88",
+        linkedGateId: "gate-1",
+        linkedGateQuestionId: "qst-ba-1",
+        activeTab: "ai",
+      }),
+      makePanel(2, {
+        jiraKey: "PAY-89",
+        botId: "bot-alpha",
+        activeTab: "ai",
+      }),
+    ]);
+
+    render(
+      <VRDeskOSWorkspace
+        {...makeProps({
+          onResolveGate,
+          teamMessagesOverride: { "th-88": [resolvedBaMsg] },
+        })}
+      />,
+    );
+
+    const panel1 = screen.getByTestId("desk-os-panel-tc_1");
+    const panel2 = screen.getByTestId("desk-os-panel-tc_2");
+    expect(within(panel1).getByTestId("mock-session-id").textContent).toBe("sess-01");
+    expect(within(panel2).getByTestId("mock-session-id").textContent).toBe("sess-02");
+
+    // Gate suggestion card appears in AI tab and resolves on confirmation click
+    expect(screen.getByTestId("desk-os-gate-suggestion-tc_1-gate-1")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("desk-os-gate-suggestion-confirm-tc_1-gate-1"));
+    expect(onResolveGate).toHaveBeenCalledWith(sampleGate, "approve", "[BA Minh BA]: OK deploy lên staging");
+
+    // Creating a dedicated session binds new session ID to panel 2
+    fireEvent.click(screen.getByTestId("desk-os-panel-new-session-tc_2"));
+    await vi.waitFor(() => {
+      expect(within(panel2).getByTestId("mock-session-id").textContent).toBe("sess-new-77");
+    });
+    expect(launchBotMock).toHaveBeenCalledTimes(1);
   });
 });

@@ -66,6 +66,7 @@ export interface VRBaDevChatWidgetBodyProps {
   onThreadCreated?: (threadId: string, title: string, jiraKey: string) => void;
   onSendContextToCenter?: (prompt: string, thread: BaDevThread) => void;
   onForwardToAi?: (prompt: string, thread: BaDevThread | null, message: BaDevMessage) => void;
+  onQuestionSubmitted?: (thread: BaDevThread, messageId: string, body: string) => void;
   onSummaryChange?: (summary: BaDevDeskSummary) => void;
 }
 
@@ -168,6 +169,7 @@ function VRBaDevChatInner({
   onThreadCreated,
   onSendContextToCenter,
   onForwardToAi,
+  onQuestionSubmitted,
   onSummaryChange,
 }: VRBaDevChatWidgetBodyProps) {
   const [authReady, setAuthReady] = useState(false);
@@ -521,17 +523,19 @@ function VRBaDevChatInner({
       if (composerKind === "chat") {
         await sendBaDevChatMessage({ thread: activeThread, user, profile, body: draft });
       } else if (composerKind === "question") {
-        await sendBaDevQuestion({
+        const sentBody = draft;
+        const msgId = await sendBaDevQuestion({
           thread: activeThread,
           user,
           profile,
-          body: draft,
+          body: sentBody,
           severity,
           optionA,
           optionB,
         });
         setOptionA("");
         setOptionB("");
+        onQuestionSubmitted?.(activeThread, msgId, sentBody);
       } else {
         await sendBaDevDecision({
           thread: activeThread,

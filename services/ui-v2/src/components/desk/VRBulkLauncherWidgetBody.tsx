@@ -8,6 +8,7 @@ import {
   type BulkRunSummary,
   type BulkTargetPreset,
 } from "./vrBulkLauncher";
+import { planBatchAutoAssignment } from "@/lib/taskAutoAssign";
 
 interface VRBulkLauncherWidgetBodyProps {
   bots: BotBubble[];
@@ -140,6 +141,28 @@ export function VRBulkLauncherWidgetBody({
     }
   };
 
+  const runAutoAssignQueued = async () => {
+    if (busy || !onTaskAction || counts.queuedTasks.length === 0 || bots.length === 0) return;
+    setBusy(true);
+    try {
+      const plan = planBatchAutoAssignment(counts.queuedTasks, bots, companyTasks);
+      const summary = await executeBulkTargets(
+        "Phân công bot",
+        plan,
+        (p) => ({
+          id: p.task.taskId,
+          label: `${p.task.title || p.task.taskId} → ${p.recommendation.bot.name}`,
+        }),
+        async (p) => {
+          await onTaskAction("force", { ...p.task, botId: p.recommendation.bot.id });
+        },
+      );
+      finalize(summary);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleDispatch = async (e: FormEvent) => {
     e.preventDefault();
     const prompt = command.trim();
@@ -236,6 +259,15 @@ export function VRBulkLauncherWidgetBody({
           {confirmAction === "cancel_queued"
             ? "Confirm cancel?"
             : `Cancel queue (${counts.queuedTasks.length})`}
+        </button>
+        <button
+          type="button"
+          disabled={busy || !onTaskAction || counts.queuedTasks.length === 0 || bots.length === 0}
+          onClick={() => void runAutoAssignQueued()}
+          data-testid="bulk-widget-auto-assign"
+          className="rounded-lg border border-cyan-400/40 bg-cyan-500/18 px-2 py-1.5 font-medium text-cyan-100 hover:bg-cyan-500/28 disabled:opacity-40"
+        >
+          {`⚡ Phân công bot (${counts.queuedTasks.length})`}
         </button>
       </div>
 

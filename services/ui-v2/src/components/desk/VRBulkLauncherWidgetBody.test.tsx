@@ -80,6 +80,16 @@ describe("VRBulkLauncherWidgetBody", () => {
         title: "Sync status",
       });
     });
+
+    // Bulk auto-assign queued tasks based on expertise and load
+    fireEvent.click(screen.getByTestId("bulk-widget-auto-assign"));
+    await waitFor(() => {
+      expect(onTaskAction).toHaveBeenCalledWith(
+        "force",
+        expect.objectContaining({ taskId: "t2", botId: expect.any(String) }),
+      );
+    });
+
     expect(screen.getByTestId("bulk-widget-last-summary").textContent).toContain("1/1 OK");
   });
 });

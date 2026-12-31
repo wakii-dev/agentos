@@ -9,6 +9,7 @@
 6. **Immutable Audit Trail (Decision Log):** Messages cannot be deleted (`allow delete: if false;`). Chat and Decision messages cannot be updated. Only an `open` `question` card may transition **once** to `resolved` by a verified thread member, locking `resolutionStatus`, `selectedOption`, `decisionNote`, `resolvedByUid`, `resolvedByName`, and `updatedAt`. All other fields are immutable.
 7. **Server Timestamps & Bounded Deltas:** All `createdAt` / `updatedAt` must equal `request.time`. On non-owner thread updates, `openBlockerCount` may change by at most ±1 and `decisionCount` by 0 or +1.
 8. **Strict Schema Enforcement:** Every create and update invokes standalone `isValid*()` helpers validating `hasAll`, `hasOnly`, exact types, enum values, regex patterns, and length limits matching `firebase-blueprint.json`.
+9. **Owner-Only Desk OS Sync (`/users/{userId}/deskState/workspace`):** Only the verified owner (`request.auth.uid == userId && email_verified == true`) or admin may read (`get`), create, update, or delete the singleton `workspace` doc. `allow list: if false;`, `uid` and `createdAt` are immutable, `homeConfig.widgets <= 24`, `customWidgets <= 24`, `panels <= 18`.
 
 ## 2. Dirty Dozen Attack Payloads (Rule Audit Targets)
 1. Unauthenticated read/list of `/threads` or `/users`.
@@ -23,3 +24,4 @@
 10. Re-opening or modifying an already `resolved` Q&A card or editing a `chat`/`decision` message body.
 11. Attempting to delete messages from the Decision Log.
 12. Passing client-forged `createdAt`/`updatedAt` timestamps instead of `request.time` or inflating `openBlockerCount` by +100.
+13. Writing `/users/{otherUid}/deskState/workspace`, using an arbitrary `stateId != 'workspace'`, listing `deskState`, or exceeding bounded `homeConfig.widgets` / `customWidgets` / `panels` limits.
