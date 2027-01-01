@@ -1,4 +1,4 @@
-import { GRID_SNAP_PX, snapToGrid } from "./vrDeskTools";
+export type ResizeEdge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 
 export interface SpatialRect {
   x: number;
@@ -7,226 +7,182 @@ export interface SpatialRect {
   height: number;
 }
 
-export type ResizeEdge = "se" | "e" | "s" | "w" | "sw";
-
-export interface AlignmentGuide {
-  orientation: "v" | "h";
+export interface SnapGuide {
+  orientation: "vertical" | "horizontal";
   pos: number;
   start: number;
   end: number;
-  kind: "edge" | "center" | "gap";
 }
 
 export interface SnapResult {
   rect: SpatialRect;
-  guides: AlignmentGuide[];
-  snappedX: boolean;
-  snappedY: boolean;
+  guides: SnapGuide[];
   modeLabel?: string;
 }
 
-export interface SnapOptions {
-  snapEnabled: boolean;
+export interface MoveSnapOptions {
+  snapEnabled?: boolean;
   bypassSnap?: boolean;
-  gridSize?: number;
+  minVisibleTop?: number;
   threshold?: number;
-  gap?: number;
-  bottomReserve?: number;
+}
+
+export interface ResizeSnapOptions {
+  snapEnabled?: boolean;
+  bypassSnap?: boolean;
   minWidth?: number;
   minHeight?: number;
-  minVisibleTop?: number;
+  threshold?: number;
 }
 
-interface AxisTarget {
-  pos: number;
-  start: number;
-  end: number;
-  kind: "edge" | "center" | "gap";
-}
+const DEFAULT_SNAP_THRESHOLD = 8;
 
-function collectVerticalTargets(stageW: number, stageH: number, others: SpatialRect[], gap: number): AxisTarget[] {
-  const targets: AxisTarget[] = [
-    { pos: 0, start: 0, end: stageH, kind: "edge" },
-    { pos: gap, start: 0, end: stageH, kind: "edge" },
-    { pos: Math.round(stageW / 2), start: 0, end: stageH, kind: "center" },
-    { pos: stageW - gap, start: 0, end: stageH, kind: "edge" },
-    { pos: stageW, start: 0, end: stageH, kind: "edge" },
-  ];
-  for (const r of others) {
-    const start = Math.max(0, r.y);
-    const end = Math.min(stageH, r.y + r.height);
-    targets.push(
-      { pos: r.x, start, end, kind: "edge" },
-      { pos: r.x + r.width, start, end, kind: "edge" },
-      { pos: Math.round(r.x + r.width / 2), start, end, kind: "center" },
-      { pos: r.x + r.width + gap, start, end, kind: "gap" },
-      { pos: r.x - gap, start, end, kind: "gap" },
-    );
-  }
-  return targets;
-}
+export function createRafScheduler() {
+  let rafId: number | null = null;
+  let pendingFn: (() => void) | null = null;
 
-function collectHorizontalTargets(stageW: number, usableH: number, others: SpatialRect[], gap: number): AxisTarget[] {
-  const targets: AxisTarget[] = [
-    { pos: 0, start: 0, end: stageW, kind: "edge" },
-    { pos: gap, start: 0, end: stageW, kind: "edge" },
-    { pos: Math.round(usableH / 2), start: 0, end: stageW, kind: "center" },
-    { pos: usableH - gap, start: 0, end: stageW, kind: "edge" },
-    { pos: usableH, start: 0, end: stageW, kind: "edge" },
-  ];
-  for (const r of others) {
-    const start = Math.max(0, r.x);
-    const end = Math.min(stageW, r.x + r.width);
-    targets.push(
-      { pos: r.y, start, end, kind: "edge" },
-      { pos: r.y + r.height, start, end, kind: "edge" },
-      { pos: Math.round(r.y + r.height / 2), start, end, kind: "center" },
-      { pos: r.y + r.height + gap, start, end, kind: "gap" },
-      { pos: r.y - gap, start, end, kind: "gap" },
-    );
-  }
-  return targets;
-}
-
-function findBestSnap(
-  candidates: Array<{ value: number; applyOffset: (targetPos: number) => number }>,
-  targets: AxisTarget[],
-  threshold: number,
-): { snappedPos: number; appliedValue: number; target: AxisTarget } | null {
-  let best: { dist: number; snappedPos: number; appliedValue: number; target: AxisTarget } | null = null;
-  for (const c of candidates) {
-    for (const t of targets) {
-      const dist = Math.abs(c.value - t.pos);
-      if (dist <= threshold && (!best || dist < best.dist)) {
-        best = {
-          dist,
-          snappedPos: t.pos,
-          appliedValue: c.applyOffset(t.pos),
-          target: t,
-        };
-      }
+  const schedule = (fn: () => void) => {
+    pendingFn = fn;
+    if (rafId !== null) return;
+    if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        const next = pendingFn;
+        pendingFn = null;
+        next?.();
+      });
+    } else {
+      const next = pendingFn;
+      pendingFn = null;
+      next?.();
     }
-  }
-  return best;
+  };
+
+  const flush = () => {
+    if (rafId !== null && typeof window !== "undefined" && typeof window.cancelAnimationFrame === "function") {
+      window.cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    const next = pendingFn;
+    pendingFn = null;
+    next?.();
+  };
+
+  const cancel = () => {
+    if (rafId !== null && typeof window !== "undefined" && typeof window.cancelAnimationFrame === "function") {
+      window.cancelAnimationFrame(rafId);
+    }
+    rafId = null;
+    pendingFn = null;
+  };
+
+  return { schedule, flush, cancel };
 }
 
-function kindToLabel(kind?: "edge" | "center" | "gap"): string | undefined {
-  if (kind === "center") return "Căn giữa";
-  if (kind === "gap") return "Cách đều 16px";
-  if (kind === "edge") return "Căn cạnh";
-  return undefined;
+function clampMoveRect(
+  rect: SpatialRect,
+  stageW: number,
+  stageH: number,
+  minVisibleTop: number,
+): SpatialRect {
+  const w = Math.max(40, Math.min(Math.round(rect.width), Math.max(40, stageW)));
+  const h = Math.max(40, Math.min(Math.round(rect.height), Math.max(40, stageH)));
+  const maxX = Math.max(0, stageW - w);
+  const maxY = Math.max(minVisibleTop, stageH - h);
+  return {
+    x: Math.round(Math.max(0, Math.min(maxX, rect.x))),
+    y: Math.round(Math.max(minVisibleTop, Math.min(maxY, rect.y))),
+    width: w,
+    height: h,
+  };
 }
 
 export function computeSnappedMoveRect(
-  candidate: SpatialRect,
-  stageWidth: number,
-  stageHeight: number,
-  otherRects: SpatialRect[],
-  opts: SnapOptions,
+  rect: SpatialRect,
+  stageW: number,
+  stageH: number,
+  others: SpatialRect[],
+  opts: MoveSnapOptions = {},
 ): SnapResult {
-  const grid = opts.gridSize ?? GRID_SNAP_PX;
-  const threshold = opts.threshold ?? 10;
-  const gap = opts.gap ?? GRID_SNAP_PX;
-  const bottomReserve = opts.bottomReserve ?? 68;
-  const minVisibleTop = opts.minVisibleTop ?? 80;
-  const safeW = Math.max(320, stageWidth);
-  const usableH = Math.max(300, stageHeight - bottomReserve);
-
-  const clampX = (x: number) => Math.max(0, Math.min(Math.max(0, safeW - candidate.width), x));
-  const clampY = (y: number) => Math.max(0, Math.min(Math.max(0, usableH - minVisibleTop), y));
+  const minVisibleTop = opts.minVisibleTop ?? 0;
+  const threshold = opts.threshold ?? DEFAULT_SNAP_THRESHOLD;
+  const clamped = clampMoveRect(rect, stageW, stageH, minVisibleTop);
 
   if (!opts.snapEnabled || opts.bypassSnap) {
     return {
-      rect: {
-        x: Math.round(clampX(candidate.x)),
-        y: Math.round(clampY(candidate.y)),
-        width: Math.round(candidate.width),
-        height: Math.round(candidate.height),
-      },
+      rect: clamped,
       guides: [],
-      snappedX: false,
-      snappedY: false,
-      modeLabel: opts.bypassSnap ? "Tự do (Alt)" : undefined,
+      modeLabel: opts.bypassSnap ? "Free" : undefined,
     };
   }
 
-  const guides: AlignmentGuide[] = [];
-  let nextX = clampX(candidate.x);
-  let nextY = clampY(candidate.y);
-  let snappedX = false;
-  let snappedY = false;
-  let xKind: AlignmentGuide["kind"] | undefined;
-  let yKind: AlignmentGuide["kind"] | undefined;
+  let nextX = clamped.x;
+  let nextY = clamped.y;
+  const guides: SnapGuide[] = [];
 
-  const vTargets = collectVerticalTargets(safeW, usableH, otherRects, gap);
-  const bestX = findBestSnap(
-    [
-      { value: nextX, applyOffset: (p) => p },
-      { value: nextX + candidate.width, applyOffset: (p) => p - candidate.width },
-      { value: nextX + candidate.width / 2, applyOffset: (p) => p - candidate.width / 2 },
-    ],
-    vTargets,
-    threshold,
-  );
+  const xTargets: Array<{ pos: number; start: number; end: number }> = [
+    { pos: 0, start: 0, end: stageH },
+    { pos: Math.round(stageW / 2), start: 0, end: stageH },
+    { pos: stageW, start: 0, end: stageH },
+  ];
+  const yTargets: Array<{ pos: number; start: number; end: number }> = [
+    { pos: minVisibleTop, start: 0, end: stageW },
+    { pos: Math.round(stageH / 2), start: 0, end: stageW },
+    { pos: stageH, start: 0, end: stageW },
+  ];
 
-  if (bestX) {
-    const clamped = clampX(bestX.appliedValue);
-    if (Math.abs(clamped - bestX.appliedValue) < 1) {
-      nextX = Math.round(clamped);
-      snappedX = true;
-      xKind = bestX.target.kind;
-      guides.push({
-        orientation: "v",
-        pos: bestX.snappedPos,
-        start: Math.min(bestX.target.start, nextY),
-        end: Math.max(bestX.target.end, nextY + candidate.height),
-        kind: bestX.target.kind,
-      });
-    }
-  } else {
-    nextX = Math.round(clampX(snapToGrid(nextX, true, grid)));
+  for (const o of others) {
+    const startY = Math.min(clamped.y, o.y);
+    const endY = Math.max(clamped.y + clamped.height, o.y + o.height);
+    xTargets.push({ pos: o.x, start: startY, end: endY });
+    xTargets.push({ pos: o.x + o.width, start: startY, end: endY });
+    xTargets.push({ pos: o.x + Math.round(o.width / 2), start: startY, end: endY });
+
+    const startX = Math.min(clamped.x, o.x);
+    const endX = Math.max(clamped.x + clamped.width, o.x + o.width);
+    yTargets.push({ pos: o.y, start: startX, end: endX });
+    yTargets.push({ pos: o.y + o.height, start: startX, end: endX });
+    yTargets.push({ pos: o.y + Math.round(o.height / 2), start: startX, end: endX });
   }
 
-  const hTargets = collectHorizontalTargets(safeW, usableH, otherRects, gap);
-  const bestY = findBestSnap(
-    [
-      { value: nextY, applyOffset: (p) => p },
-      { value: nextY + candidate.height, applyOffset: (p) => p - candidate.height },
-      { value: nextY + candidate.height / 2, applyOffset: (p) => p - candidate.height / 2 },
-    ],
-    hTargets,
-    threshold,
-  );
-
-  if (bestY) {
-    const clamped = clampY(bestY.appliedValue);
-    if (Math.abs(clamped - bestY.appliedValue) < 1) {
-      nextY = Math.round(clamped);
-      snappedY = true;
-      yKind = bestY.target.kind;
-      guides.push({
-        orientation: "h",
-        pos: bestY.snappedPos,
-        start: Math.min(bestY.target.start, nextX),
-        end: Math.max(bestY.target.end, nextX + candidate.width),
-        kind: bestY.target.kind,
-      });
+  // Vertical alignment (left edge, center, right edge)
+  let bestDx = threshold + 1;
+  let bestXGuide: SnapGuide | null = null;
+  for (const tgt of xTargets) {
+    for (const anchor of [clamped.x, clamped.x + Math.round(clamped.width / 2), clamped.x + clamped.width]) {
+      const diff = tgt.pos - anchor;
+      if (Math.abs(diff) <= threshold && Math.abs(diff) < Math.abs(bestDx)) {
+        bestDx = diff;
+        bestXGuide = { orientation: "vertical", pos: tgt.pos, start: tgt.start, end: tgt.end };
+      }
     }
-  } else {
-    nextY = Math.round(clampY(snapToGrid(nextY, true, grid)));
+  }
+  if (bestXGuide) {
+    nextX = clamped.x + bestDx;
+    guides.push(bestXGuide);
+  }
+
+  // Horizontal alignment (top edge, center, bottom edge)
+  let bestDy = threshold + 1;
+  let bestYGuide: SnapGuide | null = null;
+  for (const tgt of yTargets) {
+    for (const anchor of [clamped.y, clamped.y + Math.round(clamped.height / 2), clamped.y + clamped.height]) {
+      const diff = tgt.pos - anchor;
+      if (Math.abs(diff) <= threshold && Math.abs(diff) < Math.abs(bestDy)) {
+        bestDy = diff;
+        bestYGuide = { orientation: "horizontal", pos: tgt.pos, start: tgt.start, end: tgt.end };
+      }
+    }
+  }
+  if (bestYGuide) {
+    nextY = clamped.y + bestDy;
+    guides.push(bestYGuide);
   }
 
   return {
-    rect: {
-      x: nextX,
-      y: nextY,
-      width: Math.round(candidate.width),
-      height: Math.round(candidate.height),
-    },
+    rect: clampMoveRect({ ...clamped, x: nextX, y: nextY }, stageW, stageH, minVisibleTop),
     guides,
-    snappedX,
-    snappedY,
-    modeLabel: kindToLabel(xKind ?? yKind) ?? "Bắt lưới 16px",
+    modeLabel: guides.length > 0 ? "Snap" : undefined,
   };
 }
 
@@ -235,176 +191,108 @@ export function computeSnappedResizeRect(
   dx: number,
   dy: number,
   edge: ResizeEdge,
-  stageWidth: number,
-  stageHeight: number,
-  otherRects: SpatialRect[],
-  opts: SnapOptions,
+  stageW: number,
+  stageH: number,
+  others: SpatialRect[],
+  opts: ResizeSnapOptions = {},
 ): SnapResult {
-  const grid = opts.gridSize ?? GRID_SNAP_PX;
-  const threshold = opts.threshold ?? 10;
-  const gap = opts.gap ?? GRID_SNAP_PX;
-  const bottomReserve = opts.bottomReserve ?? 68;
-  const safeW = Math.max(320, stageWidth);
-  const usableH = Math.max(300, stageHeight - bottomReserve);
-  const minW = Math.min(opts.minWidth ?? 260, safeW - 16);
-  const minH = Math.min(opts.minHeight ?? 210, usableH - 16);
+  const minW = Math.max(80, opts.minWidth ?? 160);
+  const minH = Math.max(60, opts.minHeight ?? 120);
+  const threshold = opts.threshold ?? DEFAULT_SNAP_THRESHOLD;
 
-  const resizeRight = edge === "e" || edge === "se";
-  const resizeLeft = edge === "w" || edge === "sw";
-  const resizeBottom = edge === "s" || edge === "se" || edge === "sw";
-
-  let x = origin.x;
-  let y = origin.y;
+  let left = origin.x;
+  let top = origin.y;
   let right = origin.x + origin.width;
   let bottom = origin.y + origin.height;
 
-  const guides: AlignmentGuide[] = [];
-  let snappedX = false;
-  let snappedY = false;
-  let labelKind: AlignmentGuide["kind"] | undefined;
-  const shouldSnap = opts.snapEnabled && !opts.bypassSnap;
+  const hasW = edge.includes("w");
+  const hasE = edge.includes("e");
+  const hasN = edge.includes("n");
+  const hasS = edge.includes("s");
 
-  if (resizeRight) {
-    right = Math.max(origin.x + minW, Math.min(safeW, origin.x + origin.width + dx));
-    if (shouldSnap) {
-      const vTargets = collectVerticalTargets(safeW, usableH, otherRects, gap);
-      const hit = findBestSnap([{ value: right, applyOffset: (p) => p }], vTargets, threshold);
-      if (hit && hit.appliedValue >= origin.x + minW && hit.appliedValue <= safeW) {
-        right = hit.appliedValue;
-        snappedX = true;
-        labelKind = hit.target.kind;
-        guides.push({
-          orientation: "v",
-          pos: hit.snappedPos,
-          start: Math.min(hit.target.start, origin.y),
-          end: Math.max(hit.target.end, origin.y + origin.height),
-          kind: hit.target.kind,
-        });
-      } else {
-        const snappedW = snapToGrid(right - origin.x, true, grid);
-        right = Math.max(origin.x + minW, Math.min(safeW, origin.x + snappedW));
-      }
-    }
+  if (hasW) {
+    left = Math.min(right - minW, Math.max(0, origin.x + dx));
+  }
+  if (hasE) {
+    right = Math.max(left + minW, Math.min(stageW, origin.x + origin.width + dx));
+  }
+  if (hasN) {
+    top = Math.min(bottom - minH, Math.max(0, origin.y + dy));
+  }
+  if (hasS) {
+    bottom = Math.max(top + minH, Math.min(stageH, origin.y + origin.height + dy));
   }
 
-  if (resizeLeft) {
-    const fixedRight = origin.x + origin.width;
-    x = Math.max(0, Math.min(fixedRight - minW, origin.x + dx));
-    if (shouldSnap) {
-      const vTargets = collectVerticalTargets(safeW, usableH, otherRects, gap);
-      const hit = findBestSnap([{ value: x, applyOffset: (p) => p }], vTargets, threshold);
-      if (hit && hit.appliedValue >= 0 && hit.appliedValue <= fixedRight - minW) {
-        x = hit.appliedValue;
-        snappedX = true;
-        labelKind = hit.target.kind;
-        guides.push({
-          orientation: "v",
-          pos: hit.snappedPos,
-          start: Math.min(hit.target.start, origin.y),
-          end: Math.max(hit.target.end, origin.y + origin.height),
-          kind: hit.target.kind,
-        });
-      } else {
-        const snappedX = snapToGrid(x, true, grid);
-        x = Math.max(0, Math.min(fixedRight - minW, snappedX));
+  const guides: SnapGuide[] = [];
+  if (opts.snapEnabled && !opts.bypassSnap) {
+    const xEdges = [0, stageW, ...others.flatMap((o) => [o.x, o.x + o.width])];
+    const yEdges = [0, stageH, ...others.flatMap((o) => [o.y, o.y + o.height])];
+
+    if (hasE) {
+      const snap = xEdges.find((target) => Math.abs(target - right) <= threshold && target - left >= minW);
+      if (snap !== undefined) {
+        right = snap;
+        guides.push({ orientation: "vertical", pos: snap, start: 0, end: stageH });
+      }
+    } else if (hasW) {
+      const snap = xEdges.find((target) => Math.abs(target - left) <= threshold && right - target >= minW);
+      if (snap !== undefined) {
+        left = snap;
+        guides.push({ orientation: "vertical", pos: snap, start: 0, end: stageH });
       }
     }
-    right = fixedRight;
-  }
 
-  if (resizeBottom) {
-    bottom = Math.max(origin.y + minH, Math.min(usableH, origin.y + origin.height + dy));
-    if (shouldSnap) {
-      const hTargets = collectHorizontalTargets(safeW, usableH, otherRects, gap);
-      const hit = findBestSnap([{ value: bottom, applyOffset: (p) => p }], hTargets, threshold);
-      if (hit && hit.appliedValue >= origin.y + minH && hit.appliedValue <= usableH) {
-        bottom = hit.appliedValue;
-        snappedY = true;
-        labelKind = labelKind ?? hit.target.kind;
-        guides.push({
-          orientation: "h",
-          pos: hit.snappedPos,
-          start: Math.min(hit.target.start, x),
-          end: Math.max(hit.target.end, right),
-          kind: hit.target.kind,
-        });
-      } else {
-        const snappedH = snapToGrid(bottom - origin.y, true, grid);
-        bottom = Math.max(origin.y + minH, Math.min(usableH, origin.y + snappedH));
+    if (hasS) {
+      const snap = yEdges.find((target) => Math.abs(target - bottom) <= threshold && target - top >= minH);
+      if (snap !== undefined) {
+        bottom = snap;
+        guides.push({ orientation: "horizontal", pos: snap, start: 0, end: stageW });
+      }
+    } else if (hasN) {
+      const snap = yEdges.find((target) => Math.abs(target - top) <= threshold && bottom - target >= minH);
+      if (snap !== undefined) {
+        top = snap;
+        guides.push({ orientation: "horizontal", pos: snap, start: 0, end: stageW });
       }
     }
   }
 
   return {
     rect: {
-      x: Math.round(x),
-      y: Math.round(y),
-      width: Math.round(right - x),
-      height: Math.round(bottom - y),
+      x: Math.round(left),
+      y: Math.round(top),
+      width: Math.max(minW, Math.round(right - left)),
+      height: Math.max(minH, Math.round(bottom - top)),
     },
     guides,
-    snappedX,
-    snappedY,
-    modeLabel: opts.bypassSnap ? "Tự do (Alt)" : kindToLabel(labelKind) ?? (opts.snapEnabled ? "Bắt lưới 16px" : undefined),
+    modeLabel: opts.bypassSnap ? "Free" : guides.length > 0 ? "Snap" : undefined,
   };
 }
 
-export function createRafScheduler() {
-  let rafId: number | null = null;
-  let pending: (() => void) | null = null;
-
-  return {
-    schedule(fn: () => void) {
-      pending = fn;
-      if (rafId !== null) return;
-      if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
-        rafId = window.requestAnimationFrame(() => {
-          rafId = null;
-          const run = pending;
-          pending = null;
-          run?.();
-        });
-      } else {
-        const run = pending;
-        pending = null;
-        run?.();
-      }
-    },
-    flush() {
-      if (rafId !== null && typeof window !== "undefined" && typeof window.cancelAnimationFrame === "function") {
-        window.cancelAnimationFrame(rafId);
-      }
-      rafId = null;
-      const run = pending;
-      pending = null;
-      run?.();
-    },
-    cancel() {
-      if (rafId !== null && typeof window !== "undefined" && typeof window.cancelAnimationFrame === "function") {
-        window.cancelAnimationFrame(rafId);
-      }
-      rafId = null;
-      pending = null;
-    },
-  };
-}
-
-export function renderGuidesIntoContainer(container: HTMLElement | null, guides: AlignmentGuide[]): void {
+export function renderGuidesIntoContainer(container: HTMLElement | null, guides: SnapGuide[]): void {
   if (!container) return;
-  while (container.firstChild) container.removeChild(container.firstChild);
-  for (const g of guides) {
-    const line = document.createElement("div");
-    if (g.orientation === "v") {
-      line.className = `vr-snap-guide-v is-${g.kind}`;
-      line.style.left = `${Math.round(g.pos)}px`;
-      line.style.top = `${Math.round(Math.max(0, g.start))}px`;
-      line.style.height = `${Math.max(12, Math.round(g.end - g.start))}px`;
-    } else {
-      line.className = `vr-snap-guide-h is-${g.kind}`;
-      line.style.top = `${Math.round(g.pos)}px`;
-      line.style.left = `${Math.round(Math.max(0, g.start))}px`;
-      line.style.width = `${Math.max(12, Math.round(g.end - g.start))}px`;
-    }
-    container.appendChild(line);
+  if (guides.length === 0) {
+    container.replaceChildren();
+    return;
   }
+  const nodes: HTMLElement[] = [];
+  for (const guide of guides) {
+    const line = document.createElement("div");
+    line.style.position = "absolute";
+    line.style.pointerEvents = "none";
+    line.style.background = "rgba(56, 189, 248, 0.72)";
+    if (guide.orientation === "vertical") {
+      line.style.left = `${Math.round(guide.pos)}px`;
+      line.style.top = `${Math.round(guide.start)}px`;
+      line.style.width = "1px";
+      line.style.height = `${Math.max(1, Math.round(guide.end - guide.start))}px`;
+    } else {
+      line.style.left = `${Math.round(guide.start)}px`;
+      line.style.top = `${Math.round(guide.pos)}px`;
+      line.style.height = "1px";
+      line.style.width = `${Math.max(1, Math.round(guide.end - guide.start))}px`;
+    }
+    nodes.push(line);
+  }
+  container.replaceChildren(...nodes);
 }

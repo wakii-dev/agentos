@@ -5,6 +5,7 @@ import { doc, getDoc } from "firebase/firestore";
 import { auth, db, signInWithGoogleDesk } from "@/lib/firebase";
 import { defineMessages, t, useLocale } from "@/lib/i18n";
 import type { BotBubble } from "@/lib/companyTypes";
+import { loadBotDomainOverrides, saveBotDomainOverrides } from "@/lib/taskAutoAssign";
 import {
   toggleDeskPin,
   type DeskLayoutPreset,
@@ -165,6 +166,7 @@ export function DeskSettingsPanel({
       pinnedBotIds: deskState.pinnedBotIds,
       pinnedRepos: deskState.pinnedRepos,
       deskScope: deskState.scope,
+      botDomainOverrides: loadBotDomainOverrides(),
     };
   };
 
@@ -350,6 +352,9 @@ export function DeskSettingsPanel({
       }
       if (meta.hasQuickPrompts) {
         saveQuickPrompts(userKey, payload.quickPrompts);
+      }
+      if (meta.hasBotDomainOverrides) {
+        saveBotDomainOverrides(payload.botDomainOverrides ?? {});
       }
 
       if (meta.hasPinnedBotIds || meta.hasPinnedRepos || meta.hasDeskScope) {

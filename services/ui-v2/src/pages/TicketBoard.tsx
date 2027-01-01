@@ -1,10 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
-import type { BotBubble } from "@/lib/companyTypes";
+import type { BotBubble, BotTask } from "@/lib/companyTypes";
+import { BotWorkloadPanel } from "@/components/company/BotWorkloadPanel";
 import { DagNodeGraphModal } from "@/components/company/DagNodeGraphModal";
 import { TaskProgressBar, computePhaseProgress } from "@/components/company/TaskProgressBar";
 import {
+  BOT_DOMAINS_EVENT,
+  detectBotDomains,
+  detectDomainsFromText,
+  DOMAIN_CATALOG,
+  loadBotDomainOverrides,
+  pickBestBotForTask,
+  type TechDomain,
+} from "@/lib/taskAutoAssign";
+import {
   decideTicketGate,
+  fetchCompanyTasks,
   fetchTicketBoard,
   fetchTicketTimeline,
   forceDispatchTask,
@@ -59,6 +70,9 @@ const msgs = defineMessages({
   phaseDragHint: { id: "shell.board.phase-drag-hint", defaultMessage: "Kéo thả phase để sắp xếp lại thứ tự ưu tiên", description: "Gợi ý kéo thả sắp xếp lại thứ tự phase" },
   phaseResetOrder: { id: "shell.board.phase-reset-order", defaultMessage: "Mặc định", description: "Đặt lại thứ tự phase mặc định" },
   phaseMoveLeft: { id: "shell.board.phase-move-left", defaultMessage: "Đẩy phase sang trái", description: "Nút đẩy thứ tự phase sang trái" },
+  workloadBtn: { id: "shell.board.workload-btn", defaultMessage: "Tải bot", description: "Nút mở biểu đồ tải bot và gắn chuyên môn thủ công" },
+  domainAll: { id: "shell.board.domain-all", defaultMessage: "Mọi chuyên môn", description: "Lọc tất cả chuyên môn kỹ thuật" },
+  smartAssignPhase: { id: "shell.board.phase-smart-assign", defaultMessage: "Gợi ý: {name} ({score}%)", description: "Nút phân công nhanh thông minh cho phase đang chờ" },
 });
 
 const PHASE_ORDER_KEY = "agentos.ticket_phase_order.v1";
@@ -112,6 +126,7 @@ function statusDotClass(status: string): string {
 export function TicketBoard({
   orgId,
   bots = [],
+  companyTasks,
   findings = [],
   initialTicketId,
   onCreateTicket,
@@ -120,6 +135,7 @@ export function TicketBoard({
 }: {
   orgId?: string;
   bots?: BotBubble[];
+  companyTasks?: BotTask[];
   findings?: WatchFinding[];
   initialTicketId?: string | null;
   onCreateTicket?: () => void;
@@ -129,6 +145,12 @@ export function TicketBoard({
   const [statusFilter, setStatusFilter] = useState<BoardStatus>("all");
   const [routeFilter, setRouteFilter] = useState<string>("all");
   const [botFilter, setBotFilter] = useState<string>("all");
+  const [domainFilter, setDomainFilter] = useState<TechDomain | "all">("all");
+  const [domainOverrides, setDomainOverrides] = useState<Record<string, TechDomain[]>>(() =>
+    loadBotDomainOverrides(),
+  );
+  const [fetchedTasks, setFetchedTasks] = useState<BotTask[]>([]);
+  const [workloadOpen, setWorkloadOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [rows, setRows] = useState<TicketBoardRow[]>([]);
   const [listLoading, setListLoading] = useState(false);
@@ -146,6 +168,24 @@ export function TicketBoard({
   const [dagOpen, setDagOpen] = useState(false);
   const [phaseOrders, setPhaseOrders] = useState<Record<string, string[]>>(() => loadPhaseOrders());
   const [draggingPhaseKey, setDraggingPhaseKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onDomainsChanged = () => setDomainOverrides(loadBotDomainOverrides());
+    window.addEventListener(BOT_DOMAINS_EVENT, onDomainsChanged);
+    return () => window.removeEventListener(BOT_DOMAINS_EVENT, onDomainsChanged);
+  }, []);
+
+  const liveTasks = companyTasks ?? fetchedTasks;
+  const botById = useMemo(() => new Map(bots.map((b) => [b.id, b])), [bots]);
+  const filteredRows = useMemo(() => {
+    if (domainFilter === "all") return rows;
+    return rows.filter((r) => {
+      const textDomains = detectDomainsFromText(`${r.title} ${r.route} ${r.currentPhase}`);
+      if (textDomains.includes(domainFilter)) return true;
+      const assignedBot = r.botId ? botById.get(r.botId) : undefined;
+      return assignedBot ? detectBotDomains(assignedBot, domainOverrides).includes(domainFilter) : false;
+    });
+  }, [botById, domainFilter, domainOverrides, rows]);
 
   const orderedPhases = useMemo(() => {
     if (!timeline) return [];
@@ -189,13 +229,16 @@ export function TicketBoard({
       setListLoading(true);
       setListError(null);
       try {
-        const data = await fetchTicketBoard(orgId, {
+        const boardPromise = fetchTicketBoard(orgId, {
           status: statusFilter,
           route: routeFilter,
           botId: botFilter,
           q: query,
           signal,
         });
+        const tasksPromise = companyTasks ? null : fetchCompanyTasks(true).catch(() => null);
+        const [data, live] = await Promise.all([boardPromise, tasksPromise]);
+        if (live) setFetchedTasks(live);
         setRows(data);
         setSelectedId((prev) =>
           prev && data.some((r) => r.id === prev) ? prev : (data[0]?.id ?? null),
@@ -207,7 +250,7 @@ export function TicketBoard({
         setListLoading(false);
       }
     },
-    [orgId, statusFilter, routeFilter, botFilter, query],
+    [botFilter, companyTasks, orgId, query, routeFilter, statusFilter],
   );
 
   const loadTimeline = useCallback(async (ticketId: string, signal?: AbortSignal) => {
@@ -295,6 +338,14 @@ export function TicketBoard({
           <p className="text-xs bbgo-muted">{t(msgs.subtitle)}</p>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="bbgo-chip"
+            onClick={() => setWorkloadOpen(true)}
+            data-testid="board-workload-btn"
+          >
+            {t(msgs.workloadBtn)}
+          </button>
           {onOpenSimulation && (
             <button
               type="button"
@@ -355,6 +406,18 @@ export function TicketBoard({
             ))}
           </select>
         )}
+        <select
+          value={domainFilter}
+          onChange={(e) => setDomainFilter(e.target.value as TechDomain | "all")}
+          className="bbgo-chip bbgo-select"
+          data-testid="board-domain-filter"
+          aria-label={t(msgs.domainAll)}
+        >
+          <option value="all">{t(msgs.domainAll)}</option>
+          {DOMAIN_CATALOG.map((d) => (
+            <option key={d.id} value={d.id}>{d.label}</option>
+          ))}
+        </select>
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -378,7 +441,7 @@ export function TicketBoard({
               <p className="text-rose-300" role="alert">{listError}</p>
               <button className="bbgo-chip" onClick={() => void loadBoard()}>{t(msgs.retry)}</button>
             </div>
-          ) : rows.length === 0 ? (
+          ) : filteredRows.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-3 p-8 text-center">
               <p className="text-sm bbgo-muted">{t(msgs.emptyList)}</p>
               {onCreateTicket && (
@@ -389,7 +452,7 @@ export function TicketBoard({
             </div>
           ) : (
             <ul className="min-h-0 flex-1 divide-y divide-white/5 overflow-y-auto">
-              {rows.map((r) => {
+              {filteredRows.map((r) => {
                 const active = r.id === selectedId;
                 const rowFindings = Math.max(
                   r.findingsCount ?? 0,
@@ -715,27 +778,71 @@ export function TicketBoard({
                             </button>
                           )}
                           {isQueued && ph.taskId && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => void (async () => {
-                                if (!selectedId || !ph.taskId) return;
-                                setBusyPhase(ph.key);
-                                setGateMsg(null);
-                                try {
-                                  await forceDispatchTask(ph.taskId, phaseBot || undefined);
-                                  await Promise.all([loadTimeline(selectedId), loadBoard()]);
-                                } catch (err) {
-                                  setGateMsg({ kind: "err", text: err instanceof Error ? err.message : String(err) });
-                                } finally {
-                                  setBusyPhase(null);
-                                }
+                            <>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void (async () => {
+                                  if (!selectedId || !ph.taskId) return;
+                                  setBusyPhase(ph.key);
+                                  setGateMsg(null);
+                                  try {
+                                    await forceDispatchTask(ph.taskId, phaseBot || undefined);
+                                    await Promise.all([loadTimeline(selectedId), loadBoard()]);
+                                  } catch (err) {
+                                    setGateMsg({ kind: "err", text: err instanceof Error ? err.message : String(err) });
+                                  } finally {
+                                    setBusyPhase(null);
+                                  }
+                                })()}
+                                className="bbgo-task-mini-btn is-accent"
+                                data-testid={`phase-dispatch-${ph.key}`}
+                              >
+                                {t(msgs.phaseDispatch)}
+                              </button>
+                              {(() => {
+                                const smartRec =
+                                  bots.length > 0
+                                    ? pickBestBotForTask(
+                                        {
+                                          taskId: ph.taskId,
+                                          title: `${timeline.ticket.title} ${ph.title || ph.key}`,
+                                          spec: timeline.ticket.title,
+                                          botId: phaseBot ?? undefined,
+                                        },
+                                        bots,
+                                        liveTasks,
+                                      )
+                                    : null;
+                                if (!smartRec) return null;
+                                return (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => void (async () => {
+                                      if (!selectedId || !ph.taskId) return;
+                                      setBusyPhase(ph.key);
+                                      setGateMsg(null);
+                                      try {
+                                        await forceDispatchTask(ph.taskId, smartRec.bot.id);
+                                        await Promise.all([loadTimeline(selectedId), loadBoard()]);
+                                      } catch (err) {
+                                        setGateMsg({ kind: "err", text: err instanceof Error ? err.message : String(err) });
+                                      } finally {
+                                        setBusyPhase(null);
+                                      }
+                                    })()}
+                                    className="bbgo-task-mini-btn is-accent"
+                                    data-testid={`phase-smart-assign-${ph.key}`}
+                                  >
+                                    {`⚡ ${t(msgs.smartAssignPhase, {
+                                      name: smartRec.bot.name,
+                                      score: smartRec.compositeScore,
+                                    })}`}
+                                  </button>
+                                );
                               })()}
-                              className="bbgo-task-mini-btn is-accent"
-                              data-testid={`phase-dispatch-${ph.key}`}
-                            >
-                              {t(msgs.phaseDispatch)}
-                            </button>
+                            </>
                           )}
                           {phaseBot && onOpenBotChat && (
                             <button
@@ -795,6 +902,13 @@ export function TicketBoard({
         orderedPhases={orderedPhases}
         ticketId={timeline?.ticket.id}
         onOpenBotChat={onOpenBotChat}
+      />
+
+      <BotWorkloadPanel
+        open={workloadOpen}
+        onClose={() => setWorkloadOpen(false)}
+        bots={bots}
+        companyTasks={liveTasks}
       />
     </div>
   );

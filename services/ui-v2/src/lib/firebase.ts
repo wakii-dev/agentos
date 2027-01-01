@@ -9,7 +9,16 @@ import {
   type User,
 } from "firebase/auth";
 import { doc, getDocFromServer, getFirestore } from "firebase/firestore";
+import { defineMessages, t } from "@/lib/i18n";
 import firebaseConfig from "../../../../firebase-applet-config.json";
+
+const fbMsgs = defineMessages({
+  errMeetToken: {
+    id: "shell.firebase.err-meet-token",
+    defaultMessage: "Không nhận được quyền truy cập Google Meet. Vui lòng thử đăng nhập lại.",
+    description: "Lỗi khi không nhận được Google Meet OAuth token",
+  },
+});
 
 export const WORKSPACE_SCOPES = [
   "https://www.googleapis.com/auth/meetings.space.created",
@@ -124,7 +133,7 @@ export async function authorizeGoogleMeetToken(): Promise<string> {
     const cred = await signInWithPopup(auth, googleProvider, browserPopupRedirectResolver);
     const oauthCred = GoogleAuthProvider.credentialFromResult(cred);
     if (!oauthCred?.accessToken) {
-      throw new Error("Không nhận được quyền truy cập Google Meet. Vui lòng thử đăng nhập lại.");
+      throw new Error(t(fbMsgs.errMeetToken));
     }
     cachedAccessToken = oauthCred.accessToken;
     return cachedAccessToken;

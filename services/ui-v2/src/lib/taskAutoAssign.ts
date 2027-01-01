@@ -267,22 +267,27 @@ export const BOT_DOMAINS_EVENT = "agentos:bot-domains-changed";
 
 const VALID_DOMAINS = new Set<TechDomain>(DOMAIN_CATALOG.map((m) => m.id));
 
+export function sanitizeBotDomainOverrides(raw: unknown): Record<string, TechDomain[]> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out: Record<string, TechDomain[]> = {};
+  for (const [rawBotId, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (Object.keys(out).length >= 50) break;
+    const botId = typeof rawBotId === "string" ? rawBotId.trim().slice(0, 64) : "";
+    if (!botId || !Array.isArray(value)) continue;
+    const clean = Array.from(
+      new Set(value.filter((d): d is TechDomain => typeof d === "string" && VALID_DOMAINS.has(d as TechDomain))),
+    ).slice(0, 7);
+    if (clean.length > 0) out[botId] = clean;
+  }
+  return out;
+}
+
 export function loadBotDomainOverrides(): Record<string, TechDomain[]> {
   try {
     if (typeof window === "undefined" || !window.localStorage) return {};
     const raw = window.localStorage.getItem(BOT_DOMAIN_OVERRIDES_KEY);
     if (!raw) return {};
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    const out: Record<string, TechDomain[]> = {};
-    for (const [botId, value] of Object.entries(parsed as Record<string, unknown>)) {
-      if (!botId.trim() || !Array.isArray(value)) continue;
-      const clean = Array.from(
-        new Set(value.filter((d): d is TechDomain => typeof d === "string" && VALID_DOMAINS.has(d as TechDomain))),
-      );
-      if (clean.length > 0) out[botId] = clean;
-    }
-    return out;
+    return sanitizeBotDomainOverrides(JSON.parse(raw) as unknown);
   } catch {
     return {};
   }
@@ -291,11 +296,7 @@ export function loadBotDomainOverrides(): Record<string, TechDomain[]> {
 export function saveBotDomainOverrides(overrides: Record<string, TechDomain[]>): void {
   try {
     if (typeof window === "undefined" || !window.localStorage) return;
-    const clean: Record<string, TechDomain[]> = {};
-    for (const [botId, domains] of Object.entries(overrides)) {
-      const next = Array.from(new Set(domains.filter((d) => VALID_DOMAINS.has(d))));
-      if (next.length > 0) clean[botId] = next;
-    }
+    const clean = sanitizeBotDomainOverrides(overrides);
     window.localStorage.setItem(BOT_DOMAIN_OVERRIDES_KEY, JSON.stringify(clean));
     window.dispatchEvent(new CustomEvent(BOT_DOMAINS_EVENT, { detail: clean }));
   } catch {

@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import { defineMessages, t, useLocale } from "@/lib/i18n";
 import type { BotBubble, BotSession } from "@/lib/companyTypes";
+
+const msgs = defineMessages({
+  cmdTask: { id: "shell.chat.cmd-task", defaultMessage: "Xếp hàng task mới vào DAG", description: "Gợi ý lệnh /task trong ô chat" },
+  cmdRetry: { id: "shell.chat.cmd-retry", defaultMessage: "Thử lại task thất bại", description: "Gợi ý lệnh /retry trong ô chat" },
+  cmdDispatch: { id: "shell.chat.cmd-dispatch", defaultMessage: "Giao task chạy ngay", description: "Gợi ý lệnh /dispatch trong ô chat" },
+});
 
 type SuggestionItem = {
   id: string;
@@ -24,6 +31,7 @@ export function ChatAutocomplete({
   tickets?: Array<{ id: string; title: string }>;
   onSelectSuggestion: (newDraft: string, newCursor: number) => void;
 }) {
+  useLocale();
   const [activeTrigger, setActiveTrigger] = useState<"@" | "#" | "/" | null>(null);
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -92,9 +100,9 @@ export function ChatAutocomplete({
     }
     if (activeTrigger === "/") {
       const cmds = [
-        { label: "/task", sublabel: "Xếp hàng task mới vào DAG", insertText: "/task " },
-        { label: "/retry", sublabel: "Thử lại task thất bại", insertText: "/retry " },
-        { label: "/dispatch", sublabel: "Giao task chạy ngay", insertText: "/dispatch " },
+        { label: "/task", sublabel: t(msgs.cmdTask), insertText: "/task " },
+        { label: "/retry", sublabel: t(msgs.cmdRetry), insertText: "/retry " },
+        { label: "/dispatch", sublabel: t(msgs.cmdDispatch), insertText: "/dispatch " },
       ];
       return cmds
         .map((c) => ({

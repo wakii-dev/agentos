@@ -16,6 +16,7 @@ export interface PaletteAction {
 interface VRCommandPaletteProps {
   open: boolean;
   onClose: () => void;
+  userKey?: string | null;
   bots: BotBubble[];
   tasks: BotTask[];
   gates: PendingGate[];
@@ -29,9 +30,44 @@ interface VRCommandPaletteProps {
   onSelectPreset?: (preset: TaskChatPreset) => void;
 }
 
+const PALETTE_RECENT_PREFIX = "agentos.vr_desk.palette_recent.v1.";
+const MAX_RECENT_PALETTE_ITEMS = 6;
+
+function paletteRecentKey(userKey?: string | null): string {
+  return `${PALETTE_RECENT_PREFIX}${(userKey || "anon").trim().toLowerCase()}`;
+}
+
+function loadRecentPaletteIds(userKey?: string | null): string[] {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return [];
+    const raw = window.localStorage.getItem(paletteRecentKey(userKey));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+      .slice(0, MAX_RECENT_PALETTE_ITEMS);
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentPaletteIds(userKey: string | null | undefined, ids: string[]): void {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return;
+    window.localStorage.setItem(
+      paletteRecentKey(userKey),
+      JSON.stringify(ids.slice(0, MAX_RECENT_PALETTE_ITEMS)),
+    );
+  } catch {
+    /* ignore storage quota */
+  }
+}
+
 export function VRCommandPalette({
   open,
   onClose,
+  userKey,
   bots,
   tasks,
   gates,
@@ -47,6 +83,7 @@ export function VRCommandPalette({
   useLocale();
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  const [recentIds, setRecentIds] = useState<string[]>(() => loadRecentPaletteIds(userKey));
   const inputRef = useRef<HTMLInputElement>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -54,8 +91,9 @@ export function VRCommandPalette({
     if (!open) return;
     setQuery("");
     setActiveIndex(0);
+    setRecentIds(loadRecentPaletteIds(userKey));
     window.requestAnimationFrame(() => inputRef.current?.focus());
-  }, [open]);
+  }, [open, userKey]);
 
   const items = useMemo<PaletteAction[]>(() => {
     const q = query.trim().toLowerCase();
@@ -127,8 +165,34 @@ export function VRCommandPalette({
         });
       }
     }
-    return out.slice(0, 32);
-  }, [actions, bots, gates, onSelectBot, onSelectGate, onSelectPreset, onSelectTask, onSelectTicket, presets, query, tasks, tickets]);
+    const byId = new Map<string, PaletteAction>();
+    for (const entry of out) {
+      if (!byId.has(entry.id)) byId.set(entry.id, entry);
+    }
+    const recentLabel = t(cmdPaletteMsgs.groupRecent);
+    const recentItems: PaletteAction[] = [];
+    const seenRecent = new Set<string>();
+    for (const rid of recentIds) {
+      const hit = byId.get(rid);
+      if (hit && !seenRecent.has(rid)) {
+        seenRecent.add(rid);
+        recentItems.push({ ...hit, group: recentLabel });
+      }
+    }
+    const remaining = out.filter((entry) => !seenRecent.has(entry.id));
+    return [...recentItems, ...remaining].slice(0, 32);
+  }, [actions, bots, gates, onSelectBot, onSelectGate, onSelectPreset, onSelectTask, onSelectTicket, presets, query, recentIds, tasks, tickets]);
+
+  const executeItem = (item: PaletteAction) => {
+    const nextRecents = [item.id, ...recentIds.filter((id) => id !== item.id)].slice(
+      0,
+      MAX_RECENT_PALETTE_ITEMS,
+    );
+    setRecentIds(nextRecents);
+    saveRecentPaletteIds(userKey, nextRecents);
+    item.run();
+    onClose();
+  };
 
   useEffect(() => {
     setActiveIndex(0);
@@ -172,8 +236,7 @@ export function VRCommandPalette({
                 setActiveIndex((prev) => (prev - 1 + items.length) % items.length);
               } else if (e.key === "Enter" && items.length > 0) {
                 e.preventDefault();
-                items[safeActive].run();
-                onClose();
+                executeItem(items[safeActive]);
               }
             }}
             placeholder={t(cmdPaletteMsgs.placeholder)}
@@ -203,10 +266,7 @@ export function VRCommandPalette({
                   aria-selected={isSelected}
                   data-testid={`vr-palette-item-${item.id}`}
                   onMouseEnter={() => setActiveIndex(idx)}
-                  onClick={() => {
-                    item.run();
-                    onClose();
-                  }}
+                  onClick={() => executeItem(item)}
                   className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-xs transition-colors ${
                     isSelected ? "bg-sky-500/22 ring-1 ring-sky-400/35" : "hover:bg-white/10"
                   }`}

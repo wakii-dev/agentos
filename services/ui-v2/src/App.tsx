@@ -898,6 +898,7 @@ export default function App() {
             onJumpMap={(botId) => jumpFromDeskTo("map", botId)}
             onOpenSelfHeal={() => setShowWatchdogModal(true)}
             onOpenDeskSettings={openDeskSettings}
+            onNavigateView={navigateView}
           />
         </div>
       ) : view === "tickets" ? (

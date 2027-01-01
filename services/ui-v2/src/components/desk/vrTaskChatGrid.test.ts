@@ -9,6 +9,7 @@ import {
   parseRemoteDeskWorkspace,
   PRESET_BACKUP_THROTTLE_MS,
   restoreDeskBackupToLocal,
+  sanitizeBotDomainOverridesForSync,
   sanitizeCustomWidgetsForSync,
   sanitizeHomeConfigForSync,
   sanitizeNotesForSync,
@@ -21,6 +22,7 @@ import {
   shouldAutoBackup,
   type SyncedDeskWorkspacePayload,
 } from "./vrDeskWorkspaceSync";
+import { loadBotDomainOverrides, saveBotDomainOverrides } from "@/lib/taskAutoAssign";
 import {
   buildDailyStandupMarkdown,
   loadDeskNotes,
@@ -321,6 +323,7 @@ describe("vrTaskChatGrid dynamic 1–6 layout", () => {
       quickPrompts: [{ id: "qp_local", label: "Fix bug", prompt: "Fix {id}", category: "Dev" }],
       pinnedBotIds: ["bot-local"],
       pinnedRepos: ["org/local-repo"],
+      botDomainOverrides: { "bot-local": ["frontend", "qa"] },
     };
 
     const legacyParsed = parseRemoteDeskWorkspace({
@@ -339,6 +342,7 @@ describe("vrTaskChatGrid dynamic 1–6 layout", () => {
       hasPinnedBotIds: false,
       hasPinnedRepos: false,
       hasDeskScope: false,
+      hasBotDomainOverrides: false,
     });
 
     const mergedLegacy = mergeRemoteDeskWorkspace(local, legacyParsed.payload, legacyParsed.meta);
@@ -350,6 +354,7 @@ describe("vrTaskChatGrid dynamic 1–6 layout", () => {
     expect(mergedLegacy.quickPrompts).toEqual(local.quickPrompts);
     expect(mergedLegacy.pinnedBotIds).toEqual(["bot-local"]);
     expect(mergedLegacy.pinnedRepos).toEqual(["org/local-repo"]);
+    expect(mergedLegacy.botDomainOverrides).toEqual({ "bot-local": ["frontend", "qa"] });
 
     const explicitParsed = parseRemoteDeskWorkspace({
       homeConfig: { wallpaper: "sequoia", widgets: [] },
@@ -359,7 +364,9 @@ describe("vrTaskChatGrid dynamic 1–6 layout", () => {
       notes: "",
       pinnedBotIds: [],
       deskScope: "all",
+      botDomainOverrides: { "bot-remote": ["backend", "invalid-domain"] },
     });
+    expect(explicitParsed.meta.hasBotDomainOverrides).toBe(true);
     const mergedExplicit = mergeRemoteDeskWorkspace(local, explicitParsed.payload, explicitParsed.meta);
     expect(mergedExplicit.todos).toEqual([]);
     expect(mergedExplicit.notes).toBe("");
@@ -367,6 +374,7 @@ describe("vrTaskChatGrid dynamic 1–6 layout", () => {
     expect(mergedExplicit.pinnedRepos).toEqual(["org/local-repo"]);
     expect(mergedExplicit.userPrefs).toEqual(local.userPrefs);
     expect(mergedExplicit.deskScope).toBe("all");
+    expect(mergedExplicit.botDomainOverrides).toEqual({ "bot-remote": ["backend"] });
   });
 
   it("throttles and deduplicates auto-backups and restores presets-only vs full Desk OS state", () => {
@@ -459,18 +467,28 @@ describe("vrTaskChatGrid dynamic 1–6 layout", () => {
       }),
     ).toBe(true);
 
-    // Presets-only restore keeps existing local notes and todos intact
+    // Presets-only restore keeps existing local notes, todos, and botDomainOverrides intact
     const testUser = "cloud-restore-test@example.com";
     saveDeskNotes(testUser, "Keep my local note");
     saveDeskTodos(testUser, [{ id: "td_keep", text: "Keep todo", done: true }]);
-    restoreDeskBackupToLocal(testUser, populated, "presets");
+    saveBotDomainOverrides({ "bot-keep": ["security"] });
+    const restoredWithDomains: SyncedDeskWorkspacePayload = {
+      ...populated,
+      botDomainOverrides: { "bot-cloud": ["devops", "database"] },
+    };
+    expect(sanitizeBotDomainOverridesForSync({ "bot-x": ["frontend", "unknown", "frontend"] })).toEqual({
+      "bot-x": ["frontend"],
+    });
+    restoreDeskBackupToLocal(testUser, restoredWithDomains, "presets");
     expect(loadDeskNotes(testUser)).toBe("Keep my local note");
     expect(loadDeskTodos(testUser)).toEqual([{ id: "td_keep", text: "Keep todo", done: true }]);
+    expect(loadBotDomainOverrides()).toEqual({ "bot-keep": ["security"] });
 
-    // Full restore replaces notes and todos too
-    restoreDeskBackupToLocal(testUser, populated, "full");
+    // Full restore replaces notes, todos, and botDomainOverrides too
+    restoreDeskBackupToLocal(testUser, restoredWithDomains, "full");
     expect(loadDeskNotes(testUser)).toBe("Cloud backup note");
     expect(loadDeskTodos(testUser)).toEqual([{ id: "td_1", text: "Verify restore", done: false }]);
+    expect(loadBotDomainOverrides()).toEqual({ "bot-cloud": ["devops", "database"] });
   });
 
   it("renames, overwrites, sets startup default preset, and enforces a single default on sync", () => {

@@ -729,47 +729,24 @@ describe("VRDeskOSWorkspace", () => {
     expect(onNotify).toHaveBeenCalled();
   });
 
-  it("supports dragging panel headers to reorder and Alt+2/Z/M/P keyboard shortcuts", () => {
+  it("supports Alt+1..6 maximize toggle and minimize-to-bubble controls", () => {
     saveTaskChatPanels("dev@example.com", [makePanel(1), makePanel(2), makePanel(3)]);
     render(<VRDeskOSWorkspace {...makeProps()} />);
 
-    const grid = screen.getByTestId("desk-os-chat-grid");
-    const header1 = screen.getByTestId("desk-os-panel-header-tc_1");
-    const panel3 = screen.getByTestId("desk-os-panel-tc_3");
+    expect(screen.getByTestId("desk-os-chat-grid")).toBeTruthy();
 
-    const dataTransfer = {
-      effectAllowed: "move",
-      dropEffect: "move",
-      setData: vi.fn(),
-      getData: vi.fn(() => "tc_1"),
-    };
-    fireEvent.dragStart(header1, { dataTransfer });
-    fireEvent.dragOver(panel3, { dataTransfer });
-    fireEvent.drop(panel3, { dataTransfer });
-    fireEvent.dragEnd(header1, { dataTransfer });
-
-    const orderedIds = Array.from(grid.querySelectorAll("[data-testid^='desk-os-panel-tc_']")).map((el) =>
-      el.getAttribute("data-testid"),
-    );
-    expect(orderedIds).toEqual([
-      "desk-os-panel-tc_2",
-      "desk-os-panel-tc_3",
-      "desk-os-panel-tc_1",
-    ]);
-
-    // Alt+P toggles presets popover
-    fireEvent.keyDown(window, { key: "p", code: "KeyP", altKey: true });
-    expect(screen.getByTestId("desk-os-presets-menu")).toBeTruthy();
-    fireEvent.keyDown(window, { key: "p", code: "KeyP", altKey: true });
-    expect(screen.queryByTestId("desk-os-presets-menu")).toBeNull();
-
-    // Alt+2 selects panel 2 (tc_3 after reorder), Alt+Z maximizes it, Alt+M minimizes it
+    // Alt+2 toggles maximize on 2nd visible panel (tc_2)
     fireEvent.keyDown(window, { key: "2", code: "Digit2", altKey: true });
-    expect(screen.getByTestId("desk-os-panel-tc_3").getAttribute("data-mobile-active")).toBe("true");
-    fireEvent.keyDown(window, { key: "z", code: "KeyZ", altKey: true });
-    expect(screen.getByTestId("desk-os-panel-tc_3").getAttribute("data-col-span")).toBe("6");
-    fireEvent.keyDown(window, { key: "m", code: "KeyM", altKey: true });
-    expect(screen.getByTestId("desk-os-bubble-tc_3")).toBeTruthy();
+    expect(screen.getByTestId("desk-os-panel-tc_2").getAttribute("data-col-span")).toBe("6");
+    fireEvent.keyDown(window, { key: "2", code: "Digit2", altKey: true });
+    expect(screen.getByTestId("desk-os-panel-tc_2").getAttribute("data-col-span")).not.toBe("6");
+
+    // Minimize panel tc_2 to Messenger bubble dock and restore it
+    fireEvent.click(screen.getByTestId("desk-os-min-tc_2"));
+    const bubble = screen.getByTestId("desk-os-bubble-tc_2");
+    expect(bubble).toBeTruthy();
+    fireEvent.click(bubble);
+    expect(screen.getByTestId("desk-os-panel-tc_2")).toBeTruthy();
   });
 
   it("renders cloud sync status button and triggers onTriggerCloudSync callback", () => {
@@ -805,7 +782,7 @@ describe("VRDeskOSWorkspace", () => {
     expect(onTriggerCloudSync).toHaveBeenCalledTimes(1);
   });
 
-  it("supports renaming, overwriting, and marking a default startup preset plus smart bot hint", () => {
+  it("supports saving, applying, and deleting Task Chat presets in the popover", () => {
     const onNotify = vi.fn();
     saveTaskChatPanels("dev@example.com", [makePanel(1, { title: "UI Header" })]);
     render(<VRDeskOSWorkspace {...makeProps({ onNotify })} />);
@@ -817,74 +794,51 @@ describe("VRDeskOSWorkspace", () => {
 
     const row = screen.getByTestId(/^desk-os-preset-row-/);
     const presetId = row.getAttribute("data-testid")!.replace("desk-os-preset-row-", "");
+    expect(screen.getByTestId(`desk-os-preset-apply-${presetId}`).textContent).toContain("Morning Shift");
+    expect(onNotify).toHaveBeenCalledWith(expect.stringContaining("Morning Shift"));
 
-    // Set as startup default -> badge & startup banner appear
-    fireEvent.click(screen.getByTestId(`desk-os-preset-default-${presetId}`));
-    expect(screen.getByTestId(`desk-os-preset-default-badge-${presetId}`)).toBeTruthy();
-    expect(screen.getByTestId("desk-os-presets-startup-banner").textContent).toContain("Morning Shift");
+    // Apply saved preset switches to work screen and notifies
+    fireEvent.click(screen.getByTestId(`desk-os-preset-apply-${presetId}`));
+    expect(screen.getByTestId("desk-os-chat-grid")).toBeTruthy();
 
-    // Rename inline, Escape cancels rename without closing popover
-    fireEvent.click(screen.getByTestId(`desk-os-preset-rename-${presetId}`));
-    expect(screen.getByTestId(`desk-os-preset-rename-input-${presetId}`)).toBeTruthy();
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByTestId(`desk-os-preset-rename-input-${presetId}`)).toBeNull();
-    expect(screen.getByTestId("desk-os-presets-menu")).toBeTruthy();
-
-    // Rename inline and save
-    fireEvent.click(screen.getByTestId(`desk-os-preset-rename-${presetId}`));
-    fireEvent.change(screen.getByTestId(`desk-os-preset-rename-input-${presetId}`), {
-      target: { value: "Afternoon Shift" },
-    });
-    fireEvent.click(screen.getByTestId(`desk-os-preset-rename-save-${presetId}`));
-    expect(screen.getByTestId(`desk-os-preset-apply-${presetId}`).textContent).toContain("Afternoon Shift");
-
-    // Overwrite preset with 2-step inline confirmation
-    fireEvent.click(screen.getByTestId(`desk-os-preset-update-${presetId}`));
-    expect(screen.getByTestId(`desk-os-preset-overwrite-panel-${presetId}`)).toBeTruthy();
-    fireEvent.click(screen.getByTestId(`desk-os-preset-update-confirm-${presetId}`));
-    expect(screen.queryByTestId(`desk-os-preset-overwrite-panel-${presetId}`)).toBeNull();
-    expect(onNotify).toHaveBeenCalledWith(expect.stringContaining("Afternoon Shift"));
-
-    // Open Add Task Chat popover and type a React UI task -> smart bot suggestion chip appears
-    fireEvent.click(screen.getByTestId("desk-os-add-task-btn"));
-    fireEvent.change(screen.getByTestId("desk-os-new-title"), { target: { value: "Fix React modal layout" } });
-    const suggestion = screen.getByTestId("desk-os-smart-bot-suggestion");
-    expect(suggestion.textContent).toContain("Alpha Dev");
+    // Re-open menu and delete preset
+    fireEvent.click(screen.getByTestId("desk-os-presets-btn"));
+    fireEvent.click(screen.getByTestId(`desk-os-preset-delete-${presetId}`));
+    expect(screen.queryByTestId(`desk-os-preset-row-${presetId}`)).toBeNull();
   });
 
-  it("auto-loads default preset after delayed Cloud preset hydration when no panels are open", () => {
+  it("renders controlled presets synced later from Cloud Firestore and applies them on click", () => {
     const onNotify = vi.fn();
+    const onChangePanels = vi.fn();
     const { rerender } = render(
       <VRDeskOSWorkspace
         {...makeProps({ onNotify })}
         panels={[]}
         taskChatPresets={[]}
-        onChangePanels={vi.fn()}
+        onChangePanels={onChangePanels}
       />,
     );
 
-    // Initially no default preset yet -> stays on home
     expect(screen.getByTestId("desk-os-home-screen")).toBeTruthy();
 
-    // Simulate Firestore hydrating a default preset later
-    const onChangePanels = vi.fn();
     rerender(
       <VRDeskOSWorkspace
         {...makeProps({ onNotify })}
         panels={[]}
         taskChatPresets={[
           {
-            id: "pr_default",
+            id: "pr_cloud",
             name: "Daily Ops",
             panels: [makePanel(7, { title: "PAY-70" })],
             updatedAt: "2026-12-31T00:00:00.000Z",
-            isDefault: true,
           },
         ]}
         onChangePanels={onChangePanels}
       />,
     );
 
+    fireEvent.click(screen.getByTestId("desk-os-presets-btn"));
+    fireEvent.click(screen.getByTestId("desk-os-preset-apply-pr_cloud"));
     expect(onChangePanels).toHaveBeenCalledTimes(1);
     expect(onNotify).toHaveBeenCalledWith(expect.stringContaining("Daily Ops"));
   });

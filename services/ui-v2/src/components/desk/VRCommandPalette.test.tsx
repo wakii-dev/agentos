@@ -1,8 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { VRCommandPalette } from "./VRCommandPalette";
 
 describe("VRCommandPalette", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
   it("supports arrow-key navigation, preset items, and Enter to execute the selected option", () => {
     const onClose = vi.fn();
     const onRunAction = vi.fn();
@@ -12,6 +16,7 @@ describe("VRCommandPalette", () => {
       <VRCommandPalette
         open
         onClose={onClose}
+        userKey="dev@example.com"
         bots={[]}
         tasks={[]}
         gates={[]}
@@ -57,5 +62,52 @@ describe("VRCommandPalette", () => {
     expect(onSelectPreset).toHaveBeenCalledWith(expect.objectContaining({ id: "preset-sprint" }));
     expect(onRunAction).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("pins recently executed items to the top under Gần đây and triggers quick page navigation", () => {
+    const onClose = vi.fn();
+    const onRunWorkload = vi.fn();
+    const onNavTickets = vi.fn();
+
+    const baseProps = {
+      onClose,
+      userKey: "lead@example.com",
+      bots: [],
+      tasks: [],
+      gates: [],
+      tickets: [],
+      actions: [
+        {
+          id: "act-workload",
+          group: "Thao tác",
+          title: "Xem tải bot",
+          run: onRunWorkload,
+        },
+        {
+          id: "nav-tickets",
+          group: "Điều hướng nhanh",
+          title: "Mở Ticket Board",
+          subtitle: "Ticket Board",
+          run: onNavTickets,
+        },
+      ],
+      onSelectBot: vi.fn(),
+      onSelectGate: vi.fn(),
+      onSelectTicket: vi.fn(),
+      onSelectTask: vi.fn(),
+    };
+
+    const { rerender } = render(<VRCommandPalette open {...baseProps} />);
+    // Click nav-tickets so it executes and becomes top recent item
+    fireEvent.click(screen.getByTestId("vr-palette-item-nav-tickets"));
+    expect(onNavTickets).toHaveBeenCalledTimes(1);
+
+    // Reopen palette -> nav-tickets should now appear first with Gần đây group & aria-selected="true"
+    rerender(<VRCommandPalette open={false} {...baseProps} />);
+    rerender(<VRCommandPalette open {...baseProps} />);
+
+    const navItem = screen.getByTestId("vr-palette-item-nav-tickets");
+    expect(navItem.getAttribute("aria-selected")).toBe("true");
+    expect(navItem.textContent).toContain("Gần đây");
   });
 });

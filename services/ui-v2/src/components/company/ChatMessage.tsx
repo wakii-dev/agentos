@@ -19,6 +19,8 @@ const msgs = defineMessages({
   tagPhase: { id: "shell.chat.gate-tag-phase", defaultMessage: "Phase", description: "Nhãn gate cấp phase trong chat" },
   tagTask: { id: "shell.chat.gate-tag-task", defaultMessage: "Task", description: "Nhãn gate cấp task trong chat" },
   taskRetry: { id: "shell.chat.task-retry", defaultMessage: "Thử lại", description: "Nút thử lại task lỗi từ dòng chat" },
+  forwardTeam: { id: "shell.chat.forward-team", defaultMessage: "Chuyển Team", description: "Nút chuyển tin nhắn sang khung chat Team" },
+  askBa: { id: "shell.chat.ask-ba", defaultMessage: "Hỏi BA", description: "Nút gửi câu hỏi gate sang cho BA" },
 });
 
 /**
@@ -476,7 +478,7 @@ export function ChatMessage({
               className="bbgo-task-mini-btn whitespace-nowrap shrink-0"
               data-testid={`chat-forward-team-task-${tMeta.taskId}`}
             >
-              Chuyển Team
+              {t(msgs.forwardTeam)}
             </button>
           )}
           {clock && <span className="font-mono text-[10px] bbgo-muted">{clock}</span>}
@@ -548,7 +550,7 @@ export function ChatMessage({
                       className="bbgo-task-mini-btn whitespace-nowrap shrink-0"
                       data-testid={`chat-gate-ask-ba-${pendingGate.gateId}`}
                     >
-                      Hỏi BA
+                      {t(msgs.askBa)}
                     </button>
                   )}
                 </div>
@@ -576,7 +578,7 @@ export function ChatMessage({
                 className="bbgo-task-mini-btn whitespace-nowrap shrink-0"
                 data-testid={`chat-gate-ask-ba-${pendingGate.gateId}`}
               >
-                Hỏi BA
+                {t(msgs.askBa)}
               </button>
             ) : onForwardToTeam ? (
               <button
@@ -584,7 +586,7 @@ export function ChatMessage({
                 onClick={() => onForwardToTeam(msg)}
                 className="bbgo-task-mini-btn whitespace-nowrap shrink-0"
               >
-                Chuyển Team
+                {t(msgs.forwardTeam)}
               </button>
             ) : null}
           </div>
@@ -606,7 +608,7 @@ export function ChatMessage({
               className="bbgo-task-mini-btn whitespace-nowrap shrink-0"
               data-testid="chat-forward-team-error"
             >
-              Chuyển Team
+              {t(msgs.forwardTeam)}
             </button>
           )}
         </div>
@@ -628,7 +630,7 @@ export function ChatMessage({
             className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[9.5px] text-slate-300 hover:border-sky-400/40 hover:text-white"
             data-testid="chat-forward-team-msg"
           >
-            Chuyển Team
+            {t(msgs.forwardTeam)}
           </button>
         </div>
       )}

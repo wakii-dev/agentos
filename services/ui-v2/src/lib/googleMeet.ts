@@ -1,3 +1,38 @@
+import { defineMessages, t } from "@/lib/i18n";
+
+const meetMsgs = defineMessages({
+  errAuthExpired: {
+    id: "shell.meet.err-auth-expired",
+    defaultMessage: "Phiên cấp quyền Google Meet đã hết hạn. Vui lòng kết nối lại.",
+    description: "Lỗi phiên Google Meet OAuth hết hạn",
+  },
+  errCreateFailed: {
+    id: "shell.meet.err-create-failed",
+    defaultMessage: "Không tạo được phòng Google Meet ({status}){detail}",
+    description: "Lỗi API tạo phòng Google Meet",
+  },
+  errInvalidSpaceUrl: {
+    id: "shell.meet.err-invalid-space-url",
+    defaultMessage: "Phản hồi từ Google Meet không chứa đường dẫn phòng họp hợp lệ.",
+    description: "Lỗi URL phòng họp trả về không hợp lệ",
+  },
+  errInvalidSpaceName: {
+    id: "shell.meet.err-invalid-space-name",
+    defaultMessage: "Mã phòng họp Google Meet không hợp lệ.",
+    description: "Lỗi mã phòng Google Meet sai định dạng",
+  },
+  errReadFailed: {
+    id: "shell.meet.err-read-failed",
+    defaultMessage: "Không đọc được thông tin phòng họp ({status}).",
+    description: "Lỗi đọc metadata phòng Google Meet",
+  },
+  errInvalidUri: {
+    id: "shell.meet.err-invalid-uri",
+    defaultMessage: "Đường dẫn phòng họp không hợp lệ.",
+    description: "Lỗi URI phòng họp Google Meet không hợp lệ",
+  },
+});
+
 const MEET_URL_RE = /https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}/i;
 const MEET_SPACE_NAME_RE = /^spaces\/[a-zA-Z0-9_-]{3,128}$/;
 
@@ -8,7 +43,7 @@ export interface GoogleMeetSpace {
 }
 
 export class MeetAuthExpiredError extends Error {
-  constructor(message = "Phiên cấp quyền Google Meet đã hết hạn. Vui lòng kết nối lại.") {
+  constructor(message = t(meetMsgs.errAuthExpired)) {
     super(message);
     this.name = "MeetAuthExpiredError";
   }
@@ -59,7 +94,10 @@ export async function createGoogleMeetSpace(accessToken: string): Promise<Google
   if (!res.ok) {
     const errText = await res.text().catch(() => "");
     throw new Error(
-      `Không tạo được phòng Google Meet (${res.status})${errText ? `: ${errText.slice(0, 120)}` : ""}`,
+      t(meetMsgs.errCreateFailed, {
+        status: res.status,
+        detail: errText ? `: ${errText.slice(0, 120)}` : "",
+      }),
     );
   }
 
@@ -73,7 +111,7 @@ export async function createGoogleMeetSpace(accessToken: string): Promise<Google
   const name = typeof data.name === "string" ? data.name : "";
 
   if (!meetingUri || !isSafeMeetUrl(meetingUri)) {
-    throw new Error("Phản hồi từ Google Meet không chứa đường dẫn phòng họp hợp lệ.");
+    throw new Error(t(meetMsgs.errInvalidSpaceUrl));
   }
 
   return { name, meetingUri, meetingCode };
@@ -90,7 +128,7 @@ export async function getGoogleMeetSpace(
     throw new MeetAuthExpiredError();
   }
   if (!MEET_SPACE_NAME_RE.test(spaceName)) {
-    throw new Error("Mã phòng họp Google Meet không hợp lệ.");
+    throw new Error(t(meetMsgs.errInvalidSpaceName));
   }
   const res = await fetch(`https://meet.googleapis.com/v2/${spaceName}`, {
     method: "GET",
@@ -102,7 +140,7 @@ export async function getGoogleMeetSpace(
     throw new MeetAuthExpiredError();
   }
   if (!res.ok) {
-    throw new Error(`Không đọc được thông tin phòng họp (${res.status}).`);
+    throw new Error(t(meetMsgs.errReadFailed, { status: res.status }));
   }
   const data = (await res.json()) as {
     name?: unknown;
@@ -111,7 +149,7 @@ export async function getGoogleMeetSpace(
   };
   const meetingUri = typeof data.meetingUri === "string" ? data.meetingUri : "";
   if (!meetingUri || !isSafeMeetUrl(meetingUri)) {
-    throw new Error("Đường dẫn phòng họp không hợp lệ.");
+    throw new Error(t(meetMsgs.errInvalidUri));
   }
   return {
     name: typeof data.name === "string" ? data.name : spaceName,

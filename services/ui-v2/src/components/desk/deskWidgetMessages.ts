@@ -6,6 +6,7 @@ export const cmdPaletteMsgs = defineMessages({
   groupTask: { id: "shell.deskui.cmd.group-task", defaultMessage: "Task", description: "Command palette task group label" },
   groupTicket: { id: "shell.deskui.cmd.group-ticket", defaultMessage: "Ticket", description: "Command palette ticket group label" },
   groupPreset: { id: "shell.deskui.cmd.group-preset", defaultMessage: "Bộ tab mẫu", description: "Command palette task chat preset group label" },
+  groupRecent: { id: "shell.deskui.cmd.group-recent", defaultMessage: "Gần đây", description: "Command palette recent executed items group label" },
   placeholder: { id: "shell.deskui.cmd.placeholder", defaultMessage: "Tìm nhanh bot, task, gate, ticket, preset hoặc lệnh…", description: "Command palette input placeholder" },
   empty: { id: "shell.deskui.cmd.empty", defaultMessage: "Không tìm thấy kết quả phù hợp.", description: "Command palette empty results message" },
   escKey: { id: "shell.deskui.cmd.esc", defaultMessage: "Esc", description: "Escape keyboard hint" },

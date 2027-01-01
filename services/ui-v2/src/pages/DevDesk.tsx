@@ -36,6 +36,7 @@ export function DevDesk({
   onJumpMap,
   onOpenSelfHeal,
   onOpenDeskSettings,
+  onNavigateView,
 }: {
   me: Me;
   orgId?: string;
@@ -59,6 +60,7 @@ export function DevDesk({
   onJumpMap: (botId: string) => void;
   onOpenSelfHeal: () => void;
   onOpenDeskSettings?: () => void;
+  onNavigateView?: (view: "map" | "office" | "desk" | "tickets" | "settings" | "analytics") => void;
 }) {
   const [companyTasks, setCompanyTasks] = useState<BotTask[]>([]);
   const [tickets, setTickets] = useState<TicketBoardRow[]>([]);
@@ -142,6 +144,7 @@ export function DevDesk({
         onJumpMap={onJumpMap}
         onOpenSelfHeal={onOpenSelfHeal}
         onOpenDeskSettings={onOpenDeskSettings}
+        onNavigateView={onNavigateView}
       />
     </div>
   );
