@@ -623,7 +623,9 @@ export function ChatMessage({
         <Md text={msg.text} onToggleChecklist={onToggleChecklist} testIdPrefix={checklistTestIdPrefix} />
       </span>
       {onForwardToTeam && (
-        <div className={`mt-1 flex ${mine ? "justify-end" : "justify-start"}`}>
+        <div
+          className={`mt-1 flex ${mine ? "justify-end" : "justify-start"} opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100`}
+        >
           <button
             type="button"
             onClick={() => onForwardToTeam(msg)}

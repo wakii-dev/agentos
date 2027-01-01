@@ -9,6 +9,7 @@ const mockTestConnection = vi.fn().mockResolvedValue(true);
 const mockSyncUserProfiles = vi.fn();
 const mockSubscribeUserThreads = vi.fn();
 const mockSubscribeThreadMessages = vi.fn();
+const mockSendBaDevChatMessage = vi.fn();
 
 vi.mock("firebase/auth", () => ({
   onAuthStateChanged: (...args: unknown[]) => mockOnAuthStateChanged(...args),
@@ -43,6 +44,7 @@ vi.mock("./vrBaDevSync", async () => {
     syncUserProfiles: (...args: unknown[]) => mockSyncUserProfiles(...args),
     subscribeUserThreads: (...args: unknown[]) => mockSubscribeUserThreads(...args),
     subscribeThreadMessages: (...args: unknown[]) => mockSubscribeThreadMessages(...args),
+    sendBaDevChatMessage: (...args: unknown[]) => mockSendBaDevChatMessage(...args),
   };
 });
 
@@ -238,4 +240,114 @@ describe("VRBaDevChatWidgetBody", () => {
     expect(prog.getAttribute("data-completed")).toBe("2");
     expect(prog.getAttribute("data-percent")).toBe("100");
   });
+
+  it("attaches externalPrefill as non-destructive quote chip, preserves alignment, and keeps role selector in active header", async () => {
+    const sampleThread: BaDevThread = {
+      id: "th-quote",
+      ownerId: "u-1",
+      title: "Webhook retry",
+      jiraKey: "PAY-77",
+      status: "open",
+      memberUids: ["u-1", "u-2"],
+      openBlockerCount: 0,
+      decisionCount: 0,
+      lastMessagePreview: "Đang xử lý",
+    };
+    const sampleMessages: BaDevMessage[] = [
+      {
+        id: "m-mine",
+        threadId: "th-quote",
+        senderUid: "u-1",
+        senderName: "Minh DEV",
+        senderRole: "dev",
+        kind: "chat",
+        body: "Đã check log retry",
+        severity: "non_blocker",
+        optionA: "",
+        optionB: "",
+        resolutionStatus: "open",
+        selectedOption: "",
+        decisionNote: "",
+        resolvedByUid: "",
+        resolvedByName: "",
+      },
+      {
+        id: "m-peer",
+        threadId: "th-quote",
+        senderUid: "u-2",
+        senderName: "Lan BA",
+        senderRole: "ba",
+        kind: "chat",
+        body: "Nhờ báo lại timeout",
+        severity: "non_blocker",
+        optionA: "",
+        optionB: "",
+        resolutionStatus: "open",
+        selectedOption: "",
+        decisionNote: "",
+        resolvedByUid: "",
+        resolvedByName: "",
+      },
+    ];
+
+    mockOnAuthStateChanged.mockImplementation((_auth, cb: (u: { uid: string; displayName: string }) => void) => {
+      cb({ uid: "u-1", displayName: "Minh DEV" });
+      return () => undefined;
+    });
+    mockSyncUserProfiles.mockResolvedValue({
+      uid: "u-1",
+      displayName: "Minh DEV",
+      role: "dev",
+    });
+    mockSubscribeUserThreads.mockImplementation((_uid: string, cb: (list: BaDevThread[]) => void) => {
+      cb([sampleThread]);
+      return () => undefined;
+    });
+    mockSubscribeThreadMessages.mockImplementation((_tid: string, cb: (list: BaDevMessage[]) => void) => {
+      cb(sampleMessages);
+      return () => undefined;
+    });
+    mockSendBaDevChatMessage.mockResolvedValue(undefined);
+
+    const { rerender } = render(
+      <VRBaDevChatWidgetBody initialThreadId="th-quote" externalPrefill={null} />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("badev-draft-input")).toBeTruthy();
+    });
+
+    // Self vs teammate alignment & compact header role selector
+    expect(screen.getByTestId("badev-chat-msg-m-mine").className).toContain("ml-6");
+    expect(screen.getByTestId("badev-chat-msg-m-peer").className).toContain("mr-6");
+    expect(screen.getByLabelText("Vai trò trên bàn làm việc")).toBeTruthy();
+
+    // User types a draft first, then forwards from AI -> quote chip attaches without losing draft
+    const input = screen.getByTestId("badev-draft-input") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "Xin BA xác nhận SLA 4s" } });
+
+    rerender(
+      <VRBaDevChatWidgetBody
+        initialThreadId="th-quote"
+        externalPrefill={{
+          version: 1,
+          kind: "chat",
+          body: "AI đề xuất dùng exponential backoff",
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("badev-quoted-context").textContent).toContain("AI đề xuất dùng exponential backoff");
+    expect(input.value).toBe("Xin BA xác nhận SLA 4s");
+
+    fireEvent.click(screen.getByTestId("badev-send-btn"));
+    await waitFor(() => {
+      expect(mockSendBaDevChatMessage).toHaveBeenCalledTimes(1);
+    });
+    expect(mockSendBaDevChatMessage.mock.calls[0][0].body).toBe(
+      "AI đề xuất dùng exponential backoff\n\nXin BA xác nhận SLA 4s",
+    );
+    expect(screen.queryByTestId("badev-quoted-context")).toBeNull();
+  });
 });
+

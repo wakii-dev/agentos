@@ -1,4 +1,4 @@
-import type { VirtualWorkspaceId } from "./vrMultiScreen";
+export type VirtualWorkspaceId = string;
 
 export type CustomAddonKind = "metric_card" | "link_board" | "embed_frame" | "checklist_custom";
 

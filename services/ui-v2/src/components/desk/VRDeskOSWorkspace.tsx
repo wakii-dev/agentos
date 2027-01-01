@@ -507,6 +507,7 @@ export function VRDeskOSWorkspace({
             e.preventDefault();
             setScreen("work");
             setActiveMobilePanelId(targetPanel.id);
+            setMaximizedId((prev) => (prev === targetPanel.id ? null : targetPanel.id));
             setPanels((prev) =>
               prev.map((p) => (p.id === targetPanel.id ? { ...p, lastActiveAt: Date.now() } : p)),
             );
@@ -2064,39 +2065,6 @@ export function VRDeskOSWorkspace({
 
                   const aiPane = bot ? (
                     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-                      <div
-                        className="mb-1.5 flex shrink-0 items-center justify-between gap-2 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1"
-                        data-testid={`desk-os-panel-ba-bar-${panel.id}`}
-                      >
-                        <span
-                          className="min-w-0 truncate text-[10.5px] text-slate-400"
-                          title={hasTaskForBaChat ? (activeTaskForPanel?.title || taskTitleForPanel) : t(deskOsMsgs.openBaChatHint)}
-                        >
-                          {hasTaskForBaChat
-                            ? t(deskOsMsgs.openBaChatTaskContext, {
-                                title: panel.jiraKey
-                                  ? `${panel.jiraKey} · ${taskTitleForPanel || panel.title}`
-                                  : taskTitleForPanel || panel.title,
-                              })
-                            : t(deskOsMsgs.openBaChatHint)}
-                        </span>
-                        <button
-                          type="button"
-                          aria-disabled={!hasTaskForBaChat}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleOpenBaFromBot(panel.id);
-                          }}
-                          data-testid={`desk-os-panel-open-ba-${panel.id}`}
-                          className={`shrink-0 rounded border px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap transition-colors ${
-                            hasTaskForBaChat
-                              ? "border-violet-400/45 bg-violet-500/20 text-violet-100 hover:bg-violet-500/35"
-                              : "cursor-not-allowed border-white/10 bg-white/[0.03] text-slate-500 hover:text-slate-300"
-                          }`}
-                        >
-                          {t(hasTaskForBaChat ? deskOsMsgs.openBaChatBtn : deskOsMsgs.openBaChatLockedBtn)}
-                        </button>
-                      </div>
                       {gateSuggestion && linkedGate && (
                         <div
                           data-testid={`desk-os-gate-suggestion-${panel.id}-${linkedGate.gateId}`}
@@ -2500,22 +2468,43 @@ export function VRDeskOSWorkspace({
                               )}
                             </div>
 
-                            {(isSplit || activeTab === "ai") && bots.length > 0 && (
-                              <div className="flex items-center gap-1">
-                                <select
-                                  aria-label={t(deskOsMsgs.selectBotAria)}
-                                  value={bot?.id ?? ""}
-                                  onChange={(e) => handleSelectPanelBot(panel.id, e.target.value)}
-                                  onClick={(e) => e.stopPropagation()}
-                                  data-testid={`desk-os-panel-bot-select-${panel.id}`}
-                                  className="max-w-[130px] truncate rounded border border-white/10 bg-[#0d1527] px-1.5 py-0.5 text-[10px] text-sky-200 outline-none"
-                                >
-                                  {bots.map((b) => (
-                                    <option key={b.id} value={b.id}>
-                                      {b.name}
-                                    </option>
-                                  ))}
-                                </select>
+                            {(isSplit || activeTab === "ai") && (
+                              <div className="flex flex-wrap items-center gap-1">
+                                {!isSplit && bot && (
+                                  <button
+                                    type="button"
+                                    aria-disabled={!hasTaskForBaChat}
+                                    title={hasTaskForBaChat ? (activeTaskForPanel?.title || taskTitleForPanel) : t(deskOsMsgs.openBaChatHint)}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleOpenBaFromBot(panel.id);
+                                    }}
+                                    data-testid={`desk-os-panel-open-ba-${panel.id}`}
+                                    className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium whitespace-nowrap transition-colors ${
+                                      hasTaskForBaChat
+                                        ? "border-violet-400/45 bg-violet-500/18 text-violet-100 hover:bg-violet-500/32"
+                                        : "cursor-not-allowed border-white/10 bg-white/[0.03] text-slate-500 hover:text-slate-300"
+                                    }`}
+                                  >
+                                    {t(hasTaskForBaChat ? deskOsMsgs.openBaChatBtn : deskOsMsgs.openBaChatLockedBtn)}
+                                  </button>
+                                )}
+                                {bots.length > 0 && (
+                                  <select
+                                    aria-label={t(deskOsMsgs.selectBotAria)}
+                                    value={bot?.id ?? ""}
+                                    onChange={(e) => handleSelectPanelBot(panel.id, e.target.value)}
+                                    onClick={(e) => e.stopPropagation()}
+                                    data-testid={`desk-os-panel-bot-select-${panel.id}`}
+                                    className="max-w-[130px] truncate rounded border border-white/10 bg-[#0d1527] px-1.5 py-0.5 text-[10px] text-sky-200 outline-none"
+                                  >
+                                    {bots.map((b) => (
+                                      <option key={b.id} value={b.id}>
+                                        {b.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                )}
                                 {bot && (
                                   <button
                                     type="button"

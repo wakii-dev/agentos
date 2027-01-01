@@ -357,6 +357,13 @@ service cloud.firestore {
             && data.standupNotes.text is string
             && data.standupNotes.text.size() <= 2000
           )
+        )
+        && (
+          !('botDomainOverrides' in data)
+          || (
+            data.botDomainOverrides is map
+            && data.botDomainOverrides.size() <= 50
+          )
         );
     }
 
@@ -365,7 +372,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'uid', 'homeConfig', 'customWidgets', 'panels', 'taskChatPresets',
           'userPrefs', 'quickPrompts', 'todos', 'notes', 'pinnedBotIds', 'pinnedRepos',
-          'deskScope', 'commandSnippets', 'standupNotes', 'createdAt', 'updatedAt'
+          'deskScope', 'commandSnippets', 'standupNotes', 'botDomainOverrides',
+          'createdAt', 'updatedAt'
         ])
         && data.uid is string && data.uid == userId && isValidUid(data.uid)
         && hasValidDeskConfigFields(data)
@@ -382,7 +390,8 @@ service cloud.firestore {
           'id', 'uid', 'reason', 'presetCount', 'widgetCount', 'panelCount', 'todoCount',
           'homeConfig', 'customWidgets', 'panels', 'taskChatPresets',
           'userPrefs', 'quickPrompts', 'todos', 'notes', 'pinnedBotIds', 'pinnedRepos',
-          'deskScope', 'commandSnippets', 'standupNotes', 'createdAt', 'updatedAt'
+          'deskScope', 'commandSnippets', 'standupNotes', 'botDomainOverrides',
+          'createdAt', 'updatedAt'
         ])
         && data.id is string && data.id == backupId && isValidId(data.id)
         && data.uid is string && data.uid == userId && isValidUid(data.uid)
@@ -470,7 +479,7 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'homeConfig', 'customWidgets', 'panels', 'taskChatPresets',
             'userPrefs', 'quickPrompts', 'todos', 'notes', 'pinnedBotIds', 'pinnedRepos',
-            'deskScope', 'commandSnippets', 'standupNotes', 'updatedAt'
+            'deskScope', 'commandSnippets', 'standupNotes', 'botDomainOverrides', 'updatedAt'
           ]);
         allow delete: if isVerifiedOwner(userId) && stateId == 'workspace';
       }

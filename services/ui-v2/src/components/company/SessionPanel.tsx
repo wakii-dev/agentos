@@ -141,6 +141,9 @@ const msgs = defineMessages({
   subtaskSaveBtn: { id: "shell.session.subtask-save-btn", defaultMessage: "Thêm", description: "Nút lưu subtask mới trong task card" },
   subtaskDeleteAria: { id: "shell.session.subtask-delete-aria", defaultMessage: "Xoá subtask", description: "Aria label xoá subtask khỏi task card" },
   activeSubtasksToggle: { id: "shell.session.active-subtasks-toggle", defaultMessage: "Subtasks", description: "Nút mở checklist subtask của task đang chạy ngay trên khung chat" },
+  quotedLabel: { id: "shell.session.quoted-label", defaultMessage: "Ngữ cảnh đính kèm từ Team", description: "Nhãn thẻ trích dẫn ngữ cảnh được chuyển tiếp sang khung chat AI" },
+  quotedInsert: { id: "shell.session.quoted-insert", defaultMessage: "Chèn sửa", description: "Nút đưa nội dung trích dẫn vào ô nhập để chỉnh sửa" },
+  quotedClear: { id: "shell.session.quoted-clear", defaultMessage: "Gỡ ngữ cảnh đính kèm", description: "Aria label gỡ thẻ trích dẫn ngữ cảnh" },
 });
 
 export type TaskMsgMeta = {
@@ -480,7 +483,8 @@ export function SessionPanel({
   const pendingMe = useRef<string | null>(null);
   const prevStateRef = useRef<string | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
-  const chatInputRef = useRef<HTMLInputElement>(null);
+  const chatInputRef = useRef<HTMLTextAreaElement>(null);
+  const [quotedContext, setQuotedContext] = useState<string | null>(null);
   const bound = bot.bound !== false;
   const isTerminal = (live?.kind ?? activeSession?.kind ?? bot.kind) === "terminal";
 
@@ -507,9 +511,9 @@ export function SessionPanel({
     lastPrefillRef.current = prefillVersion;
     setTab("chat");
     setComposerMode("chat");
-    setDraft(prefillText);
+    setQuotedContext(prefillText);
     requestAnimationFrame(() => chatInputRef.current?.focus());
-  }, [prefillText, prefillVersion, setDraft]);
+  }, [prefillText, prefillVersion]);
 
   useEffect(() => {
     setPendingTerminalConfirm(null);
@@ -1061,6 +1065,7 @@ export function SessionPanel({
     pendingMe.current = text;
     setMsgs((prev) => [...prev, { who: "me", text, ts: new Date().toISOString() }]);
     setDraft("");
+    setQuotedContext(null);
     try {
       await sendChat(activeSessionId, text);
       setWaiting(true);
@@ -1107,28 +1112,31 @@ export function SessionPanel({
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const text = draft.trim();
-    if (!text || sending || !bound) return;
+    const rawDraft = draft.trim();
+    const combined = [quotedContext?.trim(), rawDraft].filter(Boolean).join("\n\n");
+    if (!combined || sending || !bound) return;
 
-    if (!isTerminal && (composerMode === "task" || text.startsWith("/task "))) {
-      const spec = text.startsWith("/task ") ? text.slice(6).trim() : text;
-      if (!spec) return;
-      await submitTaskFromChat(spec);
+    if (!isTerminal && (composerMode === "task" || rawDraft.startsWith("/task "))) {
+      const cleanRaw = rawDraft.startsWith("/task ") ? rawDraft.slice(6).trim() : rawDraft;
+      const taskInput = [quotedContext?.trim(), cleanRaw].filter(Boolean).join("\n\n");
+      if (!taskInput) return;
+      await submitTaskFromChat(taskInput);
+      setQuotedContext(null);
       return;
     }
 
     if (isTerminal) {
       if (terminalReadOnly) return;
-      const check = isRiskyTerminalCommand(text);
+      const check = isRiskyTerminalCommand(combined);
       if (check.risky && check.code) {
-        setPendingTerminalConfirm({ command: text, code: check.code });
+        setPendingTerminalConfirm({ command: combined, code: check.code });
         return;
       }
-      await sendDirectMessage(text, true);
+      await sendDirectMessage(combined, true);
       return;
     }
 
-    await sendDirectMessage(text, false);
+    await sendDirectMessage(combined, false);
   }
 
   return (
@@ -1162,42 +1170,91 @@ export function SessionPanel({
           }}
         />
       )}
-      <div className="flex items-center gap-2">
-        <h2 className="min-w-0 truncate text-sm font-semibold bbgo-text">
-          {bot.name} <span className="bbgo-muted font-normal">· {isTerminal ? "Terminal" : t(msgs.session)}</span>
-        </h2>
-        <div className="ml-auto flex shrink-0 items-center gap-1">
-          {headerActions}
-          {!panelMode && (
-            <button onClick={onClose} aria-label="close" className="bbgo-muted ml-1 text-lg hover:text-white">×</button>
-          )}
+      {panelMode ? (
+        <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-white/[0.06] pb-1.5">
+          <div className="flex items-center gap-1" role="tablist">
+            {(["chat", "tasks", "info"] as const).map((k) => {
+              const roomGateCount = gates.length + unassignedGates.length;
+              return (
+                <button
+                  key={k}
+                  role="tab"
+                  aria-selected={tab === k}
+                  data-testid={`panel-tab-${k}`}
+                  className={`bbgo-chip ${tab === k ? "is-active" : ""}`}
+                  onClick={() => setTab(k)}
+                >
+                  {k === "chat"
+                    ? `${t(msgs.tabChat)}${roomGateCount > 0 ? ` (${roomGateCount})` : ""}`
+                    : k === "tasks"
+                      ? `${t(msgs.tabTasks)}${sessionTasks.length > 0 ? ` (${sessionTasks.length})` : ""}`
+                      : t(msgs.tabInfo)}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex min-w-0 items-center gap-1.5 text-[10.5px]">
+            <span className="font-mono text-hud-amber whitespace-nowrap">
+              {live?.state ?? activeSession?.status ?? bot.status}
+            </span>
+            {paused && <span className="text-amber-300 whitespace-nowrap">· {t(msgs.livePausedHint)}</span>}
+            {sessionTasks.length > 0 && (
+              <span className="font-mono tabular-nums bbgo-muted whitespace-nowrap">
+                · {t(msgs.activeRunning, { n: activeTask ? 1 : 0 })} · {t(msgs.queuedCount, { n: queuedTasks.length })}
+              </span>
+            )}
+            {onOpenTicket && relatedTicketIds.map((tid) => (
+              <button
+                key={tid}
+                type="button"
+                onClick={() => onOpenTicket(tid)}
+                className="bbgo-task-mini-btn font-mono tabular-nums"
+                data-testid={`session-ticket-${tid}`}
+              >
+                {t(msgs.openRelatedTicket, { id: tid })}
+              </button>
+            ))}
+            {headerActions}
+          </div>
         </div>
-      </div>
-      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
-        <span className="font-mono text-hud-amber">{live?.state ?? activeSession?.status ?? bot.status}</span>
-        {paused && <span className="text-amber-300">· {t(msgs.livePausedHint)}</span>}
-        {activeSession?.repo && <span className="truncate bbgo-muted">· {activeSession.repo}</span>}
-        {onOpenTicket && relatedTicketIds.map((tid) => (
-          <button
-            key={tid}
-            type="button"
-            onClick={() => onOpenTicket(tid)}
-            className="bbgo-task-mini-btn font-mono tabular-nums"
-            data-testid={`session-ticket-${tid}`}
-          >
-            {t(msgs.openRelatedTicket, { id: tid })}
-          </button>
-        ))}
-        {sessionTasks.length > 0 && (
-          <span className="ml-auto font-mono text-[11px] tabular-nums bbgo-muted">
-            {t(msgs.activeRunning, { n: activeTask ? 1 : 0 })} · {t(msgs.queuedCount, { n: queuedTasks.length })}
-          </span>
-        )}
-      </div>
+      ) : (
+        <>
+          <div className="flex items-center gap-2">
+            <h2 className="min-w-0 truncate text-sm font-semibold bbgo-text">
+              {bot.name} <span className="bbgo-muted font-normal">· {isTerminal ? "Terminal" : t(msgs.session)}</span>
+            </h2>
+            <div className="ml-auto flex shrink-0 items-center gap-1">
+              {headerActions}
+              <button onClick={onClose} aria-label="close" className="bbgo-muted ml-1 text-lg hover:text-white">×</button>
+            </div>
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-mono text-hud-amber">{live?.state ?? activeSession?.status ?? bot.status}</span>
+            {paused && <span className="text-amber-300">· {t(msgs.livePausedHint)}</span>}
+            {activeSession?.repo && <span className="truncate bbgo-muted">· {activeSession.repo}</span>}
+            {onOpenTicket && relatedTicketIds.map((tid) => (
+              <button
+                key={tid}
+                type="button"
+                onClick={() => onOpenTicket(tid)}
+                className="bbgo-task-mini-btn font-mono tabular-nums"
+                data-testid={`session-ticket-${tid}`}
+              >
+                {t(msgs.openRelatedTicket, { id: tid })}
+              </button>
+            ))}
+            {sessionTasks.length > 0 && (
+              <span className="ml-auto font-mono text-[11px] tabular-nums bbgo-muted">
+                {t(msgs.activeRunning, { n: activeTask ? 1 : 0 })} · {t(msgs.queuedCount, { n: queuedTasks.length })}
+              </span>
+            )}
+          </div>
+        </>
+      )}
 
       {/* Session Worker Switcher — khi 1 Bot có nhiều phiên chạy song song */}
       {sessions.length > 1 && (
-        <div className="bbgo-session-tabs mt-2 flex gap-1.5 overflow-x-auto pb-1" data-testid="session-switcher">
+        <div className={`bbgo-session-tabs ${panelMode ? "mt-1.5" : "mt-2"} flex gap-1.5 overflow-x-auto pb-1`} data-testid="session-switcher">
           {sessions.map((s) => {
             const isSel = s.sessionId === activeSessionId;
             const sessTaskCount = allBotTasks.filter(
@@ -1223,27 +1280,29 @@ export function SessionPanel({
       )}
 
       {/* Tab kiểu app orca: Chat / Tasks / Info */}
-      <div className="mt-2 flex items-center gap-1" role="tablist">
-        {(["chat", "tasks", "info"] as const).map((k) => {
-          const roomGateCount = gates.length + unassignedGates.length;
-          return (
-            <button
-              key={k}
-              role="tab"
-              aria-selected={tab === k}
-              data-testid={`panel-tab-${k}`}
-              className={`bbgo-chip ${tab === k ? "is-active" : ""}`}
-              onClick={() => setTab(k)}
-            >
-              {k === "chat"
-                ? `${t(msgs.tabChat)}${roomGateCount > 0 ? ` (${roomGateCount})` : ""}`
-                : k === "tasks"
-                  ? `${t(msgs.tabTasks)}${sessionTasks.length > 0 ? ` (${sessionTasks.length})` : ""}`
-                  : t(msgs.tabInfo)}
-            </button>
-          );
-        })}
-      </div>
+      {!panelMode && (
+        <div className="mt-2 flex items-center gap-1" role="tablist">
+          {(["chat", "tasks", "info"] as const).map((k) => {
+            const roomGateCount = gates.length + unassignedGates.length;
+            return (
+              <button
+                key={k}
+                role="tab"
+                aria-selected={tab === k}
+                data-testid={`panel-tab-${k}`}
+                className={`bbgo-chip ${tab === k ? "is-active" : ""}`}
+                onClick={() => setTab(k)}
+              >
+                {k === "chat"
+                  ? `${t(msgs.tabChat)}${roomGateCount > 0 ? ` (${roomGateCount})` : ""}`
+                  : k === "tasks"
+                    ? `${t(msgs.tabTasks)}${sessionTasks.length > 0 ? ` (${sessionTasks.length})` : ""}`
+                    : t(msgs.tabInfo)}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {tab === "info" ? (
         <dl className="mt-3 flex flex-col gap-2 text-sm">
@@ -1522,27 +1581,73 @@ export function SessionPanel({
               </div>
             </div>
           )}
-          <form onSubmit={onSubmit} className="mt-2 flex gap-2">
-            <input
-              ref={chatInputRef}
-              value={draft}
-              onChange={(e) => {
-                setDraft(e.target.value);
-                if (pendingTerminalConfirm) setPendingTerminalConfirm(null);
-              }}
-              disabled={terminalReadOnly}
-              placeholder={t(msgs.terminalInputPh)}
-              className="min-w-0 flex-1 rounded-lg border border-amber-400/25 bg-white/5 px-3 py-2 font-mono text-xs bbgo-text outline-none focus:border-amber-300/60 disabled:opacity-50"
-              data-testid="terminal-input"
-            />
-            <button
-              type="submit"
-              disabled={terminalReadOnly || sending || !draft.trim()}
-              className="bbgo-chip whitespace-nowrap shrink-0"
-              data-testid="terminal-send-btn"
-            >
-              {t(msgs.terminalSend)}
-            </button>
+          <form onSubmit={onSubmit} className="mt-2 flex flex-col gap-1.5">
+            {quotedContext && (
+              <div
+                data-testid="ai-quoted-context"
+                className="flex items-start justify-between gap-2 rounded-lg border border-sky-400/35 bg-sky-500/10 px-2.5 py-1.5 text-[11px]"
+              >
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="text-[10px] font-semibold text-sky-200">{t(msgs.quotedLabel)}</div>
+                  <p className="line-clamp-2 whitespace-pre-wrap text-[11px] leading-snug text-slate-200">
+                    {quotedContext}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    data-testid="ai-quoted-insert"
+                    onClick={() => {
+                      setDraft(draft.trim() ? `${quotedContext}\n\n${draft}` : quotedContext);
+                      setQuotedContext(null);
+                      requestAnimationFrame(() => chatInputRef.current?.focus());
+                    }}
+                    className="rounded border border-white/12 px-1.5 py-0.5 text-[10px] text-slate-300 hover:bg-white/10 hover:text-white whitespace-nowrap"
+                  >
+                    {t(msgs.quotedInsert)}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="ai-quoted-clear"
+                    aria-label={t(msgs.quotedClear)}
+                    title={t(msgs.quotedClear)}
+                    onClick={() => setQuotedContext(null)}
+                    className="rounded px-1.5 py-0.5 text-xs text-slate-400 hover:bg-rose-500/20 hover:text-rose-200"
+                  >
+                    {"×"}
+                  </button>
+                </div>
+              </div>
+            )}
+            <div className="flex items-end gap-2">
+              <textarea
+                ref={chatInputRef}
+                rows={Math.min(5, Math.max(1, draft.split("\n").length, draft.length > 80 ? 2 : 1))}
+                value={draft}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  if (pendingTerminalConfirm) setPendingTerminalConfirm(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    e.currentTarget.form?.requestSubmit();
+                  }
+                }}
+                disabled={terminalReadOnly}
+                placeholder={t(msgs.terminalInputPh)}
+                className="min-w-0 max-h-32 flex-1 resize-none rounded-lg border border-amber-400/25 bg-white/5 px-3 py-1.5 font-mono text-xs leading-relaxed bbgo-text outline-none focus:border-amber-300/60 disabled:opacity-50"
+                data-testid="terminal-input"
+              />
+              <button
+                type="submit"
+                disabled={terminalReadOnly || sending || (!draft.trim() && !quotedContext)}
+                className="bbgo-chip whitespace-nowrap shrink-0"
+                data-testid="terminal-send-btn"
+              >
+                {t(msgs.terminalSend)}
+              </button>
+            </div>
           </form>
         </>
       ) : bound ? (
@@ -1803,46 +1908,50 @@ export function SessionPanel({
             );
           })()}
 
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-xs font-bold uppercase tracking-widest bbgo-muted">{t(msgs.transcript)}</h3>
-            {(activeTask || focusedTask) && (
-              <div className="flex flex-wrap items-center gap-1" data-testid="chat-scope-filter">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFocusedTaskId(null);
-                    setChatScope("all");
-                  }}
-                  className={`bbgo-chip ${!focusedTask && chatScope === "all" ? "is-active" : ""}`}
-                >
-                  {t(msgs.scopeAll)}
-                </button>
-                {activeTask && (
+          {(!panelMode || activeTask || focusedTask) && (
+            <div className={`${panelMode ? "mt-1.5" : "mt-2.5"} flex flex-wrap items-center justify-between gap-2`}>
+              {!panelMode && (
+                <h3 className="text-xs font-bold uppercase tracking-widest bbgo-muted">{t(msgs.transcript)}</h3>
+              )}
+              {(activeTask || focusedTask) && (
+                <div className="flex flex-wrap items-center gap-1" data-testid="chat-scope-filter">
                   <button
                     type="button"
                     onClick={() => {
                       setFocusedTaskId(null);
-                      setChatScope("active");
+                      setChatScope("all");
                     }}
-                    className={`bbgo-chip ${!focusedTask && chatScope === "active" ? "is-active" : ""}`}
+                    className={`bbgo-chip ${!focusedTask && chatScope === "all" ? "is-active" : ""}`}
                   >
-                    {t(msgs.scopeActive)}
+                    {t(msgs.scopeAll)}
                   </button>
-                )}
-                {focusedTask && (
-                  <button
-                    type="button"
-                    onClick={() => setFocusedTaskId(null)}
-                    className="bbgo-chip is-active max-w-[160px] truncate"
-                    data-testid="scope-focused-task"
-                    title={focusedTask.title}
-                  >
-                    {t(msgs.scopeFocused, { title: focusedTask.title })} ×
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
+                  {activeTask && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFocusedTaskId(null);
+                        setChatScope("active");
+                      }}
+                      className={`bbgo-chip ${!focusedTask && chatScope === "active" ? "is-active" : ""}`}
+                    >
+                      {t(msgs.scopeActive)}
+                    </button>
+                  )}
+                  {focusedTask && (
+                    <button
+                      type="button"
+                      onClick={() => setFocusedTaskId(null)}
+                      className="bbgo-chip is-active max-w-[160px] truncate"
+                      data-testid="scope-focused-task"
+                      title={focusedTask.title}
+                    >
+                      {t(msgs.scopeFocused, { title: focusedTask.title })} ×
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {timelineMsgs.length === 0 && allRoomGateCount === 0 ? (
             <p className="mt-2 text-sm bbgo-muted">{t(msgs.empty)}</p>
@@ -2042,9 +2151,47 @@ export function SessionPanel({
             {dispatchError && composerMode === "task" && (
               <p className="text-xs text-rose-300" role="alert">{dispatchError}</p>
             )}
-            <div className="flex gap-2">
-              <input
+            {quotedContext && (
+              <div
+                data-testid="ai-quoted-context"
+                className="flex items-start justify-between gap-2 rounded-lg border border-sky-400/35 bg-sky-500/10 px-2.5 py-1.5 text-[11px]"
+              >
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="text-[10px] font-semibold text-sky-200">{t(msgs.quotedLabel)}</div>
+                  <p className="line-clamp-2 whitespace-pre-wrap text-[11px] leading-snug text-slate-200">
+                    {quotedContext}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    data-testid="ai-quoted-insert"
+                    onClick={() => {
+                      setDraft(draft.trim() ? `${quotedContext}\n\n${draft}` : quotedContext);
+                      setQuotedContext(null);
+                      requestAnimationFrame(() => chatInputRef.current?.focus());
+                    }}
+                    className="rounded border border-white/12 px-1.5 py-0.5 text-[10px] text-slate-300 hover:bg-white/10 hover:text-white whitespace-nowrap"
+                  >
+                    {t(msgs.quotedInsert)}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="ai-quoted-clear"
+                    aria-label={t(msgs.quotedClear)}
+                    title={t(msgs.quotedClear)}
+                    onClick={() => setQuotedContext(null)}
+                    className="rounded px-1.5 py-0.5 text-xs text-slate-400 hover:bg-rose-500/20 hover:text-rose-200"
+                  >
+                    {"×"}
+                  </button>
+                </div>
+              </div>
+            )}
+            <div className="flex items-end gap-2">
+              <textarea
                 ref={chatInputRef}
+                rows={Math.min(5, Math.max(1, draft.split("\n").length, draft.length > 80 ? 2 : 1))}
                 value={draft}
                 onChange={(e) => {
                   const val = e.target.value;
@@ -2055,18 +2202,24 @@ export function SessionPanel({
                   }
                   setDraft(val);
                 }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    e.currentTarget.form?.requestSubmit();
+                  }
+                }}
                 placeholder={
                   composerMode === "task"
                     ? t(msgs.taskSpecPh)
                     : t(msgs.chatHere)
                 }
-                className="min-w-0 flex-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm bbgo-text"
+                className="min-w-0 max-h-32 flex-1 resize-none rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-sm leading-relaxed bbgo-text outline-none focus:border-sky-400/50"
                 data-testid="chat-input"
               />
               <button
                 type="submit"
-                disabled={sending || dispatching || !draft.trim()}
-                className="bbgo-chip"
+                disabled={sending || dispatching || (!draft.trim() && !quotedContext)}
+                className="bbgo-chip whitespace-nowrap shrink-0"
                 data-testid="chat-send-btn"
               >
                 {composerMode === "task" ? t(msgs.dispatchCta) : t(msgs.send)}

@@ -290,16 +290,7 @@ export const deskOsMsgs = defineMessages({
   gitOpenJiraTitle: { id: "shell.deskos.git.open-jira-title", defaultMessage: "Mở Task Chat cho {key}", description: "Tooltip on Jira key pill in git commit feed" },
   gitOpenedJiraToast: { id: "shell.deskos.git.opened-jira-toast", defaultMessage: "Đã mở Task Chat cho {key}.", description: "Toast when opening Task Chat from git commit Jira badge" },
 
-  // Cloud sync, presets & palette actions
-  actAutoAssignQueue: { id: "shell.deskos.vp.act-auto-assign", defaultMessage: "Tự động phân công hàng đợi ({n} task)", description: "Command palette auto-assign queue action" },
-  actWorkload: { id: "shell.deskos.vp.act-workload", defaultMessage: "Xem tải công việc các Bot", description: "Command palette open bot workload action" },
-  cloudSyncedToast: { id: "shell.deskos.cloud.synced-toast", defaultMessage: "Đã đồng bộ cấu hình Desk OS lên Cloud.", description: "Toast after manual cloud sync succeeds" },
-  cloudOfflineToast: { id: "shell.deskos.cloud.offline-toast", defaultMessage: "Chưa đăng nhập Firestore — dữ liệu đang lưu cục bộ.", description: "Toast when triggering cloud sync while offline" },
-  cloudErrorToast: { id: "shell.deskos.cloud.err-toast", defaultMessage: "Đồng bộ Cloud lỗi: {reason}", description: "Toast when cloud sync fails" },
-  presetsCloudQuotaToast: { id: "shell.deskos.presets.cloud-quota-toast", defaultMessage: "Đã vượt giới hạn đồng bộ Firestore hôm nay. Dữ liệu vẫn an toàn cục bộ.", description: "Toast when cloud sync quota exceeded" },
-  presetsCloudEmptyToast: { id: "shell.deskos.presets.cloud-empty-toast", defaultMessage: "Chưa có bộ tab (Preset) nào trên Cloud.", description: "Toast when no presets found in cloud" },
-  presetsCloudRestoredToast: { id: "shell.deskos.presets.cloud-restored-toast", defaultMessage: "Đã khôi phục {n} bộ tab (Preset) từ Cloud.", description: "Toast after restoring presets from cloud" },
-  presetsCloudErrToast: { id: "shell.deskos.presets.cloud-err-toast", defaultMessage: "Không thể tải Preset từ Cloud.", description: "Toast when restoring presets from cloud fails" },
+  // Task Chat Presets & Cloud Status Labels
   presetsAppliedToast: { id: "shell.deskos.presets.applied-toast", defaultMessage: "Đã mở bộ tab “{name}”.", description: "Toast when applying a task chat preset" },
   presetsBtn: { id: "shell.deskos.presets.btn", defaultMessage: "Preset", description: "Header button to open presets popover" },
   presetsTitle: { id: "shell.deskos.presets.title", defaultMessage: "Bộ tab Task Chat (Alt+P)", description: "Presets popover title" },

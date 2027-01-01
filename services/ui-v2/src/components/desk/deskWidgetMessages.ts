@@ -310,4 +310,7 @@ export const baDevChatMsgs = defineMessages({
   errFirestorePermShort: { id: "shell.deskui.ba.err-fs-perm-short", defaultMessage: "Không đủ quyền truy cập Firestore.", description: "Short Firestore permission error" },
   errPopupClosed: { id: "shell.deskui.ba.err-popup-closed", defaultMessage: "Bạn đã đóng cửa sổ đăng nhập Google.", description: "Google sign-in popup closed error" },
   errPopupBlocked: { id: "shell.deskui.ba.err-popup-blocked", defaultMessage: "Trình duyệt đã chặn cửa sổ đăng nhập. Vui lòng cho phép popup.", description: "Google sign-in popup blocked error" },
+  quotedLabel: { id: "shell.deskui.ba.quoted-label", defaultMessage: "Ngữ cảnh đính kèm từ AI", description: "Attached forwarded context label in Team composer" },
+  quotedInsert: { id: "shell.deskui.ba.quoted-insert", defaultMessage: "Chèn sửa", description: "Pull attached context into Team draft input" },
+  quotedClear: { id: "shell.deskui.ba.quoted-clear", defaultMessage: "Gỡ ngữ cảnh đính kèm", description: "Clear attached context from Team composer" },
 });

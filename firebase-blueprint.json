@@ -326,6 +326,10 @@
           "type": "object",
           "description": "Daily standup personal note keyed by YYYY-MM-DD (text max 2000 chars)."
         },
+        "botDomainOverrides": {
+          "type": "object",
+          "description": "Manual per-bot tech domain specialization overrides synced across devices (max 50 entries)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -429,6 +433,10 @@
           "type": "object",
           "description": "Daily standup personal note keyed by YYYY-MM-DD."
         },
+        "botDomainOverrides": {
+          "type": "object",
+          "description": "Manual per-bot tech domain specialization overrides (max 50 entries)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -468,7 +476,7 @@
     },
     "/users/{userId}/deskState/{stateId}": {
       "schema": { "$ref": "#/entities/DeskWorkspaceState" },
-      "description": "Owner-only synced Desk OS workspace document (homeConfig, customWidgets, panels, taskChatPresets, userPrefs, quickPrompts, todos, notes, pinnedBotIds, pinnedRepos, deskScope)."
+      "description": "Owner-only synced Desk OS workspace document (homeConfig, customWidgets, panels, taskChatPresets, userPrefs, quickPrompts, todos, notes, pinnedBotIds, pinnedRepos, deskScope, commandSnippets, standupNotes, botDomainOverrides)."
     },
     "/users/{userId}/deskBackups/{backupId}": {
       "schema": { "$ref": "#/entities/DeskWorkspaceBackup" },

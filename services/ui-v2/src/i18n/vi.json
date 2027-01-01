@@ -303,6 +303,10 @@
     "defaultMessage": "Sơ đồ DAG",
     "description": "Nút mở modal sơ đồ DAG node graph"
   },
+  "shell.board.domain-all": {
+    "defaultMessage": "Mọi chuyên môn",
+    "description": "Lọc tất cả chuyên môn kỹ thuật"
+  },
   "shell.board.empty": {
     "defaultMessage": "Chưa có ticket nào khớp bộ lọc.",
     "description": "Danh sách ticket rỗng"
@@ -399,6 +403,10 @@
     "defaultMessage": "Thử lại phase",
     "description": "Nút thử lại phase lỗi ngay trên Ticket Board"
   },
+  "shell.board.phase-smart-assign": {
+    "defaultMessage": "Gợi ý: {name} ({score}%)",
+    "description": "Nút phân công nhanh thông minh cho phase đang chờ"
+  },
   "shell.board.phases": {
     "defaultMessage": "Tiến trình DAG",
     "description": "Tiêu đề thanh phase"
@@ -458,6 +466,10 @@
   "shell.board.title": {
     "defaultMessage": "Ticket Board & Duyệt Gate",
     "description": "Tiêu đề màn Ticket Board"
+  },
+  "shell.board.workload-btn": {
+    "defaultMessage": "Tải bot",
+    "description": "Nút mở biểu đồ tải bot và gắn chuyên môn thủ công"
   },
   "shell.botd.chat-note": {
     "defaultMessage": "Chat trực tiếp trong panel phiên (click bubble).",
@@ -690,6 +702,26 @@
   "shell.brand": {
     "defaultMessage": "AgentOS",
     "description": "Tên thương hiệu"
+  },
+  "shell.chat.ask-ba": {
+    "defaultMessage": "Hỏi BA",
+    "description": "Nút gửi câu hỏi gate sang cho BA"
+  },
+  "shell.chat.cmd-dispatch": {
+    "defaultMessage": "Giao task chạy ngay",
+    "description": "Gợi ý lệnh /dispatch trong ô chat"
+  },
+  "shell.chat.cmd-retry": {
+    "defaultMessage": "Thử lại task thất bại",
+    "description": "Gợi ý lệnh /retry trong ô chat"
+  },
+  "shell.chat.cmd-task": {
+    "defaultMessage": "Xếp hàng task mới vào DAG",
+    "description": "Gợi ý lệnh /task trong ô chat"
+  },
+  "shell.chat.forward-team": {
+    "defaultMessage": "Chuyển Team",
+    "description": "Nút chuyển tin nhắn sang khung chat Team"
   },
   "shell.chat.gate-note-cancel": {
     "defaultMessage": "Huỷ",
@@ -1147,9 +1179,21 @@
     "defaultMessage": "Đóng menu, thu gọn khung đang phóng to",
     "description": "Mô tả phím tắt Esc"
   },
+  "shell.deskcfg.sc-focus": {
+    "defaultMessage": "Bật / tắt chế độ Focus 1 task",
+    "description": "Mô tả phím tắt Alt+Z"
+  },
   "shell.deskcfg.sc-grid": {
     "defaultMessage": "Phóng to / thu gọn khung Task Chat 1–6",
     "description": "Mô tả phím tắt Alt+1..6"
+  },
+  "shell.deskcfg.sc-minimize": {
+    "defaultMessage": "Thu gọn khung Task Chat đang mở vào Dock",
+    "description": "Mô tả phím tắt Alt+M"
+  },
+  "shell.deskcfg.sc-presets": {
+    "defaultMessage": "Mở / đóng Bộ tab Task Chat mẫu (Presets)",
+    "description": "Mô tả phím tắt Alt+P"
   },
   "shell.deskcfg.sc-search": {
     "defaultMessage": "Mở tìm nhanh (Command Palette)",
@@ -1815,13 +1859,13 @@
     "defaultMessage": "Đóng khung chat",
     "description": "Close chat panel"
   },
-  "shell.deskos.cloud.err-toast": {
-    "defaultMessage": "Đồng bộ Cloud lỗi: {reason}",
-    "description": "Toast when cloud sync fails"
-  },
   "shell.deskos.cloud.error": {
     "defaultMessage": "Lỗi",
     "description": "Cloud error status label"
+  },
+  "shell.deskos.cloud.error-toast": {
+    "defaultMessage": "Lỗi đồng bộ Cloud: {reason}",
+    "description": "Toast when cloud sync fails"
   },
   "shell.deskos.cloud.label": {
     "defaultMessage": "Cloud",
@@ -1833,10 +1877,30 @@
   },
   "shell.deskos.cloud.offline-toast": {
     "defaultMessage": "Chưa đăng nhập Firestore — dữ liệu đang lưu cục bộ.",
-    "description": "Toast when triggering cloud sync while offline"
+    "description": "Toast when manual cloud sync clicked while signed out"
+  },
+  "shell.deskos.cloud.pill-error": {
+    "defaultMessage": "Cloud · Lỗi",
+    "description": "Header cloud sync button error label"
+  },
+  "shell.deskos.cloud.pill-error-title": {
+    "defaultMessage": "Lỗi đồng bộ: {reason}",
+    "description": "Tooltip when header cloud sync button is in error state"
+  },
+  "shell.deskos.cloud.pill-idle": {
+    "defaultMessage": "Cloud",
+    "description": "Header cloud sync button idle label"
+  },
+  "shell.deskos.cloud.pill-synced": {
+    "defaultMessage": "Cloud {time}",
+    "description": "Header cloud sync button synced label with timestamp"
+  },
+  "shell.deskos.cloud.pill-syncing": {
+    "defaultMessage": "Cloud …",
+    "description": "Header cloud sync button syncing label"
   },
   "shell.deskos.cloud.synced-toast": {
-    "defaultMessage": "Đã đồng bộ cấu hình Desk OS lên Cloud.",
+    "defaultMessage": "Đã sao lưu & đồng bộ Desk OS lên Cloud.",
     "description": "Toast after manual cloud sync succeeds"
   },
   "shell.deskos.cloud.syncing": {
@@ -2552,20 +2616,20 @@
     "description": "Tooltip to clear default preset"
   },
   "shell.deskos.presets.cloud-empty-toast": {
-    "defaultMessage": "Chưa có bộ tab (Preset) nào trên Cloud.",
-    "description": "Toast when no presets found in cloud"
+    "defaultMessage": "Chưa có bộ tab nào trên Cloud để khôi phục.",
+    "description": "Toast when no cloud presets exist"
   },
   "shell.deskos.presets.cloud-err-toast": {
-    "defaultMessage": "Không thể tải Preset từ Cloud.",
-    "description": "Toast when restoring presets from cloud fails"
+    "defaultMessage": "Không thể khôi phục bộ tab từ Cloud.",
+    "description": "Toast on preset restore failure"
   },
   "shell.deskos.presets.cloud-quota-toast": {
-    "defaultMessage": "Đã vượt giới hạn đồng bộ Firestore hôm nay. Dữ liệu vẫn an toàn cục bộ.",
-    "description": "Toast when cloud sync quota exceeded"
+    "defaultMessage": "Đã vượt giới hạn đồng bộ Firestore hôm nay.",
+    "description": "Toast on Firestore quota error"
   },
   "shell.deskos.presets.cloud-restored-toast": {
-    "defaultMessage": "Đã khôi phục {n} bộ tab (Preset) từ Cloud.",
-    "description": "Toast after restoring presets from cloud"
+    "defaultMessage": "Đã khôi phục {n} bộ tab mẫu từ Cloud.",
+    "description": "Toast when cloud presets restored"
   },
   "shell.deskos.presets.default-badge": {
     "defaultMessage": "Mặc định",
@@ -3012,8 +3076,8 @@
     "description": "Header status when waiting on BA response or blocker"
   },
   "shell.deskos.vp.act-auto-assign": {
-    "defaultMessage": "Tự động phân công hàng đợi ({n} task)",
-    "description": "Command palette auto-assign queue action"
+    "defaultMessage": "Tự phân công thông minh task chờ ({n})",
+    "description": "Command palette action to open smart auto-assign preview"
   },
   "shell.deskos.vp.act-briefing": {
     "defaultMessage": "Mở Tóm tắt đầu ca / Báo cáo cuối ngày",
@@ -3027,6 +3091,10 @@
     "defaultMessage": "Mở bảng lệnh nhanh hàng loạt (Alt+B)",
     "description": "Command palette open bulk launcher"
   },
+  "shell.deskos.vp.act-group-nav": {
+    "defaultMessage": "Điều hướng nhanh",
+    "description": "Command palette page navigation group"
+  },
   "shell.deskos.vp.act-group-ops": {
     "defaultMessage": "Thao tác",
     "description": "Command palette action group"
@@ -3034,6 +3102,26 @@
   "shell.deskos.vp.act-group-sys": {
     "defaultMessage": "Hệ thống",
     "description": "Command palette system group"
+  },
+  "shell.deskos.vp.act-nav-analytics": {
+    "defaultMessage": "Mở Analytics Dashboard",
+    "description": "Command palette navigate to Analytics Dashboard"
+  },
+  "shell.deskos.vp.act-nav-map": {
+    "defaultMessage": "Mở Bản đồ",
+    "description": "Command palette navigate to Company Map"
+  },
+  "shell.deskos.vp.act-nav-office": {
+    "defaultMessage": "Mở Văn phòng 3D",
+    "description": "Command palette navigate to 3D Virtual Office"
+  },
+  "shell.deskos.vp.act-nav-settings": {
+    "defaultMessage": "Mở Cài đặt",
+    "description": "Command palette navigate to Settings"
+  },
+  "shell.deskos.vp.act-nav-tickets": {
+    "defaultMessage": "Mở Ticket Board",
+    "description": "Command palette navigate to Ticket Board"
   },
   "shell.deskos.vp.act-pomo": {
     "defaultMessage": "Bắt đầu hẹn giờ tập trung 25 phút",
@@ -3052,8 +3140,8 @@
     "description": "Command palette open widgets action"
   },
   "shell.deskos.vp.act-workload": {
-    "defaultMessage": "Xem tải công việc các Bot",
-    "description": "Command palette open bot workload action"
+    "defaultMessage": "Xem tải bot & gắn chuyên môn thủ công",
+    "description": "Command palette action to open bot workload panel"
   },
   "shell.deskos.vp.break-banner": {
     "defaultMessage": "Bạn đã làm việc liên tục {m} phút. Nghỉ ngắn giãn mắt nhé!",
@@ -3490,6 +3578,18 @@
   "shell.deskui.ba.pick-other": {
     "defaultMessage": "Khác",
     "description": "Custom resolution option"
+  },
+  "shell.deskui.ba.quoted-clear": {
+    "defaultMessage": "Gỡ ngữ cảnh đính kèm",
+    "description": "Clear attached context from Team composer"
+  },
+  "shell.deskui.ba.quoted-insert": {
+    "defaultMessage": "Chèn sửa",
+    "description": "Pull attached context into Team draft input"
+  },
+  "shell.deskui.ba.quoted-label": {
+    "defaultMessage": "Ngữ cảnh đính kèm từ AI",
+    "description": "Attached forwarded context label in Team composer"
   },
   "shell.deskui.ba.resolve-answer": {
     "defaultMessage": "Chốt câu trả lời",
@@ -4011,6 +4111,10 @@
     "defaultMessage": "Bộ tab mẫu",
     "description": "Command palette task chat preset group label"
   },
+  "shell.deskui.cmd.group-recent": {
+    "defaultMessage": "Gần đây",
+    "description": "Command palette recent executed items group label"
+  },
   "shell.deskui.cmd.group-task": {
     "defaultMessage": "Task",
     "description": "Command palette task group label"
@@ -4370,6 +4474,10 @@
   "shell.deskui.wf.start-cta": {
     "defaultMessage": "+ Mở kênh theo quy trình này",
     "description": "Start thread CTA from workflow blueprint"
+  },
+  "shell.firebase.err-meet-token": {
+    "defaultMessage": "Không nhận được quyền truy cập Google Meet. Vui lòng thử đăng nhập lại.",
+    "description": "Lỗi khi không nhận được Google Meet OAuth token"
   },
   "shell.gates.approve": {
     "defaultMessage": "Duyệt",
@@ -4814,6 +4922,30 @@
   "shell.map.repo-label": {
     "defaultMessage": "repo",
     "description": "Nhãn phụ bubble: repo/workspace"
+  },
+  "shell.meet.err-auth-expired": {
+    "defaultMessage": "Phiên cấp quyền Google Meet đã hết hạn. Vui lòng kết nối lại.",
+    "description": "Lỗi phiên Google Meet OAuth hết hạn"
+  },
+  "shell.meet.err-create-failed": {
+    "defaultMessage": "Không tạo được phòng Google Meet ({status}){detail}",
+    "description": "Lỗi API tạo phòng Google Meet"
+  },
+  "shell.meet.err-invalid-space-name": {
+    "defaultMessage": "Mã phòng họp Google Meet không hợp lệ.",
+    "description": "Lỗi mã phòng Google Meet sai định dạng"
+  },
+  "shell.meet.err-invalid-space-url": {
+    "defaultMessage": "Phản hồi từ Google Meet không chứa đường dẫn phòng họp hợp lệ.",
+    "description": "Lỗi URL phòng họp trả về không hợp lệ"
+  },
+  "shell.meet.err-invalid-uri": {
+    "defaultMessage": "Đường dẫn phòng họp không hợp lệ.",
+    "description": "Lỗi URI phòng họp Google Meet không hợp lệ"
+  },
+  "shell.meet.err-read-failed": {
+    "defaultMessage": "Không đọc được thông tin phòng họp ({status}).",
+    "description": "Lỗi đọc metadata phòng Google Meet"
   },
   "shell.mytasks.by": {
     "defaultMessage": "yêu cầu bởi",
@@ -5362,6 +5494,18 @@
   "shell.session.queued-event": {
     "defaultMessage": "Đã xếp hàng task \"{title}\" ({mode}).",
     "description": "Thông báo hệ thống trong chat khi xếp hàng task"
+  },
+  "shell.session.quoted-clear": {
+    "defaultMessage": "Gỡ ngữ cảnh đính kèm",
+    "description": "Aria label gỡ thẻ trích dẫn ngữ cảnh"
+  },
+  "shell.session.quoted-insert": {
+    "defaultMessage": "Chèn sửa",
+    "description": "Nút đưa nội dung trích dẫn vào ô nhập để chỉnh sửa"
+  },
+  "shell.session.quoted-label": {
+    "defaultMessage": "Ngữ cảnh đính kèm từ Team",
+    "description": "Nhãn thẻ trích dẫn ngữ cảnh được chuyển tiếp sang khung chat AI"
   },
   "shell.session.replying": {
     "defaultMessage": "đang trả lời",
@@ -6170,6 +6314,62 @@
   "shell.showcase.type-feat": {
     "defaultMessage": "Tính năng",
     "description": "Loại việc feature"
+  },
+  "shell.sim.bot-label": {
+    "defaultMessage": "Chọn Bot thực thi",
+    "description": "Nhãn chọn bot thực thi kiểm thử DAG"
+  },
+  "shell.sim.close": {
+    "defaultMessage": "Đóng",
+    "description": "Nút đóng modal điều phối DAG"
+  },
+  "shell.sim.created-summary": {
+    "defaultMessage": "Đã tạo task {taskId} ({status})",
+    "description": "Thông báo đã tạo task thành công"
+  },
+  "shell.sim.default-spec": {
+    "defaultMessage": "Kiểm tra trạng thái repository hiện tại, xác minh các kiểm thử cơ bản và báo cáo kết quả trong phòng chat.",
+    "description": "Đặc tả mặc định trong modal điều phối kiểm thử DAG"
+  },
+  "shell.sim.default-title": {
+    "defaultMessage": "Kiểm tra luồng DAG & đồng bộ workspace",
+    "description": "Tiêu đề mặc định trong modal điều phối kiểm thử DAG"
+  },
+  "shell.sim.err-dispatch": {
+    "defaultMessage": "Không thể giao task kiểm thử DAG",
+    "description": "Thông báo lỗi khi giao task kiểm thử DAG thất bại"
+  },
+  "shell.sim.heading": {
+    "defaultMessage": "Điều phối & Chạy thử DAG thật",
+    "description": "Tiêu đề modal điều phối kiểm thử DAG"
+  },
+  "shell.sim.no-bots": {
+    "defaultMessage": "Không có bot chat đang hoạt động",
+    "description": "Tùy chọn rỗng khi không có bot chat hoạt động"
+  },
+  "shell.sim.open-chat": {
+    "defaultMessage": "Mở chat →",
+    "description": "Nút mở khung chat bot vừa giao task"
+  },
+  "shell.sim.spec-label": {
+    "defaultMessage": "Đặc tả kiểm thử",
+    "description": "Nhãn đặc tả kiểm thử"
+  },
+  "shell.sim.submit": {
+    "defaultMessage": "Giao task DAG thật",
+    "description": "Nhãn nút submit giao task DAG thật"
+  },
+  "shell.sim.submitting": {
+    "defaultMessage": "Đang điều phối…",
+    "description": "Nhãn nút submit khi đang gửi"
+  },
+  "shell.sim.subtitle": {
+    "defaultMessage": "Giao một tác vụ kiểm tra thật tới hàng đợi Orca/DAG trên {n} bot chat khả dụng.",
+    "description": "Mô tả ngắn modal điều phối kiểm thử DAG"
+  },
+  "shell.sim.title-label": {
+    "defaultMessage": "Tiêu đề tác vụ",
+    "description": "Nhãn tiêu đề tác vụ"
   },
   "shell.telemetry.active": {
     "defaultMessage": "Task active:",

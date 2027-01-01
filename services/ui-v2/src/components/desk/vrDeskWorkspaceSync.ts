@@ -57,6 +57,11 @@ import {
   type TaskWorkType,
 } from "./vrTaskChatGrid";
 import { saveCustomWidgetDefs, type CustomAddonKind, type CustomWidgetDefinition } from "./vrWidgets";
+import {
+  sanitizeBotDomainOverrides,
+  saveBotDomainOverrides,
+  type TechDomain,
+} from "@/lib/taskAutoAssign";
 
 const VALID_WALLPAPERS = new Set<HomeWallpaperId>(HOME_WALLPAPERS.map((w) => w.id));
 const VALID_BUILTINS = new Set<HomeBuiltInWidgetId>(HOME_WIDGET_CATALOG.map((w) => w.builtInId));
@@ -91,6 +96,7 @@ export interface SyncedDeskWorkspacePayload {
   deskScope?: DeskScope;
   commandSnippets?: CommandSnippet[];
   standupNotes?: StandupNotes;
+  botDomainOverrides?: Record<string, TechDomain[]>;
 }
 
 export interface RemoteDeskWorkspaceMeta {
@@ -104,6 +110,7 @@ export interface RemoteDeskWorkspaceMeta {
   hasDeskScope: boolean;
   hasCommandSnippets: boolean;
   hasStandupNotes: boolean;
+  hasBotDomainOverrides: boolean;
 }
 
 export interface DeskWorkspaceBackupRecord {
@@ -408,6 +415,10 @@ function sanitizeDeskScope(raw: unknown): DeskScope | undefined {
   return raw === "personal" || raw === "all" ? raw : undefined;
 }
 
+export function sanitizeBotDomainOverridesForSync(raw: unknown): Record<string, TechDomain[]> {
+  return sanitizeBotDomainOverrides(raw);
+}
+
 function sanitizePayload(payload: SyncedDeskWorkspacePayload): SyncedDeskWorkspacePayload {
   const deskScope = sanitizeDeskScope(payload.deskScope);
   return {
@@ -432,6 +443,9 @@ function sanitizePayload(payload: SyncedDeskWorkspacePayload): SyncedDeskWorkspa
     ...(payload.standupNotes !== undefined
       ? { standupNotes: sanitizeStandupNotes(payload.standupNotes) }
       : {}),
+    ...(payload.botDomainOverrides !== undefined
+      ? { botDomainOverrides: sanitizeBotDomainOverridesForSync(payload.botDomainOverrides) }
+      : {}),
   };
 }
 
@@ -451,6 +465,11 @@ export function parseRemoteDeskWorkspace(raw: unknown): {
   const hasDeskScope = deskScope !== undefined;
   const hasCommandSnippets = Array.isArray(data.commandSnippets);
   const hasStandupNotes = Boolean(data.standupNotes && typeof data.standupNotes === "object");
+  const hasBotDomainOverrides = Boolean(
+    data.botDomainOverrides &&
+      typeof data.botDomainOverrides === "object" &&
+      !Array.isArray(data.botDomainOverrides),
+  );
 
   return {
     payload: {
@@ -475,6 +494,9 @@ export function parseRemoteDeskWorkspace(raw: unknown): {
       ...(hasStandupNotes
         ? { standupNotes: sanitizeStandupNotes(data.standupNotes) }
         : {}),
+      ...(hasBotDomainOverrides
+        ? { botDomainOverrides: sanitizeBotDomainOverridesForSync(data.botDomainOverrides) }
+        : {}),
     },
     meta: {
       hasTaskChatPresets,
@@ -487,6 +509,7 @@ export function parseRemoteDeskWorkspace(raw: unknown): {
       hasDeskScope,
       hasCommandSnippets,
       hasStandupNotes,
+      hasBotDomainOverrides,
     },
   };
 }
@@ -512,6 +535,9 @@ export function mergeRemoteDeskWorkspace(
       ? (remotePayload.commandSnippets ?? [])
       : local.commandSnippets,
     standupNotes: meta.hasStandupNotes ? remotePayload.standupNotes : local.standupNotes,
+    botDomainOverrides: meta.hasBotDomainOverrides
+      ? (remotePayload.botDomainOverrides ?? {})
+      : local.botDomainOverrides,
   };
 }
 
@@ -531,6 +557,7 @@ export function serializeDeskSyncSnapshot(payload: SyncedDeskWorkspacePayload): 
     deskScope: clean.deskScope ?? "personal",
     commandSnippets: clean.commandSnippets ?? [],
     standupNotes: clean.standupNotes ?? { dateKey: "", text: "" },
+    botDomainOverrides: clean.botDomainOverrides ?? {},
   });
 }
 
@@ -556,6 +583,7 @@ export function hasMeaningfulDeskData(payload: SyncedDeskWorkspacePayload): bool
   if ((clean.pinnedRepos?.length ?? 0) > 0) return true;
   if ((clean.commandSnippets?.length ?? 0) > 0) return true;
   if (clean.standupNotes?.text.trim()) return true;
+  if (Object.keys(clean.botDomainOverrides ?? {}).length > 0) return true;
   if (clean.deskScope === "all") return true;
   if (clean.homeConfig.wallpaper !== DEFAULT_HOME_DESKTOP_CONFIG.wallpaper) return true;
   if (JSON.stringify(clean.homeConfig.widgets) !== JSON.stringify(DEFAULT_HOME_DESKTOP_CONFIG.widgets)) {
@@ -665,6 +693,9 @@ export function restoreDeskBackupToLocal(
     if (clean.standupNotes) {
       saveStandupNotes(userKey, clean.standupNotes);
     }
+    if (clean.botDomainOverrides !== undefined) {
+      saveBotDomainOverrides(clean.botDomainOverrides);
+    }
   }
   return clean;
 }
@@ -680,6 +711,7 @@ const EMPTY_META: RemoteDeskWorkspaceMeta = {
   hasDeskScope: false,
   hasCommandSnippets: false,
   hasStandupNotes: false,
+  hasBotDomainOverrides: false,
 };
 
 export function subscribeUserDeskWorkspace(
@@ -709,6 +741,7 @@ export function subscribeUserDeskWorkspace(
             quickPrompts: [],
             commandSnippets: [],
             standupNotes: { dateKey: getTodayDateKey(), text: "" },
+            botDomainOverrides: {},
           },
           false,
           EMPTY_META,
@@ -744,6 +777,7 @@ function buildWorkspaceFirestoreFields(payload: SyncedDeskWorkspacePayload) {
     ...(clean.deskScope !== undefined ? { deskScope: clean.deskScope } : {}),
     ...(clean.commandSnippets !== undefined ? { commandSnippets: clean.commandSnippets } : {}),
     ...(clean.standupNotes !== undefined ? { standupNotes: clean.standupNotes } : {}),
+    ...(clean.botDomainOverrides !== undefined ? { botDomainOverrides: clean.botDomainOverrides } : {}),
   };
 }
 

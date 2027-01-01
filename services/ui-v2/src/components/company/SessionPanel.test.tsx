@@ -151,4 +151,62 @@ describe("SessionPanel", () => {
     expect(lastEmitted[0]?.spec).toContain("- [x] Add unit test");
     expect(lastEmitted[0]?.spec).toContain("- [x] Validate timestamp");
   });
+
+  it("supports Shift+Enter newline without sending and attaches prefillText as non-destructive quote chip", async () => {
+    const { sendChat } = await import("@/lib/session");
+    const sendChatMock = vi.mocked(sendChat);
+    sendChatMock.mockClear();
+    sendChatMock.mockResolvedValue({ ok: true } as never);
+
+    function Host() {
+      const [prefill, setPrefill] = useState<{ text: string; version: number } | null>(null);
+      return (
+        <div>
+          <button
+            type="button"
+            data-testid="trigger-prefill"
+            onClick={() => setPrefill({ text: "BA chốt chọn Option A", version: 1 })}
+          >
+            Prefill
+          </button>
+          <SessionPanel
+            bot={sampleBot}
+            panelMode
+            prefillText={prefill?.text}
+            prefillVersion={prefill?.version ?? 0}
+            onClose={() => undefined}
+            gates={[]}
+            sentGateIds={new Set()}
+            gateDeliveries={{}}
+            onResolveGate={async () => undefined}
+            onOpenTicket={() => undefined}
+          />
+        </div>
+      );
+    }
+
+    render(<Host />);
+
+    const input = (await screen.findByTestId("chat-input")) as HTMLTextAreaElement;
+    expect(input.tagName).toBe("TEXTAREA");
+
+    fireEvent.change(input, { target: { value: "Dòng ghi chú đang gõ" } });
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    expect(sendChatMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId("trigger-prefill"));
+    expect(screen.getByTestId("ai-quoted-context").textContent).toContain("BA chốt chọn Option A");
+    expect(input.value).toBe("Dòng ghi chú đang gõ");
+
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: false });
+    await waitFor(() => {
+      expect(sendChatMock).toHaveBeenCalledTimes(1);
+    });
+    expect(sendChatMock).toHaveBeenCalledWith(
+      "sess-01",
+      "BA chốt chọn Option A\n\nDòng ghi chú đang gõ",
+    );
+    expect(screen.queryByTestId("ai-quoted-context")).toBeNull();
+  });
 });
+

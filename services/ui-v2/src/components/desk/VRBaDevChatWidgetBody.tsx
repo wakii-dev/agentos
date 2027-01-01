@@ -317,6 +317,7 @@ function VRBaDevChatInner({
   const [optionA, setOptionA] = useState("");
   const [optionB, setOptionB] = useState("");
   const [draft, setDraft] = useState("");
+  const [quotedForward, setQuotedForward] = useState<{ body: string; kind: MessageKind } | null>(null);
 
   const [resolvingMsgId, setResolvingMsgId] = useState<string | null>(null);
   const [resolveOption, setResolveOption] = useState<ResolutionOption>("A");
@@ -326,6 +327,7 @@ function VRBaDevChatInner({
   );
 
   const streamEndRef = useRef<HTMLDivElement>(null);
+  const draftInputRef = useRef<HTMLTextAreaElement>(null);
   const lastPrefillVersionRef = useRef(0);
 
   useEffect(() => {
@@ -343,7 +345,7 @@ function VRBaDevChatInner({
     }
     setOptionA(externalPrefill.optionA ?? "");
     setOptionB(externalPrefill.optionB ?? "");
-    setDraft(externalPrefill.body);
+    setQuotedForward({ body: externalPrefill.body, kind: externalPrefill.kind });
 
     if (!activeThreadId) {
       const targetJira = (externalPrefill.suggestedJiraKey || defaultJiraKey || "").trim().toUpperCase();
@@ -363,6 +365,7 @@ function VRBaDevChatInner({
         }
       }
     }
+    draftInputRef.current?.focus();
   }, [activeThreadId, defaultJiraKey, externalPrefill, newJiraKey, newTitle, threads]);
 
   useEffect(() => {
@@ -694,14 +697,15 @@ function VRBaDevChatInner({
 
   const handleSend = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    if (!user || !profile || !activeThread || !draft.trim()) return;
+    const finalBody = [quotedForward?.body?.trim(), draft.trim()].filter(Boolean).join("\n\n");
+    if (!user || !profile || !activeThread || !finalBody) return;
     setBusy(true);
     setUiError("");
     try {
       if (composerKind === "chat") {
-        await sendBaDevChatMessage({ thread: activeThread, user, profile, body: draft });
+        await sendBaDevChatMessage({ thread: activeThread, user, profile, body: finalBody });
       } else if (composerKind === "question") {
-        const sentBody = draft;
+        const sentBody = finalBody;
         const msgId = await sendBaDevQuestion({
           thread: activeThread,
           user,
@@ -719,11 +723,12 @@ function VRBaDevChatInner({
           thread: activeThread,
           user,
           profile,
-          body: draft,
-          decisionNote: draft,
+          body: finalBody,
+          decisionNote: finalBody,
         });
       }
       setDraft("");
+      setQuotedForward(null);
     } catch (err) {
       setUiError(formatReadableError(err));
     } finally {
@@ -823,43 +828,44 @@ function VRBaDevChatInner({
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-1.5 text-[11px]" data-testid="badev-live-widget">
-      {/* Compact User & Role Bar */}
-      <div className="flex shrink-0 items-center justify-between gap-1 border-b border-white/10 pb-1.5">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate font-semibold text-slate-100">{profile?.displayName || t(baDevChatMsgs.meLabel)}</span>
-          <select
-            aria-label={t(baDevChatMsgs.roleAria)}
-            value={profile?.role ?? "dev"}
-            disabled={busy}
-            onChange={(e) => void handleRoleChange(e.target.value as TeamRole)}
-            className="rounded border border-white/12 bg-[#0d1527] px-1 py-0.5 text-[10px] font-semibold text-sky-200 outline-none"
-          >
-            {TEAM_ROLES.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.label}
-              </option>
-            ))}
-          </select>
+      {!activeThread && (
+        <div className="flex shrink-0 items-center justify-between gap-1 border-b border-white/10 pb-1.5">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate font-semibold text-slate-100">{profile?.displayName || t(baDevChatMsgs.meLabel)}</span>
+            <select
+              aria-label={t(baDevChatMsgs.roleAria)}
+              value={profile?.role ?? "dev"}
+              disabled={busy}
+              onChange={(e) => void handleRoleChange(e.target.value as TeamRole)}
+              className="rounded border border-white/12 bg-[#0d1527] px-1 py-0.5 text-[10px] font-semibold text-sky-200 outline-none"
+            >
+              {TEAM_ROLES.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              title={t(baDevChatMsgs.copyUidTitle, { uid: user.uid })}
+              onClick={() => void handleCopyUid()}
+              className="rounded border border-white/12 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[9.5px] text-slate-300 hover:bg-white/10 hover:text-white"
+            >
+              {copiedUid ? t(baDevChatMsgs.copiedShort) : t(baDevChatMsgs.deskCode)}
+            </button>
+            <button
+              type="button"
+              title={t(baDevChatMsgs.signOutTitle)}
+              onClick={() => void signOutDesk()}
+              className="rounded border border-white/10 px-1.5 py-0.5 text-[9.5px] text-slate-400 hover:bg-rose-500/15 hover:text-rose-200"
+            >
+              {t(baDevChatMsgs.signOut)}
+            </button>
+          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            title={t(baDevChatMsgs.copyUidTitle, { uid: user.uid })}
-            onClick={() => void handleCopyUid()}
-            className="rounded border border-white/12 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[9.5px] text-slate-300 hover:bg-white/10 hover:text-white"
-          >
-            {copiedUid ? t(baDevChatMsgs.copiedShort) : t(baDevChatMsgs.deskCode)}
-          </button>
-          <button
-            type="button"
-            title={t(baDevChatMsgs.signOutTitle)}
-            onClick={() => void signOutDesk()}
-            className="rounded border border-white/10 px-1.5 py-0.5 text-[9.5px] text-slate-400 hover:bg-rose-500/15 hover:text-rose-200"
-          >
-            {t(baDevChatMsgs.signOut)}
-          </button>
-        </div>
-      </div>
+      )}
 
       {uiError && (
         <div className="flex shrink-0 items-center justify-between gap-2 rounded-md border border-rose-400/35 bg-rose-500/12 px-2 py-1 text-[10px] text-rose-200">
@@ -1036,6 +1042,27 @@ function VRBaDevChatInner({
               </span>
             </div>
             <div className="flex shrink-0 items-center gap-1">
+              <select
+                aria-label={t(baDevChatMsgs.roleAria)}
+                value={profile?.role ?? "dev"}
+                disabled={busy}
+                onChange={(e) => void handleRoleChange(e.target.value as TeamRole)}
+                className="rounded border border-white/12 bg-[#0d1527] px-1 py-0.5 text-[9.5px] font-semibold text-sky-200 outline-none"
+              >
+                {TEAM_ROLES.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                title={t(baDevChatMsgs.copyUidTitle, { uid: user.uid })}
+                onClick={() => void handleCopyUid()}
+                className="rounded border border-white/12 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[9.5px] text-slate-300 hover:bg-white/10 hover:text-white"
+              >
+                {copiedUid ? t(baDevChatMsgs.copiedShort) : t(baDevChatMsgs.deskCode)}
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -1412,7 +1439,10 @@ function VRBaDevChatInner({
                 return (
                   <div
                     key={msg.id}
-                    className={`rounded-lg border px-2 py-1.5 ${
+                    data-testid={`badev-chat-msg-${msg.id}`}
+                    className={`group rounded-lg border px-2 py-1.5 ${
+                      isMine ? "ml-6" : "mr-6"
+                    } ${
                       meetUrl
                         ? "border-emerald-400/35 bg-emerald-500/10"
                         : isMine
@@ -1454,7 +1484,7 @@ function VRBaDevChatInner({
                       </div>
                     )}
                     {(onForwardToAi || onSendContextToCenter) && (
-                      <div className="mt-1 flex justify-end">
+                      <div className="mt-1 flex justify-end opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
                         <button
                           type="button"
                           data-testid={`badev-forward-ai-${msg.id}`}
@@ -1557,13 +1587,54 @@ function VRBaDevChatInner({
               </div>
             )}
 
+            {quotedForward && (
+              <div
+                data-testid="badev-quoted-context"
+                className="flex items-start justify-between gap-2 rounded-md border border-sky-400/35 bg-sky-500/10 px-2 py-1 text-[10px]"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="text-[9px] font-semibold uppercase tracking-wider text-sky-300">
+                    {t(baDevChatMsgs.quotedLabel)}
+                  </div>
+                  <div className="line-clamp-2 whitespace-pre-wrap text-slate-200">
+                    {quotedForward.body}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    data-testid="badev-quoted-insert"
+                    onClick={() => {
+                      setDraft((prev) => (prev.trim() ? `${quotedForward.body}\n\n${prev}` : quotedForward.body));
+                      setQuotedForward(null);
+                      draftInputRef.current?.focus();
+                    }}
+                    className="rounded border border-sky-400/35 bg-sky-500/15 px-1.5 py-0.5 text-[9.5px] font-medium text-sky-200 hover:bg-sky-500/25"
+                  >
+                    {t(baDevChatMsgs.quotedInsert)}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="badev-quoted-clear"
+                    aria-label={t(baDevChatMsgs.quotedClear)}
+                    onClick={() => setQuotedForward(null)}
+                    className="rounded border border-white/12 px-1.5 py-0.5 text-[9.5px] text-slate-400 hover:text-white"
+                  >
+                    {"×"}
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="flex gap-1">
               <textarea
-                rows={2}
+                ref={draftInputRef}
+                data-testid="badev-draft-input"
+                rows={Math.min(5, Math.max(1, draft.split("\n").length, draft.length > 80 ? 2 : 1))}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
                     void handleSend();
                   }
@@ -1576,11 +1647,12 @@ function VRBaDevChatInner({
                       ? t(baDevChatMsgs.draftDecisionPh)
                       : t(baDevChatMsgs.draftChatPh)
                 }
-                className="min-w-0 flex-1 resize-none rounded-md border border-white/12 bg-[#0d1527] px-2 py-1 text-[10.5px] text-slate-100 outline-none"
+                className="min-w-0 flex-1 resize-none rounded-md border border-white/12 bg-[#0d1527] px-2 py-1 text-[10.5px] leading-snug text-slate-100 outline-none"
               />
               <button
                 type="submit"
-                disabled={busy || !draft.trim()}
+                data-testid="badev-send-btn"
+                disabled={busy || (!draft.trim() && !quotedForward)}
                 className="shrink-0 self-end rounded-md border border-sky-400/45 bg-sky-500/25 px-2.5 py-1.5 text-[10.5px] font-semibold text-white hover:bg-sky-500/35 disabled:opacity-50"
               >
                 {t(baDevChatMsgs.send)}

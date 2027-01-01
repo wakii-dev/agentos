@@ -14,9 +14,11 @@ import {
 import {
   exportDeskProfileBackup,
   importDeskProfileBackup,
+  saveCommandSnippets,
   saveDeskNotes,
   saveDeskTodos,
   saveQuickPrompts,
+  saveStandupNotes,
   saveUserPreferences,
   type DeskUserPreferences,
 } from "@/components/desk/vrDeskTools";
@@ -67,6 +69,9 @@ const msgs = defineMessages({
   shortcutEsc: { id: "shell.deskcfg.sc-esc", defaultMessage: "Đóng menu, thu gọn khung đang phóng to", description: "Mô tả phím tắt Esc" },
   shortcutSwitch: { id: "shell.deskcfg.sc-switch", defaultMessage: "Mở / thu gọn bảng lệnh nhanh hàng loạt", description: "Mô tả phím tắt Alt+B" },
   shortcutClose: { id: "shell.deskcfg.sc-close", defaultMessage: "Mở nhanh Kho Widget cá nhân", description: "Mô tả phím tắt Alt+W" },
+  shortcutPresets: { id: "shell.deskcfg.sc-presets", defaultMessage: "Mở / đóng Bộ tab Task Chat mẫu (Presets)", description: "Mô tả phím tắt Alt+P" },
+  shortcutFocus: { id: "shell.deskcfg.sc-focus", defaultMessage: "Bật / tắt chế độ Focus 1 task", description: "Mô tả phím tắt Alt+Z" },
+  shortcutMinimize: { id: "shell.deskcfg.sc-minimize", defaultMessage: "Thu gọn khung Task Chat đang mở vào Dock", description: "Mô tả phím tắt Alt+M" },
   shortcutGrid: { id: "shell.deskcfg.sc-grid", defaultMessage: "Phóng to / thu gọn khung Task Chat 1–6", description: "Mô tả phím tắt Alt+1..6" },
   backupTitle: { id: "shell.deskcfg.backup-title", defaultMessage: "Sao lưu & Khôi phục cấu hình (JSON)", description: "Tiêu đề mục sao lưu cấu hình Desk OS" },
   backupDesc: { id: "shell.deskcfg.backup-desc", defaultMessage: "Xuất toàn bộ tùy chọn, widget, ghi chú, lệnh mẫu, tab chat và preset thành file JSON, hoặc nhập lại để khôi phục ngay.", description: "Mô tả mục sao lưu JSON Desk OS" },
@@ -166,6 +171,8 @@ export function DeskSettingsPanel({
       pinnedBotIds: deskState.pinnedBotIds,
       pinnedRepos: deskState.pinnedRepos,
       deskScope: deskState.scope,
+      commandSnippets: bundle.commandSnippets ?? [],
+      standupNotes: bundle.standupNotes,
       botDomainOverrides: loadBotDomainOverrides(),
     };
   };
@@ -352,6 +359,12 @@ export function DeskSettingsPanel({
       }
       if (meta.hasQuickPrompts) {
         saveQuickPrompts(userKey, payload.quickPrompts);
+      }
+      if (meta.hasCommandSnippets && payload.commandSnippets) {
+        saveCommandSnippets(userKey, payload.commandSnippets);
+      }
+      if (meta.hasStandupNotes && payload.standupNotes) {
+        saveStandupNotes(userKey, payload.standupNotes);
       }
       if (meta.hasBotDomainOverrides) {
         saveBotDomainOverrides(payload.botDomainOverrides ?? {});
@@ -632,6 +645,24 @@ export function DeskSettingsPanel({
             <dt className="bbgo-muted">{t(msgs.shortcutGrid)}</dt>
             <dd>
               <kbd className="rounded border border-white/15 bg-white/5 px-1.5 py-0.5 font-mono text-[11px] bbgo-text">Alt+1..6</kbd>
+            </dd>
+          </div>
+          <div className="flex items-center justify-between py-2">
+            <dt className="bbgo-muted">{t(msgs.shortcutPresets)}</dt>
+            <dd>
+              <kbd className="rounded border border-white/15 bg-white/5 px-1.5 py-0.5 font-mono text-[11px] bbgo-text">Alt+P</kbd>
+            </dd>
+          </div>
+          <div className="flex items-center justify-between py-2">
+            <dt className="bbgo-muted">{t(msgs.shortcutFocus)}</dt>
+            <dd>
+              <kbd className="rounded border border-white/15 bg-white/5 px-1.5 py-0.5 font-mono text-[11px] bbgo-text">Alt+Z</kbd>
+            </dd>
+          </div>
+          <div className="flex items-center justify-between py-2">
+            <dt className="bbgo-muted">{t(msgs.shortcutMinimize)}</dt>
+            <dd>
+              <kbd className="rounded border border-white/15 bg-white/5 px-1.5 py-0.5 font-mono text-[11px] bbgo-text">Alt+M</kbd>
             </dd>
           </div>
         </dl>

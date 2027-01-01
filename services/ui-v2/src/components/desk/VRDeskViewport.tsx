@@ -6,6 +6,12 @@ import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
 import type { GateDeliveryState } from "@/components/company/GatesBar";
 import type { Me, TicketBoardRow, WatchFinding } from "@/lib/session";
 import { normalizeDeskTaskBucket, type DeskState } from "@/lib/devDesk";
+import {
+  BOT_DOMAINS_EVENT,
+  loadBotDomainOverrides,
+  saveBotDomainOverrides,
+  type TechDomain,
+} from "@/lib/taskAutoAssign";
 import { BotWorkloadPanel } from "@/components/company/BotWorkloadPanel";
 import { deskOsMsgs } from "./deskMessages";
 import {
@@ -132,6 +138,7 @@ export interface VRDeskViewportProps {
   onJumpMap: (botId: string) => void;
   onOpenSelfHeal: () => void;
   onOpenDeskSettings?: () => void;
+  onNavigateView?: (view: "map" | "office" | "desk" | "tickets" | "settings" | "analytics") => void;
 }
 
 export function VRDeskViewport({
@@ -157,6 +164,7 @@ export function VRDeskViewport({
   onJumpBot,
   onOpenSelfHeal,
   onOpenDeskSettings,
+  onNavigateView,
 }: VRDeskViewportProps) {
   useLocale();
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -189,6 +197,7 @@ export function VRDeskViewport({
     pinnedBotIds: deskState.pinnedBotIds,
     pinnedRepos: deskState.pinnedRepos,
     deskScope: deskState.scope,
+    botDomainOverrides: loadBotDomainOverrides(),
   });
 
   const [localUserPrefs, setLocalUserPrefs] = useState<DeskUserPreferences>(() => loadUserPreferences(me.email));
@@ -229,6 +238,18 @@ export function VRDeskViewport({
   const [homeConfig, setHomeConfig] = useState<HomeDesktopConfig>(() =>
     loadHomeDesktopConfig(me.email),
   );
+  const [botDomainOverrides, setBotDomainOverrides] = useState<Record<string, TechDomain[]>>(() =>
+    loadBotDomainOverrides(),
+  );
+
+  useEffect(() => {
+    const onBotDomainsChanged = (ev: Event) => {
+      const detail = (ev as CustomEvent<Record<string, TechDomain[]>>).detail;
+      setBotDomainOverrides(detail ?? loadBotDomainOverrides());
+    };
+    window.addEventListener(BOT_DOMAINS_EVENT, onBotDomainsChanged);
+    return () => window.removeEventListener(BOT_DOMAINS_EVENT, onBotDomainsChanged);
+  }, []);
 
   // Re-hydrate from localStorage when JSON backup is imported from Settings
   useEffect(() => {
@@ -243,6 +264,7 @@ export function VRDeskViewport({
     setPanels(loadTaskChatPanels(me.email));
     setTaskChatPresets(loadTaskChatPresets(me.email));
     setHomeConfig(loadHomeDesktopConfig(me.email));
+    setBotDomainOverrides(loadBotDomainOverrides());
   }, [backupVersion, me.email]);
 
   const [clockText, setClockText] = useState(() => formatClock(new Date()));
@@ -473,8 +495,9 @@ export function VRDeskViewport({
       pinnedBotIds: deskState.pinnedBotIds,
       pinnedRepos: deskState.pinnedRepos,
       deskScope: deskState.scope,
+      botDomainOverrides,
     }),
-    [commandSnippets, customWidgetDefs, deskState.pinnedBotIds, deskState.pinnedRepos, deskState.scope, homeConfig, notes, panels, quickPrompts, standupNotes, taskChatPresets, todos, userPrefs],
+    [botDomainOverrides, commandSnippets, customWidgetDefs, deskState.pinnedBotIds, deskState.pinnedRepos, deskState.scope, homeConfig, notes, panels, quickPrompts, standupNotes, taskChatPresets, todos, userPrefs],
   );
   const currentDeskSyncSnapshot = useMemo(
     () => serializeDeskSyncSnapshot(currentDeskSyncPayload),
@@ -589,7 +612,8 @@ export function VRDeskViewport({
             (!meta.hasTodos && localPayload.todos.length > 0) ||
             (!meta.hasQuickPrompts && localPayload.quickPrompts.length > 0) ||
             (!meta.hasPinnedBotIds && (localPayload.pinnedBotIds?.length ?? 0) > 0) ||
-            (!meta.hasPinnedRepos && (localPayload.pinnedRepos?.length ?? 0) > 0))
+            (!meta.hasPinnedRepos && (localPayload.pinnedRepos?.length ?? 0) > 0) ||
+            (!meta.hasBotDomainOverrides && Object.keys(localPayload.botDomainOverrides ?? {}).length > 0))
         ) {
           backfillAttemptedRef.current = true;
           lastSyncedSnapshotRef.current = "";
@@ -632,6 +656,11 @@ export function VRDeskViewport({
         if (!meta || meta.hasQuickPrompts) {
           setQuickPrompts(merged.quickPrompts);
           saveQuickPrompts(me.email, merged.quickPrompts);
+        }
+        if (!meta || meta.hasBotDomainOverrides) {
+          const nextDomains = merged.botDomainOverrides ?? {};
+          setBotDomainOverrides(nextDomains);
+          saveBotDomainOverrides(nextDomains);
         }
         if (!meta || meta.hasPinnedBotIds || meta.hasPinnedRepos || meta.hasDeskScope) {
           onChangeDeskState((prev) => ({
@@ -1083,8 +1112,42 @@ export function VRDeskViewport({
         title: t(deskOsMsgs.actSelfHeal),
         run: onOpenSelfHeal,
       },
+      ...(onNavigateView
+        ? [
+            {
+              id: "nav-tickets",
+              group: t(deskOsMsgs.actGroupNav),
+              title: t(deskOsMsgs.actNavTickets),
+              run: () => onNavigateView("tickets"),
+            },
+            {
+              id: "nav-map",
+              group: t(deskOsMsgs.actGroupNav),
+              title: t(deskOsMsgs.actNavMap),
+              run: () => onNavigateView("map"),
+            },
+            {
+              id: "nav-office",
+              group: t(deskOsMsgs.actGroupNav),
+              title: t(deskOsMsgs.actNavOffice),
+              run: () => onNavigateView("office"),
+            },
+            {
+              id: "nav-analytics",
+              group: t(deskOsMsgs.actGroupNav),
+              title: t(deskOsMsgs.actNavAnalytics),
+              run: () => onNavigateView("analytics"),
+            },
+            {
+              id: "nav-settings",
+              group: t(deskOsMsgs.actGroupNav),
+              title: t(deskOsMsgs.actNavSettings),
+              run: () => onNavigateView("settings"),
+            },
+          ]
+        : []),
     ],
-    [bulkLauncherOpen, onOpenSelfHeal, openUnifiedWidgetPicker, queuedCount, showToast],
+    [bulkLauncherOpen, onNavigateView, onOpenSelfHeal, openUnifiedWidgetPicker, queuedCount, showToast],
   );
 
   const displayUserName = userPrefs.displayName.trim() || me.email?.split("@")[0] || "User";
@@ -1230,6 +1293,7 @@ export function VRDeskViewport({
       <VRCommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
+        userKey={me.email}
         bots={bots}
         tasks={companyTasks}
         gates={gates}
