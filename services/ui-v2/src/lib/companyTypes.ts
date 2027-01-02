@@ -67,6 +67,7 @@ export type MapSource = "db" | "orca";
 export type CompanyMapData = {
   ts: number;
   source: MapSource;
+  aiMode?: "orca" | "offline";
   degraded?: string;
   bots: BotBubble[];
 };
@@ -89,6 +90,9 @@ export type PendingGate = {
   phase?: string | null;
   priority?: "urgent" | "high" | "normal" | "low" | number | string | null;
   source?: "orca" | "harness";
+  planSummary?: string | null;
+  executionOutput?: string | null;
+  riskNotes?: string | null;
 };
 
 /** Task orca của 1 bot (orchestration.taskList theo run + dispatch_contexts). */
@@ -118,7 +122,7 @@ export type BotTask = {
 
 /** 1 turn trong provider transcript gốc (~/.claude/projects/...). */
 export type HistoryMessage = {
-  who: "me" | "worker";
+  who: "me" | "worker" | "system";
   text: string;
   ts: string | null;
 };

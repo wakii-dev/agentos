@@ -1,7 +1,12 @@
 import { useMemo, useState } from "react";
 import type { BotBubble, BotTask } from "@/lib/companyTypes";
 import { defineMessages, t } from "@/lib/i18n";
-import { createTicket, type HarnessRoute, type OrgRow, type TicketCreated } from "@/lib/session";
+import {
+  createTicket,
+  type HarnessRoute,
+  type OrgRow,
+  type TicketCreated,
+} from "@/lib/session";
 import { rankBotsForTask } from "@/lib/taskAutoAssign";
 
 const msgs = defineMessages({

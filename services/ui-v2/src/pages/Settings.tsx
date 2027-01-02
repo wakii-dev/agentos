@@ -141,15 +141,28 @@ export function Settings({
   ];
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-6">
-      <h1 className="text-xl font-semibold bbgo-text">{t(msgs.title)}</h1>
-      <div className="flex items-start gap-8">
-        <nav className="bbgo-settings-nav flex w-48 shrink-0 flex-col gap-1" aria-label={t(msgs.title)}>
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 sm:p-6">
+      <div className="flex items-center justify-between rounded-2xl border border-white/[0.08] bg-[#0b1222]/85 px-5 py-3.5 shadow-[0_12px_32px_rgba(2,6,23,0.45)] backdrop-blur-xl">
+        <h1 className="text-lg font-semibold text-slate-100">{t(msgs.title)}</h1>
+      </div>
+      <div className="flex flex-col gap-6 md:flex-row md:items-start md:gap-7">
+        <nav
+          className="flex shrink-0 flex-row gap-1 overflow-x-auto rounded-2xl border border-white/[0.08] bg-[#0b1222]/85 p-2 shadow-[0_12px_32px_rgba(2,6,23,0.45)] backdrop-blur-xl md:w-52 md:flex-col"
+          aria-label={t(msgs.title)}
+        >
           {nav.map((n) => (
-            <button key={n.key} onClick={() => setSection(n.key)}
-                    aria-current={section === n.key ? "page" : undefined}
-                    className={`bbgo-settings-item ${section === n.key ? "is-active" : ""}`}
-                    data-testid={`settings-nav-${n.key}`}>
+            <button
+              key={n.key}
+              type="button"
+              onClick={() => setSection(n.key)}
+              aria-current={section === n.key ? "page" : undefined}
+              className={`shrink-0 rounded-xl border px-3 py-2 text-left text-xs font-medium whitespace-nowrap transition-colors ${
+                section === n.key
+                  ? "border-cyan-400/35 bg-cyan-500/15 text-cyan-100"
+                  : "border-transparent text-slate-300 hover:bg-white/[0.05] hover:text-white"
+              }`}
+              data-testid={`settings-nav-${n.key}`}
+            >
               {n.label}
             </button>
           ))}
@@ -177,17 +190,25 @@ export function Settings({
 
           {section === "profile" && (
             <div className="flex flex-col gap-5">
-              <section className="bbgo-card p-5">
-                <div className="bbgo-card-head"><h2 className="bbgo-text">{t(msgs.profile)}</h2></div>
-                <dl className="mt-2 text-sm">
-                  <div className="flex justify-between py-1">
-                    <dt className="bbgo-muted">{t(msgs.email)}</dt>
-                    <dd className="bbgo-text">{me.email}</dd>
+              <section className="rounded-2xl border border-white/[0.08] bg-[#0b1222]/85 p-5 shadow-[0_14px_36px_rgba(2,6,23,0.45)] backdrop-blur-xl">
+                <div className="border-b border-white/[0.07] pb-2.5">
+                  <h2 className="text-sm font-semibold text-slate-100">{t(msgs.profile)}</h2>
+                </div>
+                <dl className="mt-3 text-sm">
+                  <div className="flex justify-between py-1.5">
+                    <dt className="text-slate-400">{t(msgs.email)}</dt>
+                    <dd className="font-mono text-xs text-slate-100">{me.email}</dd>
                   </div>
-                  <div className="flex justify-between py-1">
-                    <dt className="bbgo-muted">{t(msgs.role)}</dt>
+                  <div className="flex justify-between py-1.5">
+                    <dt className="text-slate-400">{t(msgs.role)}</dt>
                     <dd>
-                      <span className={me.role === "admin" ? "bbgo-chip bbgo-chip-mock" : "bbgo-chip"}>
+                      <span
+                        className={`inline-flex rounded-md border px-2 py-0.5 text-xs font-medium ${
+                          me.role === "admin"
+                            ? "border-amber-400/40 bg-amber-500/15 text-amber-200"
+                            : "border-white/[0.1] bg-white/[0.05] text-slate-200"
+                        }`}
+                      >
                         {t(me.role === "admin" ? msgs.adminRole : msgs.memberRole)}
                       </span>
                     </dd>
@@ -195,13 +216,15 @@ export function Settings({
                 </dl>
               </section>
 
-              <section className="bbgo-card p-5">
-                <div className="bbgo-card-head"><h2 className="bbgo-text">{t(msgs.languageTitle)}</h2></div>
-                <div className="mt-2 flex items-center gap-2">
+              <section className="rounded-2xl border border-white/[0.08] bg-[#0b1222]/85 p-5 shadow-[0_14px_36px_rgba(2,6,23,0.45)] backdrop-blur-xl">
+                <div className="border-b border-white/[0.07] pb-2.5">
+                  <h2 className="text-sm font-semibold text-slate-100">{t(msgs.languageTitle)}</h2>
+                </div>
+                <div className="mt-3 flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => void import("@/lib/i18n").then(({ setLocale }) => setLocale("vi"))}
-                    className="bbgo-chip"
+                    className="rounded-lg border border-white/[0.1] bg-[#060a14]/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-400/40 hover:text-white"
                     data-testid="lang-vi-btn"
                   >
                     {t(msgs.langVi)}
@@ -209,7 +232,7 @@ export function Settings({
                   <button
                     type="button"
                     onClick={() => void import("@/lib/i18n").then(({ setLocale }) => setLocale("en"))}
-                    className="bbgo-chip"
+                    className="rounded-lg border border-white/[0.1] bg-[#060a14]/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-400/40 hover:text-white"
                     data-testid="lang-en-btn"
                   >
                     {t(msgs.langEn)}
@@ -217,9 +240,11 @@ export function Settings({
                 </div>
               </section>
 
-              <section className="bbgo-card p-5">
-                <div className="bbgo-card-head"><h2 className="bbgo-text">{t(msgs.soundTitle)}</h2></div>
-                <p className="mt-1 text-xs bbgo-muted">{t(msgs.soundDesc)}</p>
+              <section className="rounded-2xl border border-white/[0.08] bg-[#0b1222]/85 p-5 shadow-[0_14px_36px_rgba(2,6,23,0.45)] backdrop-blur-xl">
+                <div className="border-b border-white/[0.07] pb-2.5">
+                  <h2 className="text-sm font-semibold text-slate-100">{t(msgs.soundTitle)}</h2>
+                </div>
+                <p className="mt-2 text-xs text-slate-400">{t(msgs.soundDesc)}</p>
                 <div className="mt-3 flex items-center gap-2">
                   <button
                     type="button"
@@ -232,7 +257,11 @@ export function Settings({
                         setSoundMuted(next);
                       }
                     }}
-                    className={`bbgo-chip ${!effectiveMuted ? "is-active" : ""}`}
+                    className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                      !effectiveMuted
+                        ? "border-cyan-400/45 bg-cyan-500/15 text-cyan-100"
+                        : "border-white/[0.1] bg-[#060a14]/80 text-slate-300 hover:text-white"
+                    }`}
                     data-testid="settings-sound-toggle"
                   >
                     {t(effectiveMuted ? msgs.soundOff : msgs.soundOn)}
@@ -240,11 +269,13 @@ export function Settings({
                 </div>
               </section>
 
-              <section className="bbgo-card p-5">
-                <div className="bbgo-card-head"><h2 className="bbgo-text">{t(msgs.themeTitle)}</h2></div>
+              <section className="rounded-2xl border border-white/[0.08] bg-[#0b1222]/85 p-5 shadow-[0_14px_36px_rgba(2,6,23,0.45)] backdrop-blur-xl">
+                <div className="border-b border-white/[0.07] pb-2.5">
+                  <h2 className="text-sm font-semibold text-slate-100">{t(msgs.themeTitle)}</h2>
+                </div>
                 <div className="mt-3 flex flex-col gap-4">
                   <div>
-                    <span className="mb-2 block text-xs bbgo-muted">{t(msgs.themeAccentLabel)}</span>
+                    <span className="mb-2 block text-xs text-slate-400">{t(msgs.themeAccentLabel)}</span>
                     <div className="flex flex-wrap items-center gap-2">
                       {ACCENT_KEYS.map((preset) => {
                         const active = themePrefs.accent === preset;
@@ -253,7 +284,11 @@ export function Settings({
                             key={preset}
                             type="button"
                             onClick={() => setThemePrefs(saveThemePrefs({ ...themePrefs, accent: preset }))}
-                            className={`bbgo-chip cursor-pointer capitalize ${active ? "is-active" : ""}`}
+                            className={`inline-flex cursor-pointer items-center rounded-lg border px-3 py-1.5 text-xs font-medium capitalize transition-colors ${
+                              active
+                                ? "border-cyan-400/45 bg-cyan-500/15 text-cyan-100"
+                                : "border-white/[0.1] bg-[#060a14]/80 text-slate-300 hover:text-white"
+                            }`}
                             data-testid={`settings-accent-${preset}`}
                           >
                             <span
@@ -269,13 +304,17 @@ export function Settings({
                   </div>
 
                   <div>
-                    <span className="mb-2 block text-xs bbgo-muted">{t(msgs.themeOledLabel)}</span>
+                    <span className="mb-2 block text-xs text-slate-400">{t(msgs.themeOledLabel)}</span>
                     <button
                       type="button"
                       onClick={() =>
                         setThemePrefs(saveThemePrefs({ ...themePrefs, oledBlack: !themePrefs.oledBlack }))
                       }
-                      className={`bbgo-chip cursor-pointer ${themePrefs.oledBlack ? "is-active" : ""}`}
+                      className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                        themePrefs.oledBlack
+                          ? "border-cyan-400/45 bg-cyan-500/15 text-cyan-100"
+                          : "border-white/[0.1] bg-[#060a14]/80 text-slate-300 hover:text-white"
+                      }`}
                       data-testid="settings-oled-toggle"
                     >
                       {t(themePrefs.oledBlack ? msgs.themeOledOn : msgs.themeOledOff)}
@@ -287,22 +326,44 @@ export function Settings({
           )}
 
           {section === "users" && (
-            <div className="grid grid-cols-[minmax(320px,380px)_1fr] gap-5">
-              <section className="bbgo-card p-5">
-                <div className="bbgo-card-head"><h2 className="bbgo-text">{t(msgs.newUser)}</h2></div>
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(300px,360px)_1fr]">
+              <section className="rounded-2xl border border-white/[0.08] bg-[#0b1222]/85 p-5 shadow-[0_14px_36px_rgba(2,6,23,0.45)] backdrop-blur-xl">
+                <div className="mb-3 border-b border-white/[0.07] pb-2.5">
+                  <h2 className="text-sm font-semibold text-slate-100">{t(msgs.newUser)}</h2>
+                </div>
                 <form onSubmit={onSubmit} className="flex flex-col gap-3">
-                  <input name="email" type="email" required placeholder={t(msgs.email)} value={email}
-                         onChange={(e) => setEmail(e.target.value)}
-                         className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm bbgo-text" />
-                  <input name="password" type="password" required placeholder={t(msgs.password)} value={password}
-                         onChange={(e) => setPassword(e.target.value)}
-                         className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm bbgo-text" />
-                  <select value={newRole} onChange={(e) => setNewRole(e.target.value)}
-                          className="bbgo-chip bbgo-select self-start">
-                    <option value="member">{t(msgs.memberRole)}</option>
-                    <option value="admin">{t(msgs.adminRole)}</option>
+                  <input
+                    name="email"
+                    type="email"
+                    required
+                    placeholder={t(msgs.email)}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="rounded-lg border border-white/[0.1] bg-[#060a14]/80 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-400/60 focus:outline-none"
+                  />
+                  <input
+                    name="password"
+                    type="password"
+                    required
+                    placeholder={t(msgs.password)}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="rounded-lg border border-white/[0.1] bg-[#060a14]/80 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-cyan-400/60 focus:outline-none"
+                  />
+                  <select
+                    value={newRole}
+                    onChange={(e) => setNewRole(e.target.value)}
+                    className="self-start rounded-lg border border-white/[0.1] bg-[#060a14]/80 px-3 py-1.5 text-xs text-slate-200 focus:border-cyan-400/60 focus:outline-none"
+                  >
+                    <option value="member" className="bg-[#0b1222]">{t(msgs.memberRole)}</option>
+                    <option value="admin" className="bg-[#0b1222]">{t(msgs.adminRole)}</option>
                   </select>
-                  <button type="submit" className="bbgo-chip self-start">{t(msgs.newUser)}</button>
+                  <button
+                    type="submit"
+                    className="self-start rounded-lg border border-cyan-400/45 bg-cyan-500/20 px-3.5 py-1.5 text-xs font-medium text-cyan-100 hover:bg-cyan-500/30"
+                  >
+                    {t(msgs.newUser)}
+                  </button>
                   {msg && (
                     <span role="alert" className="text-sm text-status-err">
                       {t(msg === "created" ? msgs.created : msg === "dup" ? msgs.dup : msgs.forbidden)}
@@ -310,15 +371,25 @@ export function Settings({
                   )}
                 </form>
               </section>
-              <section className="bbgo-card p-5">
-                <div className="bbgo-card-head"><h2 className="bbgo-text">{t(msgs.userMgmt)}</h2>
-                  <span className="bbgo-count-chip">{(users ?? []).length}</span></div>
+              <section className="rounded-2xl border border-white/[0.08] bg-[#0b1222]/85 p-5 shadow-[0_14px_36px_rgba(2,6,23,0.45)] backdrop-blur-xl">
+                <div className="mb-3 flex items-center justify-between border-b border-white/[0.07] pb-2.5">
+                  <h2 className="text-sm font-semibold text-slate-100">{t(msgs.userMgmt)}</h2>
+                  <span className="rounded-md border border-white/[0.08] bg-[#060a14]/80 px-2 py-0.5 font-mono text-xs tabular-nums text-slate-300">
+                    {(users ?? []).length}
+                  </span>
+                </div>
                 <ul className="flex flex-col gap-1.5 text-sm">
                   {(users ?? []).map((u) => (
                     <li key={u.email} className="bbgo-item-row">
                       <span className="bbgo-avatar">{u.email.slice(0, 1)}</span>
-                      <span className="bbgo-text min-w-0 flex-1 truncate">{u.email}</span>
-                      <span className={`bbgo-chip ${u.role === "admin" ? "bbgo-chip-mock" : ""}`}>
+                      <span className="min-w-0 flex-1 truncate text-slate-100">{u.email}</span>
+                      <span
+                        className={`rounded-md border px-2 py-0.5 text-xs font-medium ${
+                          u.role === "admin"
+                            ? "border-amber-400/40 bg-amber-500/15 text-amber-200"
+                            : "border-white/[0.08] bg-white/[0.04] text-slate-300"
+                        }`}
+                      >
                         {u.role === "admin" ? t(msgs.adminRole) : t(msgs.memberRole)}
                       </span>
                     </li>
@@ -334,23 +405,33 @@ export function Settings({
 
           {section === "repos" && (
             <div className="flex flex-col gap-5">
-              <section className="bbgo-card p-5">
-                <div className="bbgo-card-head"><h2 className="bbgo-text">{t(msgs.orcaReposTitle)}</h2>
-                  <span className="bbgo-count-chip">{orcaRepos.length}</span></div>
-                <ul className="grid grid-cols-2 gap-1.5 text-sm">
+              <section className="rounded-2xl border border-white/[0.08] bg-[#0b1222]/85 p-5 shadow-[0_14px_36px_rgba(2,6,23,0.45)] backdrop-blur-xl">
+                <div className="mb-3 flex items-center justify-between border-b border-white/[0.07] pb-2.5">
+                  <h2 className="text-sm font-semibold text-slate-100">{t(msgs.orcaReposTitle)}</h2>
+                  <span className="rounded-md border border-white/[0.08] bg-[#060a14]/80 px-2 py-0.5 font-mono text-xs tabular-nums text-slate-300">
+                    {orcaRepos.length}
+                  </span>
+                </div>
+                <ul className="grid grid-cols-1 gap-2 text-sm md:grid-cols-2">
                   {orcaRepos.map((rp) => {
                     const host = rp.environment || rp._env;
                     return (
                       <li key={rp.orcaRepoId} className="bbgo-item-row min-w-0">
                         <span className="bbgo-avatar">{(rp.name || "?").slice(0, 1)}</span>
                         <span className="min-w-0 flex-1 truncate">
-                          <span className="bbgo-text flex items-center justify-between gap-2">
+                          <span className="flex items-center justify-between gap-2 text-slate-100">
                             <span className="truncate">{rp.name}</span>
-                            <span className={`bbgo-chip text-[10px] py-0.5 px-1.5 shrink-0 ${host ? "bbgo-chip-mock" : ""}`}>
+                            <span
+                              className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${
+                                host
+                                  ? "border-amber-400/40 bg-amber-500/15 text-amber-200"
+                                  : "border-white/[0.08] bg-white/[0.04] text-slate-300"
+                              }`}
+                            >
                               {t(msgs.hostBadge, { host: host || t(msgs.hostLocal) })}
                             </span>
                           </span>
-                          <span className="bbgo-muted block truncate text-xs">{rp.path}</span>
+                          <span className="block truncate text-xs text-slate-400">{rp.path}</span>
                         </span>
                       </li>
                     );

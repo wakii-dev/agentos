@@ -48,6 +48,22 @@ vi.mock("@/lib/session", () => ({
       updatedAtMs: 1735435800000,
     },
   ]),
+  fetchGateAudit: vi.fn(async () => ({
+    pendingCount: 0,
+    decisions: [
+      {
+        id: "dec-1",
+        ticketId: "tk-1",
+        ticketTitle: "Fix export",
+        gateId: "gate-1",
+        phase: "plan",
+        action: "approve" as const,
+        decidedBy: "admin@example.com",
+        note: "Looks good",
+        tsMs: Date.parse("2026-12-29T02:00:00Z"),
+      },
+    ],
+  })),
 }));
 
 describe("AnalyticsDashboard export actions", () => {
@@ -68,12 +84,15 @@ describe("AnalyticsDashboard export actions", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders CSV and PDF export buttons and shows download confirmation notice", async () => {
+  it("renders CSV and PDF export buttons, Gate audit trail, and shows download confirmation notice", async () => {
     render(<AnalyticsDashboard orgId="org-1" />);
     const csvBtn = await screen.findByTestId("analytics-export-csv-btn");
     const pdfBtn = screen.getByTestId("analytics-export-pdf-btn");
 
     await waitFor(() => expect((csvBtn as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.queryByTestId("analytics-ai-usage-section")).toBeNull();
+    expect(await screen.findByTestId("analytics-gate-audit-section")).toBeTruthy();
+    expect(screen.getByTestId("analytics-gate-audit-section").textContent).toContain("admin@example.com");
 
     fireEvent.click(csvBtn);
     const notice = await screen.findByTestId("analytics-export-notice");

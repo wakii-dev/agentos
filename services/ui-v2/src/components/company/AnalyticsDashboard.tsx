@@ -2,11 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
 import {
   fetchAnalyticsSummary,
+  fetchGateAudit,
   fetchTicketBoard,
   type AnalyticsSummary,
+  type GateAuditRecord,
   type TicketBoardRow,
   type WatchFinding,
 } from "@/lib/session";
+import { subscribeLiveEvents } from "@/lib/liveEvents";
 import type { BotBubble } from "@/lib/companyTypes";
 import { exportAnalyticsCsv, exportAnalyticsPdf, type AnalyticsExportPayload } from "@/lib/analyticsExport";
 
@@ -70,6 +73,14 @@ const msgs = defineMessages({
   phaseDoneWord: { id: "shell.analytics.phase-done-word", defaultMessage: "xong", description: "Phase done word in report" },
   phaseRunWord: { id: "shell.analytics.phase-run-word", defaultMessage: "chạy", description: "Phase running word in report" },
   phaseFailWord: { id: "shell.analytics.phase-fail-word", defaultMessage: "lỗi", description: "Phase failed word in report" },
+  auditTitle: { id: "shell.analytics.audit-title", defaultMessage: "Lịch sử quyết định duyệt Gate (Audit Trail)", description: "Tiêu đề bảng lịch sử quyết định duyệt Gate" },
+  auditEmpty: { id: "shell.analytics.audit-empty", defaultMessage: "Chưa có quyết định duyệt Gate nào được ghi nhận.", description: "Thông báo khi chưa có bản ghi Gate Audit" },
+  auditColTicket: { id: "shell.analytics.audit-col-ticket", defaultMessage: "Ticket / Gate", description: "Cột Ticket và Gate trong bảng Audit" },
+  auditColPhase: { id: "shell.analytics.audit-col-phase", defaultMessage: "Phase", description: "Cột Phase trong bảng Audit" },
+  auditColAction: { id: "shell.analytics.audit-col-action", defaultMessage: "Quyết định", description: "Cột hành động duyệt Gate trong bảng Audit" },
+  auditColActor: { id: "shell.analytics.audit-col-actor", defaultMessage: "Người duyệt", description: "Cột người thực hiện duyệt Gate" },
+  auditColNote: { id: "shell.analytics.audit-col-note", defaultMessage: "Ghi chú", description: "Cột ghi chú quyết định Gate" },
+  auditColTime: { id: "shell.analytics.audit-col-time", defaultMessage: "Thời gian", description: "Cột thời gian duyệt Gate" },
 });
 
 export function AnalyticsDashboard({
@@ -85,6 +96,7 @@ export function AnalyticsDashboard({
 }) {
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
   const [tickets, setTickets] = useState<TicketBoardRow[]>([]);
+  const [gateAudit, setGateAudit] = useState<GateAuditRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exportingPdf, setExportingPdf] = useState(false);
@@ -100,6 +112,12 @@ export function AnalyticsDashboard({
       ]);
       setSummary(sumData);
       setTickets(boardData);
+      if (Array.isArray(sumData.gateAudit)) {
+        setGateAudit(sumData.gateAudit);
+      } else if (typeof fetchGateAudit === "function") {
+        const auditRes = await fetchGateAudit(signal).catch(() => null);
+        if (auditRes?.decisions) setGateAudit(auditRes.decisions);
+      }
     } catch (err) {
       if ((err as { name?: string })?.name === "AbortError") return;
       setError(err instanceof Error ? err.message : t(msgs.loadError));
@@ -111,9 +129,16 @@ export function AnalyticsDashboard({
   useEffect(() => {
     const ac = new AbortController();
     void load(ac.signal);
-    const iv = window.setInterval(() => void load(), 10_000);
+    const unsub = subscribeLiveEvents(
+      ["tickets:updated", "gates:updated", "watchdog:updated"],
+      () => {
+        void load();
+      },
+    );
+    const iv = window.setInterval(() => void load(), 60_000);
     return () => {
       ac.abort();
+      unsub();
       window.clearInterval(iv);
     };
   }, [load]);
@@ -168,6 +193,7 @@ export function AnalyticsDashboard({
     bots,
     findings,
     phaseBreakdown,
+    gateAudit,
     labels: {
       reportTitle: t(msgs.title),
       generatedAt: t(msgs.generatedAtLabel),
@@ -205,8 +231,16 @@ export function AnalyticsDashboard({
       phaseFailed: t(msgs.phaseFailWord),
       noPhases: t(msgs.phaseChartEmpty),
       noBots: t(msgs.botBreakdownEmpty),
+      auditTitle: t(msgs.auditTitle),
+      colTicket: t(msgs.auditColTicket),
+      colPhase: t(msgs.auditColPhase),
+      colAction: t(msgs.auditColAction),
+      colActor: t(msgs.auditColActor),
+      colNote: t(msgs.auditColNote),
+      colTime: t(msgs.auditColTime),
+      noAudit: t(msgs.auditEmpty),
     },
-  }), [bots, findings, phaseBreakdown, summary]);
+  }), [bots, findings, gateAudit, phaseBreakdown, summary]);
 
   const handleExportCsv = () => {
     setExportNotice(null);
@@ -562,6 +596,60 @@ export function AnalyticsDashboard({
                           {t(msgs.openChat)}
                         </button>
                       )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="bbgo-card p-5" data-testid="analytics-gate-audit-section">
+        <div className="bbgo-card-head">
+          <h2 className="bbgo-text font-semibold">{t(msgs.auditTitle)}</h2>
+          <span className="bbgo-count-chip">{gateAudit.length}</span>
+        </div>
+        {gateAudit.length === 0 ? (
+          <p className="mt-4 text-xs bbgo-muted">{t(msgs.auditEmpty)}</p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-white/10 text-[11px] uppercase tracking-wider bbgo-muted">
+                <tr>
+                  <th className="py-2 pr-3">{t(msgs.auditColTicket)}</th>
+                  <th className="py-2 px-3">{t(msgs.auditColPhase)}</th>
+                  <th className="py-2 px-3">{t(msgs.auditColAction)}</th>
+                  <th className="py-2 px-3">{t(msgs.auditColActor)}</th>
+                  <th className="py-2 px-3">{t(msgs.auditColNote)}</th>
+                  <th className="py-2 pl-3 text-right">{t(msgs.auditColTime)}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/8">
+                {gateAudit.slice(0, 50).map((dec, idx) => (
+                  <tr key={dec.id || `${dec.gateId}-${dec.tsMs}-${idx}`} className="hover:bg-white/4">
+                    <td className="py-2.5 pr-3">
+                      <p className="font-semibold text-white">{dec.ticketTitle || dec.ticketId}</p>
+                      <p className="font-mono text-[10.5px] bbgo-muted">{dec.gateId}</p>
+                    </td>
+                    <td className="py-2.5 px-3 font-mono text-[11px] text-slate-300">{dec.phase || "—"}</td>
+                    <td className="py-2.5 px-3">
+                      <span
+                        className={`inline-block rounded px-1.5 py-0.5 font-mono text-[10.5px] font-semibold ${
+                          dec.action.includes("approv")
+                            ? "bg-emerald-500/15 text-emerald-300"
+                            : dec.action.includes("escalat")
+                              ? "bg-rose-500/15 text-rose-300"
+                              : "bg-amber-500/15 text-amber-300"
+                        }`}
+                      >
+                        {dec.action}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 text-slate-300">{dec.decidedBy}</td>
+                    <td className="py-2.5 px-3 text-slate-300">{dec.note || "—"}</td>
+                    <td className="py-2.5 pl-3 text-right font-mono text-[11px] bbgo-muted tabular-nums">
+                      {dec.tsMs ? new Date(dec.tsMs).toLocaleString() : "—"}
                     </td>
                   </tr>
                 ))}

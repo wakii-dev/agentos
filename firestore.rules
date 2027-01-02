@@ -406,6 +406,109 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidBotDocId(id) {
+      return id is string && id.matches('^[a-zA-Z0-9._-]{2,80}$');
+    }
+
+    function isValidWorkspaceTicket(data, userId, ticketId) {
+      return data.keys().hasAll([
+          'id', 'uid', 'orgId', 'route', 'title', 'spec', 'status', 'currentPhase',
+          'botId', 'botName', 'phasesJson', 'timelineJson', 'createdBy', 'createdAtMs',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'uid', 'orgId', 'route', 'title', 'spec', 'status', 'currentPhase',
+          'botId', 'botName', 'phasesJson', 'timelineJson', 'createdBy', 'createdAtMs',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == ticketId && isValidId(data.id)
+        && data.uid is string && data.uid == userId && isValidUid(data.uid)
+        && data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 64
+        && data.route is string && data.route in ['fullflow', 'quickfix', 'discovery']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.spec is string && data.spec.size() <= 4000
+        && data.status is string && data.status in ['running', 'done', 'closed', 'failed']
+        && data.currentPhase is string && data.currentPhase.size() >= 1 && data.currentPhase.size() <= 40
+        && data.botId is string && data.botId.size() <= 80
+        && data.botName is string && data.botName.size() <= 80
+        && data.phasesJson is string && data.phasesJson.size() <= 24000
+        && data.timelineJson is string && data.timelineJson.size() <= 32000
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 254
+        && data.createdAtMs is int
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceTask(data, userId, taskId) {
+      return data.keys().hasAll([
+          'taskId', 'uid', 'orgId', 'botId', 'title', 'spec', 'status', 'result',
+          'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'taskId', 'uid', 'orgId', 'botId', 'title', 'spec', 'status', 'result',
+          'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.taskId is string && data.taskId == taskId && isValidId(data.taskId)
+        && data.uid is string && data.uid == userId && isValidUid(data.uid)
+        && data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 64
+        && data.botId is string && data.botId.size() <= 80
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.spec is string && data.spec.size() <= 4000
+        && data.status is string && data.status in [
+          'ready', 'pending', 'waiting', 'dispatched', 'working', 'completed', 'failed', 'blocked', 'cancelled'
+        ]
+        && data.result is string && data.result.size() <= 8000
+        && data.createdAtMs is int
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceGate(data, userId, gateDocId) {
+      return data.keys().hasAll([
+          'id', 'uid', 'ticketId', 'gateId', 'phase', 'kind', 'action', 'question',
+          'note', 'actor', 'botId', 'planSummary', 'executionOutput', 'tsMs',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'uid', 'ticketId', 'gateId', 'phase', 'kind', 'action', 'question',
+          'note', 'actor', 'botId', 'planSummary', 'executionOutput', 'tsMs',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == gateDocId && isValidId(data.id)
+        && data.uid is string && data.uid == userId && isValidUid(data.uid)
+        && data.ticketId is string && data.ticketId.size() <= 64
+        && data.gateId is string && data.gateId.size() >= 1 && data.gateId.size() <= 128
+        && data.phase is string && data.phase.size() <= 40
+        && data.kind is string && data.kind in ['pending', 'decision']
+        && data.action is string && data.action in [
+          'pending', 'approve', 'approved', 'request_changes', 'changes_requested', 'escalate', 'escalated', 'reject'
+        ]
+        && data.question is string && data.question.size() <= 600
+        && data.note is string && data.note.size() <= 1000
+        && data.actor is string && data.actor.size() <= 254
+        && data.botId is string && data.botId.size() <= 80
+        && data.planSummary is string && data.planSummary.size() <= 2000
+        && data.executionOutput is string && data.executionOutput.size() <= 4000
+        && data.tsMs is int
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceBotChat(data, userId, botDocId) {
+      return data.keys().hasAll([
+          'botId', 'uid', 'messagesJson', 'messageCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'botId', 'uid', 'messagesJson', 'messageCount', 'createdAt', 'updatedAt'
+        ])
+        && data.botId is string && data.botId == botDocId && isValidBotDocId(data.botId)
+        && data.uid is string && data.uid == userId && isValidUid(data.uid)
+        && data.messagesJson is string && data.messagesJson.size() <= 48000
+        && data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isThreadMember(threadId) {
       return isSignedIn()
         && exists(/databases/$(database)/documents/threads/$(threadId))
@@ -494,6 +597,79 @@ service cloud.firestore {
           && request.resource.data.updatedAt == request.time;
         allow update: if false;
         allow delete: if isVerifiedOwner(userId) && isValidId(backupId);
+      }
+
+      match /workspaceTickets/{ticketId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(ticketId);
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(ticketId)
+          && isValidWorkspaceTicket(request.resource.data, userId, ticketId)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(ticketId)
+          && isValidWorkspaceTicket(request.resource.data, userId, ticketId)
+          && request.resource.data.id == resource.data.id
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if isVerifiedOwner(userId) && isValidId(ticketId);
+      }
+
+      match /workspaceTasks/{taskId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(taskId);
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(taskId)
+          && isValidWorkspaceTask(request.resource.data, userId, taskId)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(taskId)
+          && isValidWorkspaceTask(request.resource.data, userId, taskId)
+          && request.resource.data.taskId == resource.data.taskId
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if isVerifiedOwner(userId) && isValidId(taskId);
+      }
+
+      match /workspaceGates/{gateId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(gateId);
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(gateId)
+          && isValidWorkspaceGate(request.resource.data, userId, gateId)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(gateId)
+          && resource.data.kind == 'pending'
+          && isValidWorkspaceGate(request.resource.data, userId, gateId)
+          && request.resource.data.id == resource.data.id
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if isVerifiedOwner(userId) && resource.data.kind == 'pending' && isValidId(gateId);
+      }
+
+      match /botChats/{botId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidBotDocId(botId);
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isVerifiedOwner(userId)
+          && isValidBotDocId(botId)
+          && isValidWorkspaceBotChat(request.resource.data, userId, botId)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidBotDocId(botId)
+          && isValidWorkspaceBotChat(request.resource.data, userId, botId)
+          && request.resource.data.botId == resource.data.botId
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if isVerifiedOwner(userId) && isValidBotDocId(botId);
       }
     }
 

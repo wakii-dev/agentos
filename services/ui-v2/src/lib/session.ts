@@ -37,6 +37,20 @@ export async function login(email: string, password: string): Promise<Me> {
   return body.user;
 }
 
+export async function loginWithFirebaseIdToken(idToken: string): Promise<Me> {
+  const res = await fetch(`${API_BASE}/auth/firebase`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ idToken }),
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `firebase_auth ${res.status}`));
+  }
+  const body = (await res.json()) as { user: Me };
+  return body.user;
+}
+
 export async function logout(): Promise<void> {
   await fetch(`${API_BASE}/auth/logout`, { method: "POST", credentials: "include" });
 }
@@ -337,20 +351,165 @@ export type ChatInfo = {
   updatedAt: number;
 };
 
-export async function sendChat(sessionId: string, text: string): Promise<void> {
+export type SendChatResult = {
+  ok?: boolean;
+  mode?: string;
+  reply?: string;
+  pending?: boolean;
+  state?: string;
+  targetId?: string;
+  kind?: string;
+};
+
+export async function sendChat(sessionId: string, text: string): Promise<SendChatResult> {
   const res = await fetch(`${API_BASE}/chat/${sessionId}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     credentials: "include",
     body: JSON.stringify({ text }),
   });
-  if (!res.ok) throw new Error(`chat ${res.status}`);
+  if (!res.ok) throw new Error(await readApiError(res, `chat ${res.status}`));
+  return (await res.json().catch(() => ({ ok: true }))) as SendChatResult;
+}
+
+export async function sendChatStream(
+  sessionId: string,
+  text: string,
+  onDelta: (chunk: string) => void,
+  opts?: {
+    signal?: AbortSignal;
+    onAck?: (info: { mode?: string; targetId?: string; kind?: string }) => void;
+  },
+): Promise<SendChatResult> {
+  const res = await fetch(`${API_BASE}/chat/${encodeURIComponent(sessionId)}/stream`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ text }),
+    signal: opts?.signal,
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `chat ${res.status}`));
+  }
+  const ct = res.headers.get("content-type") || "";
+  if (!ct.includes("text/event-stream") || !res.body) {
+    return (await res.json().catch(() => ({ ok: true }))) as SendChatResult;
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let accumulated = "";
+  let finalResult: SendChatResult = { ok: true };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const frames = buffer.split("\n\n");
+    buffer = frames.pop() ?? "";
+    for (const frame of frames) {
+      for (const line of frame.split("\n")) {
+        if (!line.startsWith("data:")) continue;
+        const raw = line.slice(5).trim();
+        if (!raw) continue;
+        let evt: {
+          type?: string;
+          text?: string;
+          reply?: string;
+          mode?: string;
+          detail?: string;
+          pending?: boolean;
+          state?: string;
+          targetId?: string;
+          kind?: string;
+        };
+        try {
+          evt = JSON.parse(raw) as typeof evt;
+        } catch {
+          continue;
+        }
+        if (evt.type === "ack") {
+          opts?.onAck?.({ mode: evt.mode, targetId: evt.targetId, kind: evt.kind });
+        } else if (evt.type === "delta" && typeof evt.text === "string" && evt.text.length > 0) {
+          accumulated += evt.text;
+          onDelta(evt.text);
+        } else if (evt.type === "done") {
+          finalResult = {
+            ok: true,
+            mode: evt.mode,
+            reply: typeof evt.reply === "string" ? evt.reply : accumulated || undefined,
+            pending: evt.pending,
+            state: evt.state,
+            targetId: evt.targetId,
+            kind: evt.kind,
+          };
+        } else if (evt.type === "error") {
+          throw new Error(evt.detail || "Orca stream error");
+        }
+      }
+    }
+  }
+
+  if (!finalResult.reply && accumulated) {
+    finalResult.reply = accumulated;
+  }
+  return finalResult;
 }
 
 export async function getChat(sessionId: string): Promise<ChatInfo> {
   const res = await fetch(`${API_BASE}/chat/${sessionId}`, { credentials: "include" });
   if (!res.ok) throw new Error(`chat ${res.status}`);
   return (await res.json()) as ChatInfo;
+}
+
+export type GeneratedTicketDraft = {
+  title: string;
+  route: HarnessRoute;
+  spec: string;
+  phases: { key: string; title: string; kind: string; checkpoint: boolean }[];
+};
+
+export async function hydrateWorkspace(payload: {
+  tickets?: unknown[];
+  tasks?: unknown[];
+  gates?: unknown[];
+  gateDecisions?: unknown[];
+  botChats?: Record<string, HistoryMessage[]>;
+}): Promise<{ ok: boolean; restoredTickets: number; restoredTasks: number; restoredGates: number; restoredChats: number }> {
+  const res = await fetch(`${API_BASE}/workspace/hydrate`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await readApiError(res, `hydrate ${res.status}`));
+  return (await res.json()) as {
+    ok: boolean;
+    restoredTickets: number;
+    restoredTasks: number;
+    restoredGates: number;
+    restoredChats: number;
+  };
+}
+
+export async function seedOnboardingSample(): Promise<{
+  ok: boolean;
+  seeded: boolean;
+  ticketsCount: number;
+  gatesCount: number;
+}> {
+  const res = await fetch(`${API_BASE}/onboarding/seed`, {
+    method: "POST",
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error(await readApiError(res, `seed ${res.status}`));
+  return (await res.json()) as {
+    ok: boolean;
+    seeded: boolean;
+    ticketsCount: number;
+    gatesCount: number;
+  };
 }
 
 /** Gates chờ duyệt toàn công ty (bot_detail — đọc live từ orca). */
@@ -643,6 +802,7 @@ export async function createTicket(input: {
   title: string;
   spec: string;
   repos: string[];
+  phases?: { key: string; title: string; kind: string; checkpoint: boolean }[];
 }): Promise<TicketCreated> {
   const res = await fetch(`${API_BASE}/harness/tickets`, {
     method: "POST",
@@ -799,6 +959,17 @@ export type TicketBoardRow = {
   updatedAtMs: number;
 };
 
+export type PhaseRevision = {
+  rev: number;
+  tsMs: number;
+  actor: string;
+  feedback?: string;
+  planSummary: string;
+  executionOutput: string;
+  riskNotes?: string;
+  gateQuestion?: string;
+};
+
 export type TimelinePhase = {
   key: string;
   title: string;
@@ -811,6 +982,29 @@ export type TimelinePhase = {
   botName?: string | null;
   raiTouchpoint?: string | null;
   result?: string | null;
+  planSummary?: string | null;
+  riskNotes?: string | null;
+  deps?: string[];
+  revisions?: PhaseRevision[];
+};
+
+export type PeerReviewCriterion = {
+  name: string;
+  status: "pass" | "warn" | "fail";
+  score: number;
+  note: string;
+};
+
+export type PeerReviewResult = {
+  ok: boolean;
+  ticketId: string;
+  phaseKey: string;
+  reviewer: string;
+  status: "passed" | "needs_revision";
+  score: number;
+  criteria: PeerReviewCriterion[];
+  summary: string;
+  revision?: PhaseRevision;
 };
 
 export type TimelineEvent = {
@@ -829,6 +1023,9 @@ export type PendingTicketGate = {
   title: string;
   kind: string;
   taskId?: string | null;
+  planSummary?: string | null;
+  executionOutput?: string | null;
+  riskNotes?: string | null;
 };
 
 export type TicketTimelinePayload = {
@@ -837,6 +1034,7 @@ export type TicketTimelinePayload = {
     org_id: string;
     route: string;
     title: string;
+    spec?: string;
     status: string;
     bot_id?: string | null;
     botName?: string | null;
@@ -911,6 +1109,38 @@ export async function decideTicketGate(
     throw new Error(await readApiError(res, `gate ${res.status}`));
   }
   return (await res.json()) as { ok: boolean; action: string; decidedBy: string };
+}
+
+export async function updateTicketDag(
+  ticketId: string,
+  phases: Array<{ key: string; deps: string[] }>,
+): Promise<{ ok: boolean; ticketId: string; phases: TimelinePhase[] }> {
+  const res = await fetch(`${API_BASE}/harness/tickets/${encodeURIComponent(ticketId)}/dag`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ phases }),
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `dag ${res.status}`));
+  }
+  return (await res.json()) as { ok: boolean; ticketId: string; phases: TimelinePhase[] };
+}
+
+export async function triggerPeerReview(
+  ticketId: string,
+  input: { phase?: string; reviewer?: string; prompt?: string } = {},
+): Promise<PeerReviewResult> {
+  const res = await fetch(`${API_BASE}/harness/tickets/${encodeURIComponent(ticketId)}/peer-review`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `peer review ${res.status}`));
+  }
+  return (await res.json()) as PeerReviewResult;
 }
 
 // ── RAI MCP fail-safe guidance config & health (zero secrets in browser) ────
@@ -988,6 +1218,18 @@ export type AnalyticsBotBreakdown = {
   pendingGates: number;
 };
 
+export type GateAuditRecord = {
+  id?: string;
+  ticketId: string;
+  ticketTitle?: string;
+  gateId: string;
+  phase?: string;
+  action: string;
+  note: string;
+  decidedBy: string;
+  tsMs: number;
+};
+
 export type AnalyticsSummary = {
   ts: number;
   source: "orca" | "db";
@@ -1023,7 +1265,19 @@ export type AnalyticsSummary = {
   reposCount: number;
   webhooksActive: number;
   botBreakdown: AnalyticsBotBreakdown[];
+  gateAudit?: GateAuditRecord[];
 };
+
+export async function fetchGateAudit(signal?: AbortSignal): Promise<{ decisions: GateAuditRecord[]; pendingCount: number }> {
+  const res = await fetch(`${API_BASE}/company/gate-audit`, {
+    credentials: "include",
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `gate audit ${res.status}`));
+  }
+  return (await res.json()) as { decisions: GateAuditRecord[]; pendingCount: number };
+}
 
 export async function fetchAnalyticsSummary(signal?: AbortSignal): Promise<AnalyticsSummary> {
   const res = await fetch(`${API_BASE}/analytics/summary`, {

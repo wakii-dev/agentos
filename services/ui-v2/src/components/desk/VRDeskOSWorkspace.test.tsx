@@ -842,4 +842,39 @@ describe("VRDeskOSWorkspace", () => {
     expect(onChangePanels).toHaveBeenCalledTimes(1);
     expect(onNotify).toHaveBeenCalledWith(expect.stringContaining("Daily Ops"));
   });
+
+  it("shows helpful offline AI banner when no bots exist and allows collapsing Today Triage on Home", () => {
+    const onOpenDeskSettings = vi.fn();
+    render(
+      <VRDeskOSWorkspace
+        {...makeProps({
+          initialScreen: "home",
+          bots: [],
+          onOpenDeskSettings,
+        })}
+      />,
+    );
+
+    // Home Today Triage toggles collapse/expand cleanly
+    expect(screen.getByTestId("desk-os-triage-toggle")).toBeTruthy();
+    expect(screen.getByTestId("desk-os-triage-body")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("desk-os-triage-toggle"));
+    expect(screen.queryByTestId("desk-os-triage-body")).toBeNull();
+    fireEvent.click(screen.getByTestId("desk-os-triage-toggle"));
+    expect(screen.getByTestId("desk-os-triage-body")).toBeTruthy();
+
+    // Wallpaper swatches stay hidden until Tùy chỉnh (editMode)
+    expect(screen.queryByTestId("desk-os-wallpaper-sonoma")).toBeNull();
+    fireEvent.click(screen.getByTestId("desk-os-home-edit-toggle"));
+    expect(screen.getByTestId("desk-os-wallpaper-sonoma")).toBeTruthy();
+
+    // + Task Chat menu explains offline AI and links to Cài đặt kết nối
+    fireEvent.click(screen.getByTestId("desk-os-add-task-btn"));
+    const banner = screen.getByTestId("desk-os-no-ai-banner");
+    expect(banner).toBeTruthy();
+    expect(screen.getByTestId("desk-os-create-submit").hasAttribute("disabled")).toBe(true);
+    fireEvent.click(within(banner).getByRole("button"));
+    expect(onOpenDeskSettings).toHaveBeenCalledTimes(1);
+  });
 });
+

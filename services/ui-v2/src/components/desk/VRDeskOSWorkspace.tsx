@@ -1241,7 +1241,7 @@ export function VRDeskOSWorkspace({
       data-testid="desk-os-workspace"
     >
       {/* Cohesive 2-Zone Workspace Sub-Header */}
-      <header className="relative z-30 flex h-12 shrink-0 items-center justify-between gap-4 border-b border-white/[0.08] bg-[#080d1a]/95 px-4 backdrop-blur-md">
+      <header className="relative z-30 flex h-10 shrink-0 items-center justify-between gap-4 border-b border-white/[0.08] bg-[#080d1a]/95 px-4 backdrop-blur-md">
         {/* Left Zone: Screen Switcher + Clean Unboxed Context Readout */}
         <div className="flex min-w-0 items-center gap-3">
           <div
@@ -1375,7 +1375,9 @@ export function VRDeskOSWorkspace({
                   ? cloudSyncError
                   : cloudSyncStatus === "synced" && lastCloudSyncAt
                     ? `${t(deskOsMsgs.cloudLabel)} ${lastCloudSyncAt}`
-                    : t(deskOsMsgs.cloudLabel)
+                    : cloudSyncStatus === "offline"
+                      ? t(deskOsMsgs.cloudOfflineHint)
+                      : t(deskOsMsgs.cloudLabel)
               }
               data-testid="desk-cloud-sync-btn"
               className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
@@ -1761,6 +1763,28 @@ export function VRDeskOSWorkspace({
                     )}
                   </select>
 
+                  {bots.length === 0 && (
+                    <div
+                      className="space-y-1.5 rounded-lg border border-amber-400/25 bg-amber-500/10 p-2.5 text-[11px] text-amber-100"
+                      data-testid="desk-os-no-ai-banner"
+                    >
+                      <div className="font-semibold">{t(deskOsMsgs.noAiBannerTitle)}</div>
+                      <p className="leading-relaxed text-amber-100/80">{t(deskOsMsgs.noAiBannerDesc)}</p>
+                      {onOpenDeskSettings && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAddOpen(false);
+                            onOpenDeskSettings();
+                          }}
+                          className="rounded border border-amber-300/35 bg-amber-400/15 px-2 py-1 text-[10.5px] font-medium text-amber-50 hover:bg-amber-400/25"
+                        >
+                          {t(deskOsMsgs.noAiOpenSettings)}
+                        </button>
+                      )}
+                    </div>
+                  )}
+
                   <p className="text-[10.5px] leading-snug text-slate-500">
                     {t(deskOsMsgs.addTaskFreeHint)}
                   </p>
@@ -1865,10 +1889,10 @@ export function VRDeskOSWorkspace({
             >
               <div className="max-w-md space-y-1.5">
                 <h2 className="text-sm font-semibold text-slate-100">
-                  {t(deskOsMsgs.emptyTitle)}
+                  {bots.length === 0 ? t(deskOsMsgs.noAiBannerTitle) : t(deskOsMsgs.emptyTitle)}
                 </h2>
                 <p className="text-xs leading-relaxed text-slate-400">
-                  {t(deskOsMsgs.emptyDesc)}
+                  {bots.length === 0 ? t(deskOsMsgs.noAiBannerDesc) : t(deskOsMsgs.emptyDesc)}
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2">
@@ -1888,6 +1912,16 @@ export function VRDeskOSWorkspace({
                     data-testid="desk-os-empty-open-ai"
                   >
                     {t(deskOsMsgs.emptyOpenAi, { name: bots[0].name })}
+                  </button>
+                )}
+                {bots.length === 0 && onOpenDeskSettings && (
+                  <button
+                    type="button"
+                    onClick={onOpenDeskSettings}
+                    className="rounded-lg border border-sky-400/45 bg-sky-500/20 px-3.5 py-2 text-xs font-medium text-white hover:bg-sky-500/30"
+                    data-testid="desk-os-empty-open-settings"
+                  >
+                    {t(deskOsMsgs.noAiOpenSettings)}
                   </button>
                 )}
                 {minimized.length > 0 && (
@@ -2126,6 +2160,7 @@ export function VRDeskOSWorkspace({
                         onForwardToTeam={(payload) => handleForwardAiToTeam(panel.id, payload)}
                         onForwardGateToBa={(gate) => handleForwardGateToBa(panel.id, gate)}
                         onTasksUpdated={(list) => handleBotTasksUpdated(bot.id, list)}
+                        availableBots={bots}
                         headerActions={
                           <button
                             type="button"

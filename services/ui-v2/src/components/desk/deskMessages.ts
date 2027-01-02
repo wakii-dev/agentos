@@ -416,4 +416,11 @@ export const deskOsMsgs = defineMessages({
   panelContextBranchPh: { id: "shell.deskos.panel.ctx-branch-ph", defaultMessage: "feat/task-name", description: "Branch input placeholder" },
   panelContextPrPh: { id: "shell.deskos.panel.ctx-pr-ph", defaultMessage: "https://github.com/org/repo/pull/123", description: "PR URL input placeholder" },
   standupCommitsCount: { id: "shell.deskos.standup.commits-count", defaultMessage: "{n} commit", description: "Commit count label in standup header" },
+  cloudOfflineAction: { id: "shell.deskos.cloud.offline-action", defaultMessage: "Mở Cài đặt", description: "Toast action button to open settings for Cloud Sync" },
+  cloudOfflineHint: { id: "shell.deskos.cloud.offline-hint", defaultMessage: "Đang lưu cục bộ · Bấm để xem cách bật đồng bộ Cloud", description: "Tooltip for Cloud button when offline/signed out" },
+  noAiBannerTitle: { id: "shell.deskos.no-ai.banner-title", defaultMessage: "Chưa kết nối AI agent", description: "Banner heading when no AI agents are online" },
+  noAiBannerDesc: { id: "shell.deskos.no-ai.banner-desc", defaultMessage: "Orca cục bộ chưa chạy nên chưa thể mở chat AI. Bạn vẫn có thể dùng Home Widget và Ticket Board.", description: "Banner explanation when no AI agents are online" },
+  noAiOpenSettings: { id: "shell.deskos.no-ai.open-settings", defaultMessage: "Cài đặt kết nối", description: "Button to open connection settings when no AI agents are online" },
+  triageCollapse: { id: "shell.deskos.triage.collapse", defaultMessage: "Thu gọn", description: "Collapse Today Triage panel button" },
+  triageExpand: { id: "shell.deskos.triage.expand", defaultMessage: "Mở rộng", description: "Expand Today Triage panel button" },
 });

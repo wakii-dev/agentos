@@ -25,6 +25,12 @@ vi.mock("@/lib/session", () => ({
   cancelTask: vi.fn().mockResolvedValue({ ok: true }),
   updateTask: vi.fn().mockResolvedValue({ ok: true }),
   resolveGate: vi.fn().mockResolvedValue({ ok: true }),
+  seedOnboardingSample: vi.fn().mockResolvedValue({
+    ok: true,
+    orgId: "org-1",
+    ticketsCount: 2,
+    gatesCount: 1,
+  }),
   fetchGitCommitFeed: vi.fn().mockResolvedValue({
     available: false,
     repoPath: "",
@@ -34,6 +40,10 @@ vi.mock("@/lib/session", () => ({
     repos: [],
     commits: [],
   }),
+  loginWithFirebaseIdToken: vi.fn().mockResolvedValue({ email: "b@x.local", role: "admin" }),
+  sendChatStream: vi.fn().mockResolvedValue({ ok: true, mode: "orca" }),
+  hydrateWorkspace: vi.fn().mockResolvedValue({ ok: true }),
+  fetchGateAudit: vi.fn().mockResolvedValue({ decisions: [], pendingCount: 0 }),
 }));
 
 vi.mock("@/lib/useCompanySnapshot", () => ({
@@ -67,6 +77,8 @@ function renderApp(data: CompanyMapData = DATA) {
 
 async function renderMapView(data: CompanyMapData = DATA) {
   renderApp(data);
+  const opsTrigger = await screen.findByTestId("ops-nav-trigger");
+  await userEvent.click(opsTrigger);
   const mapBtn = await screen.findByTestId("map-nav-btn");
   await userEvent.click(mapBtn);
 }
@@ -148,4 +160,49 @@ describe("App — màn điều hành Desk OS mặc định & bản đồ bubble=
     expect(await screen.findByText("Chưa có digital worker nào")).toBeTruthy();
     expect(screen.queryByTestId("mock-badge")).toBeNull();
   });
+
+  it("click Orca không với tới → mở modal hướng dẫn kết nối và điều hướng nhanh", async () => {
+    await renderMapView();
+    const orcaBtn = await screen.findByTestId("orca-status-btn");
+    await userEvent.click(orcaBtn);
+    expect(screen.getByTestId("orca-guide-modal")).toBeTruthy();
+  });
+
+  it("nút menu mobile mở popover điều hướng; ArrowLeft đơn lẻ không đổi màn hình, Alt+ArrowLeft quay lại", async () => {
+    await renderMapView();
+    expect(await screen.findByLabelText("company-map")).toBeTruthy();
+
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    expect(screen.getByLabelText("company-map")).toBeTruthy();
+
+    fireEvent.keyDown(window, { key: "ArrowLeft", altKey: true });
+    expect(await screen.findByTestId("vr-desk-viewport")).toBeTruthy();
+
+    await userEvent.click(screen.getByTestId("mobile-nav-trigger"));
+    expect(screen.getByTestId("mobile-nav-popover")).toBeTruthy();
+  });
+
+  it("hiển thị trạng thái Orca ngoại tuyến khi aiMode=offline, nhóm công cụ trong menu Vận hành và mở Onboarding Wizard", async () => {
+    renderApp({
+      ...DATA,
+      aiMode: "offline",
+      degraded: "Orca runtime unreachable",
+    });
+
+    const badge = await screen.findByTestId("orca-status-btn");
+    expect(badge.textContent).toBeTruthy();
+    expect(badge.textContent).not.toContain("Gemini");
+
+    await userEvent.click(screen.getByTestId("ops-nav-trigger"));
+    expect(screen.getByTestId("ops-nav-popover")).toBeTruthy();
+    expect(screen.getByTestId("map-nav-btn")).toBeTruthy();
+    expect(screen.getByTestId("office-nav-btn")).toBeTruthy();
+    expect(screen.getByTestId("analytics-nav-btn")).toBeTruthy();
+
+    await userEvent.click(screen.getByTestId("nav-menu-trigger"));
+    await userEvent.click(screen.getByTestId("open-onboarding-btn"));
+    expect(await screen.findByTestId("onboarding-wizard-modal")).toBeTruthy();
+    expect(screen.getByTestId("onboarding-orca-status")).toBeTruthy();
+  });
 });
+

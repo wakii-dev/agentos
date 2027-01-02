@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildAnalyticsCsv, exportAnalyticsCsv, exportAnalyticsPdf, type AnalyticsExportPayload } from "./analyticsExport";
+import {
+  buildAnalyticsCsv,
+  exportAnalyticsCsv,
+  exportAnalyticsPdf,
+  exportGateAuditPdf,
+  type AnalyticsExportPayload,
+} from "./analyticsExport";
 
 function samplePayload(): AnalyticsExportPayload {
   return {
@@ -10,6 +16,19 @@ function samplePayload(): AnalyticsExportPayload {
     phaseBreakdown: [
       { key: "b3_shape", total: 4, done: 2, running: 1, failed: 1 },
       { key: "b5_build", total: 3, done: 3, running: 0, failed: 0 },
+    ],
+    gateAudit: [
+      {
+        id: "dec-1",
+        ticketId: "tk-101",
+        ticketTitle: "OAuth Login",
+        gateId: "gate-1",
+        phase: "plan",
+        action: "approve",
+        decidedBy: "lead@example.com",
+        note: "Approved plan, proceed",
+        tsMs: Date.parse("2026-12-29T01:45:00.000Z"),
+      },
     ],
     summary: {
       source: "orca",
@@ -109,21 +128,26 @@ describe("analyticsExport", () => {
     vi.restoreAllMocks();
   });
 
-  it("builds UTF-8 BOM CSV with escaped values, phase breakdown, and bot metrics", () => {
+  it("builds UTF-8 BOM CSV with escaped values, phase breakdown, bot metrics, and gate audit rows", () => {
     const csv = buildAnalyticsCsv(samplePayload());
     expect(csv.startsWith("\uFEFF")).toBe(true);
     expect(csv).toContain("ORCA LIVE");
     expect(csv).toContain("Task Completion Rate,91%");
     expect(csv).toContain("b3_shape,4,2,1,1");
     expect(csv).toContain('bot-alpha,"Alpha, Dev",org/app,working,2,1,8,0,1');
+    expect(csv).toContain('OAuth Login,gate-1,plan,approve,lead@example.com,"Approved plan, proceed",2026-12-29T01:45:00.000Z');
   });
 
-  it("triggers CSV and PDF file downloads cleanly without popups", () => {
+  it("triggers CSV, analytics PDF, and standalone Gate Audit PDF downloads cleanly without popups", () => {
     const csvFile = exportAnalyticsCsv(samplePayload());
     const pdfFile = exportAnalyticsPdf(samplePayload());
+    const auditPdfFile = exportGateAuditPdf(samplePayload().gateAudit ?? [], {
+      generatedAt: new Date("2026-12-29T01:30:00.000Z"),
+    });
     expect(csvFile).toMatch(/^agentos-analytics-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}\.csv$/);
     expect(pdfFile).toMatch(/^agentos-analytics-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}\.pdf$/);
-    expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(2);
-    expect(URL.createObjectURL).toHaveBeenCalledTimes(2);
+    expect(auditPdfFile).toMatch(/^agentos-gate-audit-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}\.pdf$/);
+    expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(3);
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(3);
   });
 });

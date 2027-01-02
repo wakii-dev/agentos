@@ -195,6 +195,13 @@ export function VRDeskOSHomeScreen({
   const effectiveStandupNotes = standupNotes ?? { dateKey: getTodayDateKey(), text: "" };
 
   const [editMode, setEditMode] = useState(false);
+  const [triageCollapsed, setTriageCollapsed] = useState(() => {
+    try {
+      return window.localStorage.getItem("agentos.deskos.triage_collapsed.v1") === "1";
+    } catch {
+      return false;
+    }
+  });
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerTab, setPickerTab] = useState<"catalog" | "custom">("catalog");
   const [draggedWidgetId, setDraggedWidgetId] = useState<string | null>(null);
@@ -1268,12 +1275,12 @@ export function VRDeskOSHomeScreen({
       data-testid="desk-os-home-screen"
     >
       {/* Scrollable Desktop Widget Area */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-28 pt-5 md:px-7">
-        <div className="mx-auto flex max-w-7xl flex-col gap-5">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-24 pt-3.5 md:px-6">
+        <div className="mx-auto flex max-w-7xl flex-col gap-4">
           {/* Desktop Top Summary & Widget Controls */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-lg font-semibold tracking-tight text-white">
+              <h2 className="text-base font-semibold tracking-tight text-white">
                 {t(deskOsMsgs.greeting, { name: displayUserName })}
               </h2>
               <p className="font-mono text-[11px] tabular-nums text-slate-400">
@@ -1284,38 +1291,40 @@ export function VRDeskOSHomeScreen({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {/* Wallpaper Swatches */}
-              <div
-                className="flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-[#0b1324]/65 px-2.5 py-1 backdrop-blur-xl"
-                aria-label={t(deskOsMsgs.wallpaperAria)}
-              >
-                {HOME_WALLPAPERS.map((wp) => {
-                  const selected = homeConfig.wallpaper === wp.id;
-                  return (
-                    <button
-                      key={wp.id}
-                      type="button"
-                      title={wp.label}
-                      aria-label={wp.label}
-                      onClick={() => onChangeHomeConfig((prev) => setHomeWallpaper(prev, wp.id))}
-                      className={`h-4 w-4 rounded-full bg-gradient-to-br transition-transform ${wp.previewClass} ${
-                        selected ? "scale-110 ring-2 ring-white/85" : "opacity-65 hover:opacity-100"
-                      }`}
-                      data-testid={`desk-os-wallpaper-${wp.id}`}
-                    />
-                  );
-                })}
-              </div>
-
               {editMode && (
-                <button
-                  type="button"
-                  onClick={() => onChangeHomeConfig(() => DEFAULT_HOME_DESKTOP_CONFIG)}
-                  className="shrink-0 whitespace-nowrap rounded-full border border-white/14 bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-slate-200 backdrop-blur-xl hover:bg-white/[0.12]"
-                  data-testid="desk-os-home-reset"
-                >
-                  {t(deskOsMsgs.resetDefault)}
-                </button>
+                <>
+                  {/* Wallpaper Swatches (shown in edit mode to reduce normal header clutter) */}
+                  <div
+                    className="flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-[#0b1324]/75 px-2.5 py-1.5 backdrop-blur-xl"
+                    aria-label={t(deskOsMsgs.wallpaperAria)}
+                  >
+                    {HOME_WALLPAPERS.map((wp) => {
+                      const selected = homeConfig.wallpaper === wp.id;
+                      return (
+                        <button
+                          key={wp.id}
+                          type="button"
+                          title={wp.label}
+                          aria-label={wp.label}
+                          onClick={() => onChangeHomeConfig((prev) => setHomeWallpaper(prev, wp.id))}
+                          className={`h-4 w-4 rounded-full bg-gradient-to-br transition-transform ${wp.previewClass} ${
+                            selected ? "scale-110 ring-2 ring-white/85" : "opacity-65 hover:opacity-100"
+                          }`}
+                          data-testid={`desk-os-wallpaper-${wp.id}`}
+                        />
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => onChangeHomeConfig(() => DEFAULT_HOME_DESKTOP_CONFIG)}
+                    className="shrink-0 whitespace-nowrap rounded-lg border border-white/14 bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-slate-200 backdrop-blur-xl hover:bg-white/[0.12]"
+                    data-testid="desk-os-home-reset"
+                  >
+                    {t(deskOsMsgs.resetDefault)}
+                  </button>
+                </>
               )}
 
               <button
@@ -1325,7 +1334,7 @@ export function VRDeskOSHomeScreen({
                   setDraggedWidgetId(null);
                   setDragOverWidgetId(null);
                 }}
-                className={`shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-medium backdrop-blur-xl transition-colors ${
+                className={`shrink-0 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-medium backdrop-blur-xl transition-colors ${
                   editMode
                     ? "border-amber-300/60 bg-amber-400/20 text-amber-50"
                     : "border-white/14 bg-[#0b1324]/65 text-slate-100 hover:bg-white/[0.1]"
@@ -1338,7 +1347,7 @@ export function VRDeskOSHomeScreen({
               <button
                 type="button"
                 onClick={() => openUnifiedWidgetPicker("catalog")}
-                className="shrink-0 whitespace-nowrap rounded-full border border-sky-400/50 bg-sky-500/25 px-3.5 py-1.5 text-xs font-medium text-white backdrop-blur-xl transition-colors hover:bg-sky-500/35"
+                className="shrink-0 whitespace-nowrap rounded-lg border border-sky-400/50 bg-sky-500/25 px-3 py-1.5 text-xs font-medium text-white backdrop-blur-xl transition-colors hover:bg-sky-500/35"
                 data-testid="desk-os-open-widget-picker"
               >
                 {t(deskOsMsgs.pinWidgetBtn)}
@@ -1351,7 +1360,7 @@ export function VRDeskOSHomeScreen({
             data-testid="desk-os-today-triage"
             className="rounded-2xl border border-white/[0.11] bg-[#0b1324]/72 p-4 backdrop-blur-xl"
           >
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5">
+            <div className={`flex flex-wrap items-center justify-between gap-2 ${triageCollapsed ? "" : "mb-3 border-b border-white/[0.08] pb-2.5"}`}>
               <div className="flex items-center gap-2">
                 <h3 className="text-[13px] font-semibold tracking-tight text-white">
                   {t(deskOsMsgs.triageTitle)}
@@ -1360,16 +1369,38 @@ export function VRDeskOSHomeScreen({
                   {`${gates.length + failedTasksCount} ${t(deskOsMsgs.triageColAction).toLowerCase()} · ${activeTasksCount} ${t(deskOsMsgs.triageColActive).toLowerCase()}`}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={onOpenWorkScreen}
-                className="shrink-0 whitespace-nowrap rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-slate-200 transition-colors hover:bg-white/[0.1] hover:text-white"
-              >
-                {t(deskOsMsgs.tabWork)}
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTriageCollapsed((prev) => {
+                      const next = !prev;
+                      try {
+                        window.localStorage.setItem("agentos.deskos.triage_collapsed.v1", next ? "1" : "0");
+                      } catch {
+                        /* ignore */
+                      }
+                      return next;
+                    });
+                  }}
+                  aria-expanded={!triageCollapsed}
+                  data-testid="desk-os-triage-toggle"
+                  className="shrink-0 whitespace-nowrap rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-slate-300 transition-colors hover:bg-white/[0.09] hover:text-white"
+                >
+                  {triageCollapsed ? t(deskOsMsgs.triageExpand) : t(deskOsMsgs.triageCollapse)}
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenWorkScreen}
+                  className="shrink-0 whitespace-nowrap rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-slate-200 transition-colors hover:bg-white/[0.1] hover:text-white"
+                >
+                  {t(deskOsMsgs.tabWork)}
+                </button>
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            {!triageCollapsed && (
+            <div data-testid="desk-os-triage-body" className="grid grid-cols-1 gap-4 lg:grid-cols-3">
               {/* Column 1: Action required (Gates + Failed + Blocked) */}
               <div className="min-w-0 space-y-2">
                 <div className="text-[11px] font-semibold text-amber-300 tabular-nums">
@@ -1556,6 +1587,7 @@ export function VRDeskOSHomeScreen({
                 )}
               </div>
             </div>
+            )}
           </section>
 
           {/* Translucent Widget Grid (12 Columns) */}

@@ -27,3 +27,4 @@
 12. Passing client-forged `createdAt`/`updatedAt` timestamps instead of `request.time` or inflating `openBlockerCount` by +100.
 13. Writing `/users/{otherUid}/deskState/workspace`, using an arbitrary `stateId != 'workspace'`, listing `deskState`, or exceeding bounded `homeConfig.widgets` / `customWidgets` / `panels` limits.
 14. Reading/listing/deleting another user's `/users/{otherUid}/deskBackups`, mutating an existing immutable backup (`update`), injecting an invalid `backupId`, or creating a backup with forged timestamps or invalid `reason`.
+15. Reading, listing, updating, or deleting another user's `/users/{otherUid}/workspaceTickets`, `workspaceTasks`, `workspaceGates`, or `botChats`, mutating an immutable `kind == 'decision'` record in `workspaceGates`, or exceeding length/enum bounds.

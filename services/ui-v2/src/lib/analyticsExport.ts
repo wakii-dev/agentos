@@ -1,5 +1,5 @@
 import { jsPDF } from "jspdf";
-import type { AnalyticsSummary, WatchFinding } from "@/lib/session";
+import type { AnalyticsSummary, GateAuditRecord, WatchFinding } from "@/lib/session";
 import type { BotBubble } from "@/lib/companyTypes";
 
 export type PhaseBreakdownRow = {
@@ -15,6 +15,7 @@ export type AnalyticsExportPayload = {
   bots: BotBubble[];
   findings: WatchFinding[];
   phaseBreakdown: PhaseBreakdownRow[];
+  gateAudit?: GateAuditRecord[];
   generatedAt?: Date;
   labels: {
     reportTitle: string;
@@ -53,6 +54,14 @@ export type AnalyticsExportPayload = {
     phaseFailed: string;
     noPhases: string;
     noBots: string;
+    auditTitle?: string;
+    colTicket?: string;
+    colPhase?: string;
+    colAction?: string;
+    colActor?: string;
+    colNote?: string;
+    colTime?: string;
+    noAudit?: string;
   };
 };
 
@@ -65,7 +74,9 @@ function triggerBlobDownload(blob: Blob, filename: string): void {
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  window.setTimeout(() => {
+    if (typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(url);
+  }, 1000);
 }
 
 function dateStamp(d: Date): string {
@@ -249,6 +260,37 @@ export function buildAnalyticsCsv(payload: AnalyticsExportPayload): string {
         row.pendingGates,
       ]),
     );
+  }
+
+  const auditRows = payload.gateAudit ?? payload.summary?.gateAudit ?? [];
+  lines.push("");
+  lines.push(
+    csvRow([
+      L.auditTitle || "Gate Decision Audit Trail",
+      L.colTicket || "Ticket / Gate",
+      L.colPhase || "Phase",
+      L.colAction || "Action",
+      L.colActor || "Actor",
+      L.colNote || "Note",
+      L.colTime || "Timestamp",
+    ]),
+  );
+  if (auditRows.length === 0) {
+    lines.push(csvRow([L.noAudit || "No gate decisions recorded", "", "", "", "", "", ""]));
+  } else {
+    for (const dec of auditRows) {
+      lines.push(
+        csvRow([
+          dec.ticketTitle || dec.ticketId,
+          dec.gateId,
+          dec.phase || "",
+          dec.action,
+          dec.decidedBy,
+          dec.note || "",
+          dec.tsMs ? new Date(dec.tsMs).toISOString() : "",
+        ]),
+      );
+    }
   }
 
   return `\uFEFF${lines.join("\r\n")}\r\n`;
@@ -599,6 +641,81 @@ export function exportAnalyticsPdf(payload: AnalyticsExportPayload): string {
     });
   }
 
+  // Gate Decision Audit Trail Section
+  const auditRows = payload.gateAudit ?? payload.summary?.gateAudit ?? [];
+  y += 8;
+  ensureSpace(24);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text(pdfText(`${L.auditTitle || "Gate Decision Audit Trail"} (${auditRows.length})`), margin, y);
+  y += 4;
+
+  if (auditRows.length === 0) {
+    doc.setFont("helvetica", "italic");
+    doc.setFontSize(8.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text(pdfText(L.noAudit || "No gate decisions recorded"), margin, y + 3);
+  } else {
+    const aCols = [
+      { label: L.colTicket || "Ticket / Gate", w: 46, align: "left" as const },
+      { label: L.colPhase || "Phase", w: 22, align: "left" as const },
+      { label: L.colAction || "Action", w: 26, align: "left" as const },
+      { label: L.colActor || "Actor", w: 32, align: "left" as const },
+      { label: L.colNote || "Note", w: 34, align: "left" as const },
+      { label: L.colTime || "Time", w: 22, align: "right" as const },
+    ];
+    const drawAuditHeader = () => {
+      doc.setFillColor(15, 23, 42);
+      doc.rect(margin, y, contentW, 7, "F");
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7);
+      doc.setTextColor(255, 255, 255);
+      let cx = margin;
+      for (const col of aCols) {
+        const tx = col.align === "right" ? cx + col.w - 2 : cx + 2;
+        doc.text(pdfText(col.label), tx, y + 4.7, { align: col.align });
+        cx += col.w;
+      }
+      y += 7;
+    };
+    drawAuditHeader();
+    auditRows.slice(0, 60).forEach((dec, idx) => {
+      if (y + 8 > pageH - 16) {
+        doc.addPage();
+        y = 16;
+        drawAuditHeader();
+      }
+      if (idx % 2 === 1) {
+        doc.setFillColor(248, 250, 252);
+        doc.rect(margin, y, contentW, 7, "F");
+      }
+      doc.setDrawColor(226, 232, 240);
+      doc.line(margin, y + 7, margin + contentW, y + 7);
+      const timeStr = dec.tsMs
+        ? new Date(dec.tsMs).toLocaleDateString("en-CA") + " " + new Date(dec.tsMs).toTimeString().slice(0, 5)
+        : "-";
+      const cells = [
+        String(dec.ticketTitle || dec.gateId || dec.ticketId).slice(0, 28),
+        String(dec.phase || "-").slice(0, 14),
+        String(dec.action || "-").slice(0, 18),
+        String(dec.decidedBy || "-").slice(0, 20),
+        String(dec.note || "-").slice(0, 22),
+        timeStr,
+      ];
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7.2);
+      doc.setTextColor(30, 41, 59);
+      let cx = margin;
+      aCols.forEach((col, ci) => {
+        const tx = col.align === "right" ? cx + col.w - 2 : cx + 2;
+        doc.text(pdfText(cells[ci]), tx, y + 4.6, { align: col.align, maxWidth: col.w - 3 });
+        cx += col.w;
+      });
+      y += 7;
+    });
+  }
+
   // Page footer across all pages
   const totalPages = doc.getNumberOfPages();
   for (let p = 1; p <= totalPages; p++) {
@@ -613,6 +730,122 @@ export function exportAnalyticsPdf(payload: AnalyticsExportPayload): string {
   }
 
   const filename = `agentos-analytics-${dateStamp(now)}.pdf`;
+  const pdfBlob = doc.output("blob");
+  triggerBlobDownload(pdfBlob, filename);
+  return filename;
+}
+
+export function exportGateAuditPdf(
+  decisions: GateAuditRecord[],
+  opts?: { title?: string; generatedAt?: Date; pendingCount?: number },
+): string {
+  const now = opts?.generatedAt ?? new Date();
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const margin = 14;
+  const contentW = pageW - margin * 2;
+  let y = 16;
+
+  doc.setFillColor(13, 20, 36);
+  doc.rect(0, 0, pageW, 28, "F");
+  doc.setTextColor(34, 211, 238);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(9);
+  doc.text("AGENTOS  |  GATE DECISION AUDIT TRAIL", margin, 10);
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(14);
+  doc.text(pdfText(opts?.title || "Gate Decision Audit Summary"), margin, 18);
+
+  doc.setTextColor(148, 163, 184);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.5);
+  doc.text(
+    pdfText(`Exported: ${now.toLocaleString()} | Decisions: ${decisions.length} | Pending: ${opts?.pendingCount ?? 0}`),
+    margin,
+    24,
+  );
+
+  y = 36;
+  if (decisions.length === 0) {
+    doc.setFont("helvetica", "italic");
+    doc.setFontSize(9);
+    doc.setTextColor(100, 116, 139);
+    doc.text("No gate decisions recorded.", margin, y);
+  } else {
+    const aCols = [
+      { label: "Ticket / Gate", w: 46, align: "left" as const },
+      { label: "Phase", w: 22, align: "left" as const },
+      { label: "Action", w: 26, align: "left" as const },
+      { label: "Actor", w: 32, align: "left" as const },
+      { label: "Note", w: 34, align: "left" as const },
+      { label: "Timestamp", w: 22, align: "right" as const },
+    ];
+    const drawHeader = () => {
+      doc.setFillColor(15, 23, 42);
+      doc.rect(margin, y, contentW, 7, "F");
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7.2);
+      doc.setTextColor(255, 255, 255);
+      let cx = margin;
+      for (const col of aCols) {
+        const tx = col.align === "right" ? cx + col.w - 2 : cx + 2;
+        doc.text(col.label, tx, y + 4.8, { align: col.align });
+        cx += col.w;
+      }
+      y += 7;
+    };
+    drawHeader();
+    decisions.slice(0, 100).forEach((dec, idx) => {
+      if (y + 8 > pageH - 16) {
+        doc.addPage();
+        y = 16;
+        drawHeader();
+      }
+      if (idx % 2 === 1) {
+        doc.setFillColor(248, 250, 252);
+        doc.rect(margin, y, contentW, 7, "F");
+      }
+      doc.setDrawColor(226, 232, 240);
+      doc.line(margin, y + 7, margin + contentW, y + 7);
+      const timeStr = dec.tsMs
+        ? new Date(dec.tsMs).toLocaleDateString("en-CA") + " " + new Date(dec.tsMs).toTimeString().slice(0, 5)
+        : "-";
+      const cells = [
+        String(dec.ticketTitle || dec.gateId || dec.ticketId).slice(0, 28),
+        String(dec.phase || "-").slice(0, 14),
+        String(dec.action || "-").slice(0, 18),
+        String(dec.decidedBy || "-").slice(0, 20),
+        String(dec.note || "-").slice(0, 22),
+        timeStr,
+      ];
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7.2);
+      doc.setTextColor(30, 41, 59);
+      let cx = margin;
+      aCols.forEach((col, ci) => {
+        const tx = col.align === "right" ? cx + col.w - 2 : cx + 2;
+        doc.text(pdfText(cells[ci]), tx, y + 4.6, { align: col.align, maxWidth: col.w - 3 });
+        cx += col.w;
+      });
+      y += 7;
+    });
+  }
+
+  const totalPages = doc.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p++) {
+    doc.setPage(p);
+    doc.setDrawColor(226, 232, 240);
+    doc.line(margin, pageH - 11, pageW - margin, pageH - 11);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7.5);
+    doc.setTextColor(148, 163, 184);
+    doc.text("AgentOS Gate Audit Report", margin, pageH - 6.5);
+    doc.text(`Page ${p} / ${totalPages}`, pageW - margin, pageH - 6.5, { align: "right" });
+  }
+
+  const filename = `agentos-gate-audit-${dateStamp(now)}.pdf`;
   const pdfBlob = doc.output("blob");
   triggerBlobDownload(pdfBlob, filename);
   return filename;

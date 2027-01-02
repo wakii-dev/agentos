@@ -2,7 +2,11 @@
 import { useState } from "react";
 import { defineMessages, t, useLocale } from "@/lib/i18n";
 import type { BotBubble } from "@/lib/companyTypes";
-import { resolveWatchdogFinding, triggerSelfHeal, type WatchFinding } from "@/lib/session";
+import {
+  resolveWatchdogFinding,
+  triggerSelfHeal,
+  type WatchFinding,
+} from "@/lib/session";
 
 const msgs = defineMessages({
   title: { id: "shell.heal.title", defaultMessage: "Autonomous Self-Healing Agent Watchdog", description: "Title" },
@@ -100,7 +104,7 @@ export function SelfHealingWatchdogPanel({
       data-testid="self-healing-modal"
     >
       <div
-        className="w-[min(94vw,660px)] overflow-hidden rounded-2xl border border-white/15 bg-[#0d1424]/98 p-5 text-slate-100 shadow-2xl"
+        className="w-[min(95vw,760px)] overflow-hidden rounded-2xl border border-white/15 bg-[#0d1424]/98 p-5 text-slate-100 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-white/10 pb-3">
@@ -148,7 +152,7 @@ export function SelfHealingWatchdogPanel({
           </div>
         )}
 
-        <div className="mt-4 flex max-h-[60vh] flex-col gap-3 overflow-y-auto">
+        <div className="mt-4 flex max-h-[66vh] flex-col gap-3 overflow-y-auto pr-0.5">
           {attentionBots.length === 0 && findings.length === 0 ? (
             <div className="py-10 text-center text-xs bbgo-muted">
               {t(msgs.empty)}
@@ -161,52 +165,54 @@ export function SelfHealingWatchdogPanel({
                 return (
                   <div
                     key={bot.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/5 p-3.5"
+                    className="rounded-xl border border-white/10 bg-white/5 p-3.5"
                     data-testid={`heal-bot-${bot.id}`}
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`h-2 w-2 rounded-full ${
-                            pendingGates > 0 || bot.status === "blocked" ? "bg-rose-400" : "bg-amber-400"
-                          }`}
-                        />
-                        <span className="truncate text-xs font-semibold text-white">{bot.name}</span>
-                        <span className="font-mono text-[10px] uppercase text-amber-300">
-                          {bot.status}
-                        </span>
-                        {pendingGates > 0 && (
-                          <span className="rounded border border-rose-400/50 bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-rose-200">
-                            {t(msgs.gateNeedsYou, { n: pendingGates })}
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`h-2 w-2 rounded-full ${
+                              pendingGates > 0 || bot.status === "blocked" ? "bg-rose-400" : "bg-amber-400"
+                            }`}
+                          />
+                          <span className="truncate text-xs font-semibold text-white">{bot.name}</span>
+                          <span className="font-mono text-[10px] uppercase text-amber-300">
+                            {bot.status}
                           </span>
+                          {pendingGates > 0 && (
+                            <span className="rounded border border-rose-400/50 bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-rose-200">
+                              {t(msgs.gateNeedsYou, { n: pendingGates })}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 truncate text-xs text-slate-300">
+                          {`Repo: ${bot.repo || "default"}${bot.activeTask?.title ? ` · ${bot.activeTask.title}` : ""}`}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        {pendingGates > 0 && onOpenBotChat ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose();
+                              onOpenBotChat(bot.id);
+                            }}
+                            className="cursor-pointer rounded-lg border border-rose-400/50 bg-rose-500/20 px-3 py-1.5 text-xs font-semibold text-rose-100 hover:bg-rose-500/35"
+                          >
+                            {t(msgs.openGateChat)}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleAutoHeal(bot)}
+                            className="cursor-pointer rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
+                          >
+                            {isBusy ? t(msgs.healing) : t(msgs.healBtn)}
+                          </button>
                         )}
                       </div>
-                      <p className="mt-1 truncate text-xs text-slate-300">
-                        {`Repo: ${bot.repo || "default"}${bot.activeTask?.title ? ` · ${bot.activeTask.title}` : ""}`}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      {pendingGates > 0 && onOpenBotChat ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onClose();
-                            onOpenBotChat(bot.id);
-                          }}
-                          className="cursor-pointer rounded-lg border border-rose-400/50 bg-rose-500/20 px-3 py-1.5 text-xs font-semibold text-rose-100 hover:bg-rose-500/35"
-                        >
-                          {t(msgs.openGateChat)}
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void handleAutoHeal(bot)}
-                          className="cursor-pointer rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
-                        >
-                          {isBusy ? t(msgs.healing) : t(msgs.healBtn)}
-                        </button>
-                      )}
                     </div>
                   </div>
                 );
@@ -218,33 +224,36 @@ export function SelfHealingWatchdogPanel({
                 return (
                   <div
                     key={`${f.kind}-${f.ticketId ?? i}`}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/5 p-3.5"
+                    className="rounded-xl border border-white/10 bg-white/5 p-3.5"
+                    data-testid={`heal-finding-${i}`}
                   >
-                    <div className="min-w-0 flex-1">
-                      <span className="font-mono text-[10px] uppercase text-amber-400">
-                        {`Watchdog Finding${f.ticketId ? ` · ${f.ticketId}` : f.taskId ? ` · ${f.taskId}` : ""}`}
-                      </span>
-                      <p className="mt-0.5 text-xs font-semibold text-white">{f.message}</p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      {(f.ticketId || f.taskId) && (
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <span className="font-mono text-[10px] uppercase text-amber-400">
+                          {`Watchdog Finding${f.ticketId ? ` · ${f.ticketId}` : f.taskId ? ` · ${f.taskId}` : ""}`}
+                        </span>
+                        <p className="mt-0.5 text-xs font-semibold text-white">{f.message}</p>
+                      </div>
+                      <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        {(f.ticketId || f.taskId) && (
+                          <button
+                            type="button"
+                            disabled={resolvingKey !== null}
+                            onClick={() => void handleResolveFinding(f, i, "retry")}
+                            className="cursor-pointer rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
+                          >
+                            {t(resolvingKey === retryKey ? msgs.runningPhase : msgs.resolve)}
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={resolvingKey !== null}
-                          onClick={() => void handleResolveFinding(f, i, "retry")}
-                          className="cursor-pointer rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
+                          onClick={() => void handleResolveFinding(f, i, "dismiss")}
+                          className="cursor-pointer rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs text-white hover:bg-white/20 disabled:opacity-50"
                         >
-                          {t(resolvingKey === retryKey ? msgs.runningPhase : msgs.resolve)}
+                          {t(resolvingKey === dismissKey ? msgs.closingFinding : msgs.dismiss)}
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        disabled={resolvingKey !== null}
-                        onClick={() => void handleResolveFinding(f, i, "dismiss")}
-                        className="cursor-pointer rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs text-white hover:bg-white/20 disabled:opacity-50"
-                      >
-                        {t(resolvingKey === dismissKey ? msgs.closingFinding : msgs.dismiss)}
-                      </button>
+                      </div>
                     </div>
                   </div>
                 );

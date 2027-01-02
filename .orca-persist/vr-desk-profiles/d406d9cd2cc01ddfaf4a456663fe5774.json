@@ -1,7 +1,7 @@
 {
   "version": 1,
   "userKey": "admin@agentos.local",
-  "updatedAt": "2026-12-31T17:52:04.457Z",
+  "updatedAt": "2027-01-02T08:50:54.848Z",
   "vrConfig": null,
   "userPrefs": {
     "displayName": "",
@@ -98,15 +98,15 @@
       "botId": "bot của applet",
       "activeTab": "ai",
       "openBlockers": 0,
-      "minimized": false,
-      "lastActiveAt": 1798739523554,
       "subtasks": [
         {
           "id": "sub_mybv0g2t_if1l",
           "text": "đọc hiểu project",
           "done": false
         }
-      ]
+      ],
+      "minimized": false,
+      "lastActiveAt": 1798739523554
     }
   ],
   "todos": [],

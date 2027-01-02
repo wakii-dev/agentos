@@ -19,6 +19,7 @@ async function fetchMapData(): Promise<CompanyMapData> {
     bots?: unknown;
     degraded?: unknown;
     detail?: unknown;
+    aiMode?: unknown;
   } | null;
 
   if (!res.ok) {
@@ -39,7 +40,17 @@ async function fetchMapData(): Promise<CompanyMapData> {
     typeof body.degraded === "string" && body.degraded.trim()
       ? body.degraded.trim()
       : undefined;
-  return { ts: Date.now(), source: "orca", bots, ...(degraded ? { degraded } : {}) };
+  const aiMode =
+    body.aiMode === "offline" || body.aiMode === "orca"
+      ? body.aiMode
+      : undefined;
+  return {
+    ts: Date.now(),
+    source: "orca",
+    ...(aiMode ? { aiMode } : {}),
+    bots,
+    ...(degraded ? { degraded } : {}),
+  };
 }
 
 export function useCompanySnapshot() {

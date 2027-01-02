@@ -21,6 +21,7 @@ const msgs = defineMessages({
   taskRetry: { id: "shell.chat.task-retry", defaultMessage: "Thử lại", description: "Nút thử lại task lỗi từ dòng chat" },
   forwardTeam: { id: "shell.chat.forward-team", defaultMessage: "Chuyển Team", description: "Nút chuyển tin nhắn sang khung chat Team" },
   askBa: { id: "shell.chat.ask-ba", defaultMessage: "Hỏi BA", description: "Nút gửi câu hỏi gate sang cho BA" },
+  quoteMsg: { id: "shell.chat.quote-msg", defaultMessage: "Trích dẫn", description: "Nút trích dẫn tin nhắn vào khung soạn thảo" },
 });
 
 /**
@@ -394,6 +395,7 @@ export function ChatMessage({
   onResolveGate,
   onForwardToTeam,
   onForwardGateToBa,
+  onQuoteMessage,
   onToggleChecklist,
   checklistTestIdPrefix,
 }: {
@@ -408,6 +410,7 @@ export function ChatMessage({
   onResolveGate?: (resolution: string, note?: string) => void;
   onForwardToTeam?: (msg: Msg) => void;
   onForwardGateToBa?: (gate: PendingGate) => void;
+  onQuoteMessage?: (msg: Msg) => void;
   onToggleChecklist?: (itemIndex: number) => void;
   checklistTestIdPrefix?: string;
 }) {
@@ -493,6 +496,25 @@ export function ChatMessage({
   }
 
   if (msg.who === "system") {
+    const nlIdx = msg.text.indexOf("\n");
+    if (nlIdx > 0) {
+      const header = msg.text.slice(0, nlIdx).trim();
+      const body = msg.text.slice(nlIdx + 1).trim();
+      return (
+        <li className="bbgo-sys-line">
+          <details className="w-full" data-testid="chat-sys-detail">
+            <summary className="cursor-pointer select-none hover:opacity-90">
+              <span aria-hidden>◦</span> {header}
+            </summary>
+            {body && (
+              <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded border border-white/10 bg-black/25 px-2 py-1.5 font-mono text-[11px] leading-relaxed text-slate-300">
+                {body}
+              </pre>
+            )}
+          </details>
+        </li>
+      );
+    }
     return (
       <li className="bbgo-sys-line">
         <span aria-hidden>◦</span> {msg.text}
@@ -622,18 +644,31 @@ export function ChatMessage({
       <span className="bbgo-text">
         <Md text={msg.text} onToggleChecklist={onToggleChecklist} testIdPrefix={checklistTestIdPrefix} />
       </span>
-      {onForwardToTeam && (
+      {(onQuoteMessage || onForwardToTeam) && (
         <div
-          className={`mt-1 flex ${mine ? "justify-end" : "justify-start"} opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100`}
+          className={`mt-1 flex items-center gap-1.5 ${mine ? "justify-end" : "justify-start"} opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100`}
         >
-          <button
-            type="button"
-            onClick={() => onForwardToTeam(msg)}
-            className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[9.5px] text-slate-300 hover:border-sky-400/40 hover:text-white"
-            data-testid="chat-forward-team-msg"
-          >
-            {t(msgs.forwardTeam)}
-          </button>
+          {onQuoteMessage && (
+            <button
+              type="button"
+              onClick={() => onQuoteMessage(msg)}
+              className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[9.5px] text-slate-300 hover:border-sky-400/40 hover:text-white"
+              data-testid="chat-quote-msg"
+              title={t(msgs.quoteMsg)}
+            >
+              {t(msgs.quoteMsg)}
+            </button>
+          )}
+          {onForwardToTeam && (
+            <button
+              type="button"
+              onClick={() => onForwardToTeam(msg)}
+              className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[9.5px] text-slate-300 hover:border-sky-400/40 hover:text-white"
+              data-testid="chat-forward-team-msg"
+            >
+              {t(msgs.forwardTeam)}
+            </button>
+          )}
         </div>
       )}
     </li>

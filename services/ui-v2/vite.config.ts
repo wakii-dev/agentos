@@ -14,6 +14,9 @@ import { i18nBuildPlugins } from "../../scripts/build-fe-i18n.mjs";
 const proxyTarget = process.env.API_PROXY_TARGET;
 const attachBridge = (server) => {
   if (proxyTarget) return;
+  if (!process.env.ORCA_AUTO_PROVISION) {
+    process.env.ORCA_AUTO_PROVISION = "0";
+  }
   const orca = createOrcaBridge();
   const backend = createBackendSupervisor({ orcaDataDir: DEFAULT_DATA_DIR });
   void orca.ensureStarted();

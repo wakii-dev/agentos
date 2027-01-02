@@ -750,7 +750,11 @@ export function VRDeskViewport({
 
   const handleManualCloudSync = useCallback(async () => {
     if (!fbUser?.uid || !fbUser.emailVerified) {
-      showToast(t(deskOsMsgs.cloudOfflineToast));
+      showToast(
+        t(deskOsMsgs.cloudOfflineToast),
+        onOpenDeskSettings ? t(deskOsMsgs.cloudOfflineAction) : undefined,
+        onOpenDeskSettings,
+      );
       return;
     }
     setCloudSyncStatus("syncing");
@@ -787,11 +791,15 @@ export function VRDeskViewport({
         showToast(t(deskOsMsgs.cloudErrorToast, { reason }));
       }
     }
-  }, [currentDeskSyncPayload, currentDeskSyncSnapshot, fbUser, me.email, showToast]);
+  }, [currentDeskSyncPayload, currentDeskSyncSnapshot, fbUser, me.email, onOpenDeskSettings, showToast]);
 
   const handleRestorePresetsFromCloud = useCallback(async () => {
     if (!fbUser?.uid || !fbUser.emailVerified) {
-      showToast(t(deskOsMsgs.cloudOfflineToast));
+      showToast(
+        t(deskOsMsgs.cloudOfflineToast),
+        onOpenDeskSettings ? t(deskOsMsgs.cloudOfflineAction) : undefined,
+        onOpenDeskSettings,
+      );
       return;
     }
     setCloudSyncStatus("syncing");
@@ -839,7 +847,7 @@ export function VRDeskViewport({
       );
       setCloudSyncStatus("error");
     }
-  }, [currentDeskSyncPayload, fbUser, me.email, showToast]);
+  }, [currentDeskSyncPayload, fbUser, me.email, onOpenDeskSettings, showToast]);
 
   const handleChangeHomeConfig = useCallback(
     (updater: (prev: HomeDesktopConfig) => HomeDesktopConfig) => {

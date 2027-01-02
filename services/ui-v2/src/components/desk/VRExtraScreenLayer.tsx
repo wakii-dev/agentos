@@ -460,6 +460,7 @@ export function VRExtraScreenLayer({
                     gateDeliveries={gateDeliveries}
                     onResolveGate={onResolveGate}
                     onOpenTicket={onOpenTicket}
+                    availableBots={bots}
                     onClose={() =>
                       onChangeState((prev) => ({
                         ...prev,

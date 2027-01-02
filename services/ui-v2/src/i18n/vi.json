@@ -1,4 +1,36 @@
 {
+  "shell.analytics.audit-col-action": {
+    "defaultMessage": "Quyết định",
+    "description": "Cột hành động duyệt Gate trong bảng Audit"
+  },
+  "shell.analytics.audit-col-actor": {
+    "defaultMessage": "Người duyệt",
+    "description": "Cột người thực hiện duyệt Gate"
+  },
+  "shell.analytics.audit-col-note": {
+    "defaultMessage": "Ghi chú",
+    "description": "Cột ghi chú quyết định Gate"
+  },
+  "shell.analytics.audit-col-phase": {
+    "defaultMessage": "Phase",
+    "description": "Cột Phase trong bảng Audit"
+  },
+  "shell.analytics.audit-col-ticket": {
+    "defaultMessage": "Ticket / Gate",
+    "description": "Cột Ticket và Gate trong bảng Audit"
+  },
+  "shell.analytics.audit-col-time": {
+    "defaultMessage": "Thời gian",
+    "description": "Cột thời gian duyệt Gate"
+  },
+  "shell.analytics.audit-empty": {
+    "defaultMessage": "Chưa có quyết định duyệt Gate nào được ghi nhận.",
+    "description": "Thông báo khi chưa có bản ghi Gate Audit"
+  },
+  "shell.analytics.audit-title": {
+    "defaultMessage": "Lịch sử quyết định duyệt Gate (Audit Trail)",
+    "description": "Tiêu đề bảng lịch sử quyết định duyệt Gate"
+  },
   "shell.analytics.blocked-label": {
     "defaultMessage": "Bị chặn (Blocked)",
     "description": "Blocked bot count label"
@@ -295,6 +327,34 @@
     "defaultMessage": "Mọi bot",
     "description": "Lọc tất cả bot"
   },
+  "shell.board.bulk.approve": {
+    "defaultMessage": "Duyệt Gate",
+    "description": "Chấp thuận các Gate đang chờ của ticket đã chọn"
+  },
+  "shell.board.bulk.clear": {
+    "defaultMessage": "Bỏ chọn",
+    "description": "Xoá danh sách ticket đã chọn"
+  },
+  "shell.board.bulk.done": {
+    "defaultMessage": "Đã xử lý {ok}/{total} ticket.",
+    "description": "Thông báo hoàn tất thao tác hàng loạt"
+  },
+  "shell.board.bulk.retry": {
+    "defaultMessage": "Thử lại lỗi",
+    "description": "Thử lại các ticket lỗi đã chọn"
+  },
+  "shell.board.bulk.select-all": {
+    "defaultMessage": "Chọn tất cả",
+    "description": "Chọn tất cả ticket đang hiển thị"
+  },
+  "shell.board.bulk.select-row": {
+    "defaultMessage": "Chọn ticket {id}",
+    "description": "Nhãn trợ năng ô chọn một ticket"
+  },
+  "shell.board.bulk.selected": {
+    "defaultMessage": "Đã chọn {n} ticket",
+    "description": "Số lượng ticket đang chọn cho thao tác hàng loạt"
+  },
   "shell.board.create-cta": {
     "defaultMessage": "Tạo ticket đầu tiên",
     "description": "CTA tạo ticket khi danh sách trống"
@@ -310,6 +370,14 @@
   "shell.board.empty": {
     "defaultMessage": "Chưa có ticket nào khớp bộ lọc.",
     "description": "Danh sách ticket rỗng"
+  },
+  "shell.board.export-audit-done": {
+    "defaultMessage": "Đã tải báo cáo {file}",
+    "description": "Thông báo đã xuất file PDF Gate Audit"
+  },
+  "shell.board.export-audit-pdf": {
+    "defaultMessage": "Xuất Gate Audit PDF",
+    "description": "Nút xuất nhanh báo cáo PDF lịch sử duyệt Gate từ Ticket Board"
   },
   "shell.board.filter.all": {
     "defaultMessage": "Tất cả",
@@ -363,6 +431,18 @@
     "defaultMessage": "Vui lòng nhập lý do trước khi yêu cầu làm lại hoặc leo thang.",
     "description": "Lỗi thiếu lý do"
   },
+  "shell.board.gate.output": {
+    "defaultMessage": "Đầu ra dự kiến",
+    "description": "Nhãn phần đầu ra dự kiến trong thẻ duyệt Gate"
+  },
+  "shell.board.gate.plan": {
+    "defaultMessage": "Kế hoạch thực thi (Orca)",
+    "description": "Nhãn phần kế hoạch thực thi trong thẻ duyệt Gate"
+  },
+  "shell.board.gate.risks": {
+    "defaultMessage": "Rủi ro & kiểm tra",
+    "description": "Nhãn phần lưu ý rủi ro trong thẻ duyệt Gate"
+  },
   "shell.board.gate.waiting-count": {
     "defaultMessage": "{n} gate chờ",
     "description": "Số gate chờ trên hàng ticket"
@@ -375,13 +455,53 @@
     "defaultMessage": "Đang tải…",
     "description": "Trạng thái tải"
   },
+  "shell.board.mobile-gate-close": {
+    "defaultMessage": "Đóng",
+    "description": "Nút đóng ngăn duyệt Gate trên mobile"
+  },
+  "shell.board.mobile-gate-open": {
+    "defaultMessage": "Duyệt Gate ({phase})",
+    "description": "Nút mở ngăn trượt duyệt Gate trên mobile"
+  },
   "shell.board.no-org": {
     "defaultMessage": "Chưa chọn dự án nào.",
     "description": "Thông báo chưa có org"
   },
+  "shell.board.onboarding-cta": {
+    "defaultMessage": "Thiết lập & Nạp mẫu",
+    "description": "Nút mở hướng dẫn thiết lập và nạp dữ liệu mẫu khi danh sách trống"
+  },
   "shell.board.open-bot-chat": {
     "defaultMessage": "Mở chat bot →",
     "description": "Mở khung chat của bot phụ trách ticket hoặc phase"
+  },
+  "shell.board.peer-review-btn": {
+    "defaultMessage": "Peer Review tự động",
+    "description": "Nút kích hoạt bot reviewer thẩm định tự động phase DAG"
+  },
+  "shell.board.peer-review-busy": {
+    "defaultMessage": "Đang thẩm định…",
+    "description": "Trạng thái đang chạy peer review"
+  },
+  "shell.board.peer-review-needs-revision": {
+    "defaultMessage": "Cần sửa",
+    "description": "Nhãn peer review cần chỉnh sửa"
+  },
+  "shell.board.peer-review-passed": {
+    "defaultMessage": "Đạt chuẩn",
+    "description": "Nhãn peer review đạt"
+  },
+  "shell.board.peer-review-score": {
+    "defaultMessage": "Điểm: {score}/100",
+    "description": "Điểm chất lượng peer review"
+  },
+  "shell.board.peer-review-title": {
+    "defaultMessage": "Thẩm định đa Agent ({reviewer})",
+    "description": "Tiêu đề kết quả peer review đa agent"
+  },
+  "shell.board.phase-diff": {
+    "defaultMessage": "So sánh ({n})",
+    "description": "Nút mở modal so sánh các phiên bản phase DAG"
   },
   "shell.board.phase-dispatch": {
     "defaultMessage": "Chạy ngay",
@@ -443,12 +563,16 @@
     "defaultMessage": "Chọn một ticket để xem timeline dọc và duyệt gate.",
     "description": "Gợi ý chọn ticket"
   },
+  "shell.board.shortcut-hint": {
+    "defaultMessage": "Phím tắt: j/k chuyển ticket · / tìm · a duyệt Gate · r ghi chú từ chối",
+    "description": "Gợi ý phím tắt duyệt ticket và gate"
+  },
   "shell.board.simulation": {
     "defaultMessage": "Mô phỏng DAG",
     "description": "Nút mở mô phỏng đa agent từ Ticket Board"
   },
   "shell.board.subtitle": {
-    "defaultMessage": "Một nguồn sự thật duy nhất từ Harness DAG và Neon",
+    "defaultMessage": "Theo dõi tiến độ xử lý ticket, từng bước thực thi và duyệt Gate.",
     "description": "Mô tả ngắn Ticket Board"
   },
   "shell.board.timeline": {
@@ -466,6 +590,18 @@
   "shell.board.title": {
     "defaultMessage": "Ticket Board & Duyệt Gate",
     "description": "Tiêu đề màn Ticket Board"
+  },
+  "shell.board.views.ph": {
+    "defaultMessage": "Tên bộ lọc…",
+    "description": "Placeholder tên bộ lọc đã lưu"
+  },
+  "shell.board.views.remove": {
+    "defaultMessage": "Xoá bộ lọc {name}",
+    "description": "Nhãn trợ năng nút xoá bộ lọc đã lưu"
+  },
+  "shell.board.views.save": {
+    "defaultMessage": "Lưu bộ lọc",
+    "description": "Nút lưu bộ lọc ticket hiện tại"
   },
   "shell.board.workload-btn": {
     "defaultMessage": "Tải bot",
@@ -759,6 +895,10 @@
     "defaultMessage": "Task",
     "description": "Nhãn gate cấp task trong chat"
   },
+  "shell.chat.quote-msg": {
+    "defaultMessage": "Trích dẫn",
+    "description": "Nút trích dẫn tin nhắn vào khung soạn thảo"
+  },
   "shell.chat.spec-details": {
     "defaultMessage": "Chi tiết spec",
     "description": "Mở xem spec của task trong dòng chat"
@@ -915,6 +1055,22 @@
     "defaultMessage": "Đóng sơ đồ",
     "description": "Nút đóng modal sơ đồ DAG"
   },
+  "shell.dag.cycle-err": {
+    "defaultMessage": "Không thể lưu: phát hiện vòng lặp phụ thuộc (cycle).",
+    "description": "Lỗi phát hiện vòng lặp trong sơ đồ DAG"
+  },
+  "shell.dag.deps-label": {
+    "defaultMessage": "Phụ thuộc vào (upstream deps):",
+    "description": "Nhãn chọn phụ thuộc upstream của node DAG"
+  },
+  "shell.dag.deps-none": {
+    "defaultMessage": "Không phụ thuộc (bắt đầu độc lập)",
+    "description": "Thông báo node không có phụ thuộc"
+  },
+  "shell.dag.drag-hint": {
+    "defaultMessage": "Mẹo: Kéo node để sắp xếp lại thứ tự ưu tiên.",
+    "description": "Gợi ý kéo thả node DAG"
+  },
   "shell.dag.node-detail": {
     "defaultMessage": "Chi tiết Node {name}",
     "description": "Tiêu đề chi tiết node DAG"
@@ -927,8 +1083,20 @@
     "defaultMessage": "Mở chat bot →",
     "description": "Mở chat với bot phụ trách phase"
   },
+  "shell.dag.save": {
+    "defaultMessage": "Lưu sơ đồ DAG",
+    "description": "Nút lưu thứ tự và phụ thuộc DAG lên máy chủ"
+  },
+  "shell.dag.saved": {
+    "defaultMessage": "Đã lưu thứ tự và phụ thuộc DAG.",
+    "description": "Thông báo lưu DAG thành công"
+  },
+  "shell.dag.saving": {
+    "defaultMessage": "Đang lưu…",
+    "description": "Trạng thái đang lưu sơ đồ DAG"
+  },
   "shell.dag.subtitle": {
-    "defaultMessage": "Biểu đồ trực quan các bước harness DAG & trạng thái thực thi per-node.",
+    "defaultMessage": "Kéo-thả đổi thứ tự và bật/tắt cạnh phụ thuộc giữa các bước thực thi DAG.",
     "description": "Mô tả ngắn modal sơ đồ DAG"
   },
   "shell.dag.title": {
@@ -1875,6 +2043,14 @@
     "defaultMessage": "Cục bộ",
     "description": "Cloud offline status label"
   },
+  "shell.deskos.cloud.offline-action": {
+    "defaultMessage": "Mở Cài đặt",
+    "description": "Toast action button to open settings for Cloud Sync"
+  },
+  "shell.deskos.cloud.offline-hint": {
+    "defaultMessage": "Đang lưu cục bộ · Bấm để xem cách bật đồng bộ Cloud",
+    "description": "Tooltip for Cloud button when offline/signed out"
+  },
   "shell.deskos.cloud.offline-toast": {
     "defaultMessage": "Chưa đăng nhập Firestore — dữ liệu đang lưu cục bộ.",
     "description": "Toast when manual cloud sync clicked while signed out"
@@ -2342,6 +2518,18 @@
   "shell.deskos.no-ai-ready": {
     "defaultMessage": "Chưa có AI agent nào sẵn sàng.",
     "description": "Toast when no AI agent available"
+  },
+  "shell.deskos.no-ai.banner-desc": {
+    "defaultMessage": "Orca cục bộ chưa chạy nên chưa thể mở chat AI. Bạn vẫn có thể dùng Home Widget và Ticket Board.",
+    "description": "Banner explanation when no AI agents are online"
+  },
+  "shell.deskos.no-ai.banner-title": {
+    "defaultMessage": "Chưa kết nối AI agent",
+    "description": "Banner heading when no AI agents are online"
+  },
+  "shell.deskos.no-ai.open-settings": {
+    "defaultMessage": "Cài đặt kết nối",
+    "description": "Button to open connection settings when no AI agents are online"
   },
   "shell.deskos.notes.chars": {
     "defaultMessage": "{n} ký tự",
@@ -3014,6 +3202,14 @@
   "shell.deskos.triage.col-next": {
     "defaultMessage": "Tiếp theo",
     "description": "Triage column 3 heading"
+  },
+  "shell.deskos.triage.collapse": {
+    "defaultMessage": "Thu gọn",
+    "description": "Collapse Today Triage panel button"
+  },
+  "shell.deskos.triage.expand": {
+    "defaultMessage": "Mở rộng",
+    "description": "Expand Today Triage panel button"
   },
   "shell.deskos.triage.no-active": {
     "defaultMessage": "Chưa có task nào đang chạy.",
@@ -4475,6 +4671,46 @@
     "defaultMessage": "+ Mở kênh theo quy trình này",
     "description": "Start thread CTA from workflow blueprint"
   },
+  "shell.diff.close": {
+    "defaultMessage": "Đóng",
+    "description": "Nút đóng modal so sánh phiên bản"
+  },
+  "shell.diff.feedback": {
+    "defaultMessage": "Ghi chú yêu cầu sửa:",
+    "description": "Nhãn ghi chú reviewer cho phiên bản"
+  },
+  "shell.diff.no-changes": {
+    "defaultMessage": "Không có khác biệt giữa hai phiên bản.",
+    "description": "Thông báo khi 2 phiên bản giống nhau"
+  },
+  "shell.diff.output": {
+    "defaultMessage": "Đầu ra dự kiến",
+    "description": "Tiêu đề phần đầu ra trong diff"
+  },
+  "shell.diff.plan": {
+    "defaultMessage": "Kế hoạch thực thi",
+    "description": "Tiêu đề phần kế hoạch trong diff"
+  },
+  "shell.diff.rev-a": {
+    "defaultMessage": "Phiên bản cũ (A)",
+    "description": "Nhãn chọn phiên bản cũ"
+  },
+  "shell.diff.rev-b": {
+    "defaultMessage": "Phiên bản mới (B)",
+    "description": "Nhãn chọn phiên bản mới"
+  },
+  "shell.diff.rev-option": {
+    "defaultMessage": "Rev #{rev} · {time} · {actor}",
+    "description": "Nhãn mỗi mục phiên bản trong danh sách chọn"
+  },
+  "shell.diff.risks": {
+    "defaultMessage": "Rủi ro & kiểm tra",
+    "description": "Tiêu đề phần rủi ro trong diff"
+  },
+  "shell.diff.title": {
+    "defaultMessage": "Lịch sử phiên bản & So sánh — {phase}",
+    "description": "Tiêu đề modal so sánh các phiên bản phase DAG"
+  },
   "shell.firebase.err-meet-token": {
     "defaultMessage": "Không nhận được quyền truy cập Google Meet. Vui lòng thử đăng nhập lại.",
     "description": "Lỗi khi không nhận được Google Meet OAuth token"
@@ -4843,6 +5079,26 @@
     "defaultMessage": "Email",
     "description": "Nhãn ô email"
   },
+  "shell.login.google": {
+    "defaultMessage": "Đăng nhập bằng Google",
+    "description": "Nút đăng nhập bằng tài khoản Google qua Firebase Auth"
+  },
+  "shell.login.google-busy": {
+    "defaultMessage": "Đang kết nối Google…",
+    "description": "Trạng thái nút khi đang đăng nhập Google"
+  },
+  "shell.login.google-error": {
+    "defaultMessage": "Không thể đăng nhập bằng Google. Vui lòng thử lại.",
+    "description": "Thông báo lỗi khi đăng nhập Google thất bại"
+  },
+  "shell.login.hide-pass": {
+    "defaultMessage": "Ẩn mật khẩu",
+    "description": "Aria label ẩn mật khẩu"
+  },
+  "shell.login.or-divider": {
+    "defaultMessage": "hoặc tài khoản nội bộ",
+    "description": "Dòng ngăn cách giữa đăng nhập Google và form email mật khẩu"
+  },
   "shell.login.password": {
     "defaultMessage": "Mật khẩu",
     "description": "Nhãn ô mật khẩu"
@@ -4851,9 +5107,21 @@
     "defaultMessage": "Thử lại sau 1 phút",
     "description": "Bị chặn rate-limit"
   },
+  "shell.login.show-pass": {
+    "defaultMessage": "Hiện mật khẩu",
+    "description": "Aria label bật hiện mật khẩu"
+  },
   "shell.login.submit": {
     "defaultMessage": "Đăng nhập",
     "description": "Nút gửi form"
+  },
+  "shell.login.submitting": {
+    "defaultMessage": "Đang đăng nhập…",
+    "description": "Trạng thái nút khi đang gửi form đăng nhập"
+  },
+  "shell.login.subtitle": {
+    "defaultMessage": "Điều phối AI Agent, Ticket Board và không gian làm việc nhóm.",
+    "description": "Mô tả ngắn dưới tiêu đề trang đăng nhập"
   },
   "shell.login.title": {
     "defaultMessage": "Đăng nhập AgentOS",
@@ -4892,8 +5160,12 @@
     "description": "Empty state khi orca không có bot"
   },
   "shell.map.empty-hint": {
-    "defaultMessage": "Mở orca và khởi động agent để thấy bot tại đây",
+    "defaultMessage": "Khởi động Orca ở máy cục bộ để xem agent theo thời gian thực, hoặc theo dõi công việc trên Ticket Board.",
     "description": "Gợi ý empty state"
+  },
+  "shell.map.empty-tickets": {
+    "defaultMessage": "Mở Ticket Board",
+    "description": "Nút mở Ticket Board từ trạng thái trống của bản đồ"
   },
   "shell.map.filter-all": {
     "defaultMessage": "Tất cả ({n})",
@@ -4946,6 +5218,10 @@
   "shell.meet.err-read-failed": {
     "defaultMessage": "Không đọc được thông tin phòng họp ({status}).",
     "description": "Lỗi đọc metadata phòng Google Meet"
+  },
+  "shell.mobile-nav.aria": {
+    "defaultMessage": "Mở menu điều hướng",
+    "description": "Aria label nút menu điều hướng trên di động"
   },
   "shell.mytasks.by": {
     "defaultMessage": "yêu cầu bởi",
@@ -5042,6 +5318,98 @@
   "shell.office.nav-tickets": {
     "defaultMessage": "Tickets",
     "description": "Nút chuyển sang Ticket Board từ thanh nổi Văn phòng 3D"
+  },
+  "shell.onboarding.close": {
+    "defaultMessage": "Đóng",
+    "description": "Nút đóng wizard"
+  },
+  "shell.onboarding.go-desk": {
+    "defaultMessage": "Vào Bàn làm việc",
+    "description": "Nút vào Bàn làm việc"
+  },
+  "shell.onboarding.go-tickets": {
+    "defaultMessage": "Mở Ticket Board",
+    "description": "Nút mở Ticket Board"
+  },
+  "shell.onboarding.nav": {
+    "defaultMessage": "Thiết lập nhanh",
+    "description": "Nút mở trình hướng dẫn khởi tạo workspace"
+  },
+  "shell.onboarding.runtime-offline": {
+    "defaultMessage": "Orca cục bộ chưa kết nối. Hãy khởi động hoặc ghép nối Orca daemon trong Cài đặt.",
+    "description": "Trạng thái Orca ngoại tuyến"
+  },
+  "shell.onboarding.runtime-orca": {
+    "defaultMessage": "Orca cục bộ đang kết nối · Sẵn sàng điều phối digital worker cục bộ.",
+    "description": "Trạng thái Orca đang bật"
+  },
+  "shell.onboarding.runtime-title": {
+    "defaultMessage": "1. Kết nối Orca Runtime",
+    "description": "Bước 1 kiểm tra kết nối Orca"
+  },
+  "shell.onboarding.sample-busy": {
+    "defaultMessage": "Đang khởi tạo…",
+    "description": "Nút đang nạp dữ liệu mẫu"
+  },
+  "shell.onboarding.sample-cta": {
+    "defaultMessage": "Nạp Workspace mẫu",
+    "description": "Nút nạp dữ liệu mẫu"
+  },
+  "shell.onboarding.sample-desc": {
+    "defaultMessage": "Tạo sẵn 2 ticket mẫu, DAG task và 1 Gate chờ duyệt để trải nghiệm ngay Ticket Board và Desk OS.",
+    "description": "Mô tả nạp workspace mẫu"
+  },
+  "shell.onboarding.sample-done": {
+    "defaultMessage": "Đã sẵn sàng ({tickets} ticket, {gates} gate đang chờ).",
+    "description": "Thông báo sau khi nạp workspace mẫu"
+  },
+  "shell.onboarding.sample-title": {
+    "defaultMessage": "2. Khởi tạo Workspace mẫu",
+    "description": "Bước 2 nạp dữ liệu mẫu"
+  },
+  "shell.onboarding.start-title": {
+    "defaultMessage": "3. Bắt đầu ngay",
+    "description": "Bước 3 chọn màn hình bắt đầu"
+  },
+  "shell.onboarding.subtitle": {
+    "defaultMessage": "Kiểm tra kết nối Orca và khởi tạo dữ liệu làm việc chỉ trong một bước.",
+    "description": "Phụ đề hộp thoại Onboarding Wizard"
+  },
+  "shell.onboarding.title": {
+    "defaultMessage": "Thiết lập nhanh AgentOS",
+    "description": "Tiêu đề hộp thoại Onboarding Wizard"
+  },
+  "shell.ops.nav": {
+    "defaultMessage": "Vận hành",
+    "description": "Menu nhóm công cụ vận hành (Bản đồ, Văn phòng 3D, Analytics, Self-Heal, Telemetry)"
+  },
+  "shell.orca-guide.available": {
+    "defaultMessage": "Bạn vẫn có thể tạo và duyệt Ticket, dùng Checklist, Ghi chú, Snippet và xem Analytics từ dữ liệu cục bộ.",
+    "description": "Giải thích các tính năng vẫn hoạt động offline"
+  },
+  "shell.orca-guide.close": {
+    "defaultMessage": "Đóng",
+    "description": "Nút đóng modal hướng dẫn Orca"
+  },
+  "shell.orca-guide.desc": {
+    "defaultMessage": "Hiện chưa kết nối được tới Orca runtime cục bộ ({detail}).",
+    "description": "Mô tả trạng thái chưa kết nối Orca"
+  },
+  "shell.orca-guide.next": {
+    "defaultMessage": "Để mở chat trực tiếp với AI Agent, hãy khởi động Orca trên máy cục bộ hoặc kiểm tra cấu hình kết nối trong Cài đặt.",
+    "description": "Hướng dẫn bước tiếp theo để bật AI Agent"
+  },
+  "shell.orca-guide.open-settings": {
+    "defaultMessage": "Mở Cài đặt",
+    "description": "Nút chuyển sang Cài đặt từ modal hướng dẫn Orca"
+  },
+  "shell.orca-guide.open-tickets": {
+    "defaultMessage": "Mở Ticket Board",
+    "description": "Nút chuyển sang Ticket Board từ modal hướng dẫn Orca"
+  },
+  "shell.orca-guide.title": {
+    "defaultMessage": "Chế độ cục bộ · Chưa kết nối Orca",
+    "description": "Tiêu đề hộp thoại hướng dẫn khi Orca chưa chạy"
   },
   "shell.orgs.add": {
     "defaultMessage": "Thêm",
@@ -5339,6 +5707,34 @@
     "defaultMessage": "Repo chưa nối orca — chat mở khi binding sẵn sàng",
     "description": "Chú thích chat chưa nối"
   },
+  "shell.session.chip-gate": {
+    "defaultMessage": "Duyệt Gate",
+    "description": "Chip duyệt gate nhanh"
+  },
+  "shell.session.chip-plan": {
+    "defaultMessage": "Lập kế hoạch",
+    "description": "Chip lập kế hoạch"
+  },
+  "shell.session.chip-retry": {
+    "defaultMessage": "Thử lại task",
+    "description": "Chip thử lại task lỗi"
+  },
+  "shell.session.chip-review": {
+    "defaultMessage": "Peer Review",
+    "description": "Chip peer review"
+  },
+  "shell.session.chip-status": {
+    "defaultMessage": "Xem tiến độ",
+    "description": "Chip kiểm tra trạng thái"
+  },
+  "shell.session.cleared-transcript": {
+    "defaultMessage": "Đã dọn sạch nhật ký chat phiên.",
+    "description": "Thông báo xoá chat"
+  },
+  "shell.session.dismiss-retry": {
+    "defaultMessage": "Bỏ qua",
+    "description": "Nút ẩn thanh gửi lại tin nhắn lỗi"
+  },
   "shell.session.dispatch-cta": {
     "defaultMessage": "Giao task",
     "description": "Nút giao việc vào DAG"
@@ -5378,6 +5774,22 @@
   "shell.session.live-paused": {
     "defaultMessage": "Đã tạm dừng làm mới live",
     "description": "Nhãn báo panel đang tạm dừng cập nhật live"
+  },
+  "shell.session.mention-forward-prompt": {
+    "defaultMessage": "[Handoff từ {bot}]: {body}",
+    "description": "Tiền tố ngữ cảnh gửi tới bot đích khi chuyển tiếp qua @mention"
+  },
+  "shell.session.mention-handoff": {
+    "defaultMessage": "Đã chuyển tiếp tới @{target}: \"{preview}\"",
+    "description": "Thông báo hệ thống khi chuyển tiếp hội thoại qua @mention"
+  },
+  "shell.session.mention-task-handoff": {
+    "defaultMessage": "Đã giao task \"{title}\" tới @{target}.",
+    "description": "Thông báo hệ thống khi giao task tới bot khác qua @mention"
+  },
+  "shell.session.mention-title": {
+    "defaultMessage": "Chuyển giao cho bot",
+    "description": "Tiêu đề menu @mention bot"
   },
   "shell.session.mode-chat": {
     "defaultMessage": "Chat phiên",
@@ -5511,6 +5923,18 @@
     "defaultMessage": "đang trả lời",
     "description": "Chỉ báo worker đang soạn trả lời"
   },
+  "shell.session.retry-send": {
+    "defaultMessage": "Thử lại",
+    "description": "Nút gửi lại tin nhắn vừa lỗi"
+  },
+  "shell.session.review-status-needs-work": {
+    "defaultMessage": "Cần sửa",
+    "description": "Nhãn kết quả Peer Review cần chỉnh sửa"
+  },
+  "shell.session.review-status-passed": {
+    "defaultMessage": "Đạt",
+    "description": "Nhãn kết quả Peer Review đạt chuẩn"
+  },
   "shell.session.route-current": {
     "defaultMessage": "Giữ phiên #{id}",
     "description": "Giữ giao task trong session đang mở"
@@ -5550,6 +5974,54 @@
   "shell.session.send-error": {
     "defaultMessage": "(gửi lỗi — thử lại; nếu lặp lại xem log api)",
     "description": "Thông báo lỗi khi gửi chat thất bại"
+  },
+  "shell.session.slash-cancel-none": {
+    "defaultMessage": "Không có task nào đang chạy hoặc đang chờ để huỷ.",
+    "description": "Thông báo hệ thống khi gọi /cancel nhưng không có task phù hợp"
+  },
+  "shell.session.slash-gate-none": {
+    "defaultMessage": "Không có Gate nào đang chờ duyệt trong phiên này.",
+    "description": "Thông báo hệ thống khi gọi /gate nhưng không có gate đang chờ"
+  },
+  "shell.session.slash-gate-usage": {
+    "defaultMessage": "Cú pháp /gate không hợp lệ. Dùng: /gate [approve|reject|changes] [ghi chú]",
+    "description": "Thông báo nhắc cú pháp khi gọi /gate sai đối số"
+  },
+  "shell.session.slash-hint": {
+    "defaultMessage": "Phím tắt: ↑/↓ chọn · Tab/Enter áp dụng · Esc đóng",
+    "description": "Gợi ý phím tắt menu slash"
+  },
+  "shell.session.slash-param-hint": {
+    "defaultMessage": "Cú pháp: {syntax}",
+    "description": "Gợi ý tham số chi tiết của lệnh slash"
+  },
+  "shell.session.slash-retry-none": {
+    "defaultMessage": "Không có task lỗi hoặc bị chặn nào để thử lại.",
+    "description": "Thông báo hệ thống khi gọi /retry nhưng không có task phù hợp"
+  },
+  "shell.session.slash-review-done": {
+    "defaultMessage": "Peer Review ({reviewer}) · {ticketId} [{phase}]: {score}/100 ({status}) — {summary}",
+    "description": "Thông báo kết quả chạy Peer Review từ lệnh /review"
+  },
+  "shell.session.slash-review-no-ticket": {
+    "defaultMessage": "Chưa có ticket nào gắn với phiên này để chạy Peer Review. Hãy truyền mã ticket: /review [ticketId] [phase].",
+    "description": "Thông báo khi gọi /review nhưng không tìm thấy ticket liên quan"
+  },
+  "shell.session.slash-title": {
+    "defaultMessage": "Lệnh nhanh Slash",
+    "description": "Tiêu đề menu lệnh slash"
+  },
+  "shell.session.slash-unknown": {
+    "defaultMessage": "Lệnh không được hỗ trợ: {cmd}. Gõ / để chọn lệnh hợp lệ.",
+    "description": "Thông báo khi người dùng nhập lệnh slash không tồn tại"
+  },
+  "shell.session.stop-stream": {
+    "defaultMessage": "Dừng",
+    "description": "Nút dừng luồng stream phản hồi hiện tại"
+  },
+  "shell.session.stream-stopped": {
+    "defaultMessage": "Đã dừng stream phản hồi.",
+    "description": "Thông báo hệ thống khi người dùng dừng stream"
   },
   "shell.session.subtask-add-btn": {
     "defaultMessage": "+ Subtask",

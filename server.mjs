@@ -31,6 +31,9 @@ const MIME_TYPES = {
   ".txt": "text/plain; charset=utf-8",
 };
 
+if (!PROXY_TARGET && !process.env.ORCA_AUTO_PROVISION) {
+  process.env.ORCA_AUTO_PROVISION = "0";
+}
 const orca = PROXY_TARGET ? null : createOrcaBridge();
 const backend = PROXY_TARGET ? null : createBackendSupervisor({ orcaDataDir: DEFAULT_DATA_DIR });
 if (orca) {

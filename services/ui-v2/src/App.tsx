@@ -1,6 +1,14 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { onAuthStateChanged, type User } from "firebase/auth";
 import { defineMessages, t, useLocale } from "@/lib/i18n";
+import { auth, signOutDesk } from "@/lib/firebase";
+import {
+  clearWorkspaceSyncCache,
+  hydrateWorkspaceFromFirestore,
+  syncActiveWorkspaceSnapshot,
+} from "@/lib/workspaceFirestoreSync";
 import { createOrg, fetchGates, fetchMe, fetchOrgs, fetchWatchdog, logout, resolveGate, type Me, type OrgRow, type WatchFinding } from "@/lib/session";
+import { subscribeLiveEvents } from "@/lib/liveEvents";
 import { useCompanySnapshot } from "@/lib/useCompanySnapshot";
 import { ActivityInboxModal, loadActivityInbox, saveActivityInbox, type ActivityItem } from "@/components/company/ActivityInboxModal";
 import { ActivityToastFeed } from "@/components/company/ActivityToastFeed";
@@ -11,6 +19,7 @@ import { MobileBottomSheet } from "@/components/company/MobileBottomSheet";
 import { MyTasksDrawer } from "@/components/company/MyTasksDrawer";
 import { SessionPanel } from "@/components/company/SessionPanel";
 import { TicketForm } from "@/components/company/TicketForm";
+import { OnboardingWizardModal } from "@/components/desk/OnboardingWizardModal";
 import type { OrcaStatus, PendingGate } from "@/lib/companyTypes";
 import { isSoundMuted, setSoundMuted } from "@/lib/soundAlerts";
 import { Login } from "@/pages/Login";
@@ -74,6 +83,16 @@ const msgs = defineMessages({
   inboxBell: { id: "shell.inbox.bell", defaultMessage: "Cảnh báo", description: "Nút chuông mở hộp cảnh báo & lịch sử hoạt động" },
   loadingOffice: { id: "shell.office.loading", defaultMessage: "Đang tải Văn phòng 3D…", description: "Thông báo chờ khi tải lười module 3D VirtualOffice" },
   loadingView: { id: "shell.view.loading", defaultMessage: "Đang tải màn hình…", description: "Thông báo chờ khi tải lười các màn hình phụ" },
+  mobileNavAria: { id: "shell.mobile-nav.aria", defaultMessage: "Mở menu điều hướng", description: "Aria label nút menu điều hướng trên di động" },
+  orcaModalTitle: { id: "shell.orca-guide.title", defaultMessage: "Chế độ cục bộ · Chưa kết nối Orca", description: "Tiêu đề hộp thoại hướng dẫn khi Orca chưa chạy" },
+  orcaModalDesc: { id: "shell.orca-guide.desc", defaultMessage: "Hiện chưa kết nối được tới Orca runtime cục bộ ({detail}).", description: "Mô tả trạng thái chưa kết nối Orca" },
+  orcaModalAvailable: { id: "shell.orca-guide.available", defaultMessage: "Bạn vẫn có thể tạo và duyệt Ticket, dùng Checklist, Ghi chú, Snippet và xem Analytics từ dữ liệu cục bộ.", description: "Giải thích các tính năng vẫn hoạt động offline" },
+  orcaModalNext: { id: "shell.orca-guide.next", defaultMessage: "Để mở chat trực tiếp với AI Agent, hãy khởi động Orca trên máy cục bộ hoặc kiểm tra cấu hình kết nối trong Cài đặt.", description: "Hướng dẫn bước tiếp theo để bật AI Agent" },
+  orcaModalTickets: { id: "shell.orca-guide.open-tickets", defaultMessage: "Mở Ticket Board", description: "Nút chuyển sang Ticket Board từ modal hướng dẫn Orca" },
+  orcaModalSettings: { id: "shell.orca-guide.open-settings", defaultMessage: "Mở Cài đặt", description: "Nút chuyển sang Cài đặt từ modal hướng dẫn Orca" },
+  orcaModalClose: { id: "shell.orca-guide.close", defaultMessage: "Đóng", description: "Nút đóng modal hướng dẫn Orca" },
+  opsNav: { id: "shell.ops.nav", defaultMessage: "Vận hành", description: "Menu nhóm công cụ vận hành (Bản đồ, Văn phòng 3D, Analytics, Self-Heal, Telemetry)" },
+  onboardingNav: { id: "shell.onboarding.nav", defaultMessage: "Thiết lập nhanh", description: "Nút mở trình hướng dẫn khởi tạo workspace" },
 });
 
 const FILTERS: (OrcaStatus | "all")[] = ["all", "working", "blocked", "waiting", "done"];
@@ -125,6 +144,10 @@ export default function App() {
   const [soundMuted, setSoundMutedState] = useState<boolean>(() => isSoundMuted());
   const [topBarVisible, setTopBarVisible] = useState(false);
   const [navMenuOpen, setNavMenuOpen] = useState(false);
+  const [opsMenuOpen, setOpsMenuOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [showOrcaGuideModal, setShowOrcaGuideModal] = useState(false);
+  const [showOnboardingModal, setShowOnboardingModal] = useState(false);
   const [deskState, setDeskState] = useState<DeskState>(DEFAULT_DESK_STATE);
   const [cameFromDesk, setCameFromDesk] = useState(false);
   const [gates, setGates] = useState<PendingGate[]>([]);
@@ -133,21 +156,30 @@ export default function App() {
   const [gateDeliveries, setGateDeliveries] = useState<Record<string, GateDeliveryState>>({});
   const [orgs, setOrgs] = useState<OrgRow[]>([]);
   const [activeOrgId, setActiveOrgId] = useState<string>("");
+  const [fbUser, setFbUser] = useState<User | null>(() => auth.currentUser);
   const snap = useCompanySnapshot();
   const isMobile = useIsMobile();
   const viewHistoryRef = useRef<Array<"map" | "office" | "desk" | "tickets" | "settings" | "analytics">>([]);
   const navMenuRef = useRef<HTMLDivElement>(null);
+  const opsMenuRef = useRef<HTMLDivElement>(null);
+  const mobileNavRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!navMenuOpen) return undefined;
+    if (!navMenuOpen && !mobileNavOpen && !opsMenuOpen) return undefined;
     const onClickOutside = (e: MouseEvent) => {
-      if (navMenuRef.current && !navMenuRef.current.contains(e.target as Node)) {
+      if (navMenuOpen && navMenuRef.current && !navMenuRef.current.contains(e.target as Node)) {
         setNavMenuOpen(false);
+      }
+      if (opsMenuOpen && opsMenuRef.current && !opsMenuRef.current.contains(e.target as Node)) {
+        setOpsMenuOpen(false);
+      }
+      if (mobileNavOpen && mobileNavRef.current && !mobileNavRef.current.contains(e.target as Node)) {
+        setMobileNavOpen(false);
       }
     };
     window.addEventListener("mousedown", onClickOutside);
     return () => window.removeEventListener("mousedown", onClickOutside);
-  }, [navMenuOpen]);
+  }, [mobileNavOpen, navMenuOpen, opsMenuOpen]);
 
   const [deskUserPrefs, setDeskUserPrefs] = useState<DeskUserPreferences>(DEFAULT_USER_PREFS);
   const [deskBackupVersion, setDeskBackupVersion] = useState(0);
@@ -255,7 +287,6 @@ export default function App() {
         setCmdPaletteOpen((prev) => !prev);
         return;
       }
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (
         target instanceof HTMLInputElement ||
@@ -265,7 +296,18 @@ export default function App() {
       ) {
         return;
       }
-      const k = e.key.toLowerCase();
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === "ArrowLeft") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (selectedId) {
+          selectId(null);
+        } else {
+          const prevView = viewHistoryRef.current.pop();
+          if (prevView) setView(prevView);
+        }
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (cmdPaletteOpen) {
         if (e.key === "Escape") {
           e.preventDefault();
@@ -274,6 +316,33 @@ export default function App() {
         }
         return;
       }
+      if (e.key === "Escape") {
+        setNavMenuOpen(false);
+        setOpsMenuOpen(false);
+        setMobileNavOpen(false);
+        setShowOrcaGuideModal(false);
+        setShowOnboardingModal(false);
+        setShowMyTasks(false);
+        setShowTicketForm(false);
+        setShowSimulation(false);
+        setShowWatchdogModal(false);
+        setInboxOpen(false);
+        setShowTelemetry(false);
+        return;
+      }
+      const hasOpenOverlay =
+        inboxOpen ||
+        showSimulation ||
+        showWatchdogModal ||
+        showTicketForm ||
+        showMyTasks ||
+        showOrcaGuideModal ||
+        showOnboardingModal ||
+        navMenuOpen ||
+        opsMenuOpen ||
+        mobileNavOpen;
+      if (hasOpenOverlay || view !== "office") return;
+      const k = e.key.toLowerCase();
       if (k === "u") {
         setTopBarVisible((prev) => !prev);
       } else if (k === "m") {
@@ -295,54 +364,21 @@ export default function App() {
           viewHistoryRef.current.push(prev);
           return next;
         });
-      } else if (e.key === "Escape") {
-        setNavMenuOpen(false);
-        setShowMyTasks(false);
-        setShowTicketForm(false);
-        setInboxOpen(false);
-        setShowTelemetry(false);
-      } else if (e.key === "ArrowLeft") {
-        if (inboxOpen) {
-          e.preventDefault();
-          e.stopPropagation();
-          setInboxOpen(false);
-        } else if (showSimulation) {
-          e.preventDefault();
-          e.stopPropagation();
-          setShowSimulation(false);
-        } else if (showWatchdogModal) {
-          e.preventDefault();
-          e.stopPropagation();
-          setShowWatchdogModal(false);
-        } else if (showTicketForm) {
-          e.preventDefault();
-          e.stopPropagation();
-          setShowTicketForm(false);
-        } else if (showMyTasks) {
-          e.preventDefault();
-          e.stopPropagation();
-          setShowMyTasks(false);
-        } else if (view !== "office") {
-          e.preventDefault();
-          e.stopPropagation();
-          if (selectedId) {
-            selectId(null);
-          } else {
-            const prevView = viewHistoryRef.current.pop() ?? "office";
-            setView(prevView);
-          }
-        }
       }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [cmdPaletteOpen, inboxOpen, selectedId, showMyTasks, showSimulation, showTicketForm, showWatchdogModal, view]);
+  }, [cmdPaletteOpen, inboxOpen, mobileNavOpen, navMenuOpen, opsMenuOpen, selectedId, showMyTasks, showOnboardingModal, showOrcaGuideModal, showSimulation, showTicketForm, showWatchdogModal, view]);
 
   useEffect(() => {
     fetchMe().then(setMe).catch(() => setMe(null));
     const onUnauth = () => setMe(null);
     window.addEventListener("agentos:unauthorized", onUnauth);
-    return () => window.removeEventListener("agentos:unauthorized", onUnauth);
+    const unsubAuth = onAuthStateChanged(auth, (u) => setFbUser(u));
+    return () => {
+      window.removeEventListener("agentos:unauthorized", onUnauth);
+      unsubAuth();
+    };
   }, []);
 
   useEffect(() => {
@@ -367,7 +403,7 @@ export default function App() {
 
   const activeOrg = orgs.find((o) => o.id === activeOrgId) ?? null;
 
-  // Gates chờ duyệt — poll riêng 5s; fail im lặng (orca không với tới → bar biến mất)
+  // Gates chờ duyệt & cảnh báo Watchdog — cập nhật live qua SSE push, poll dự phòng 30s
   useEffect(() => {
     if (me === null) return undefined;
     const tick = () => {
@@ -375,9 +411,49 @@ export default function App() {
       fetchWatchdog().then(setFindings).catch(() => setFindings([]));
     };
     tick();
-    const iv = setInterval(tick, 5000);
-    return () => clearInterval(iv);
+    const unsub = subscribeLiveEvents(
+      ["gates:updated", "watchdog:updated", "tickets:updated"],
+      () => {
+        tick();
+      },
+    );
+    const iv = setInterval(tick, 30_000);
+    return () => {
+      unsub();
+      clearInterval(iv);
+    };
   }, [me]);
+
+  // Hydrate Tickets, Tasks, Gates, and Bot chats from Firestore once per verified Firebase user
+  useEffect(() => {
+    if (!me || !fbUser?.uid || !fbUser.emailVerified) return undefined;
+    let cancelled = false;
+    void hydrateWorkspaceFromFirestore(fbUser)
+      .then((res) => {
+        if (cancelled) return;
+        if (
+          res.restoredTickets > 0 ||
+          res.restoredTasks > 0 ||
+          res.restoredGates > 0 ||
+          res.restoredChats > 0
+        ) {
+          void snap.refetch();
+          fetchGates().then((g) => setGates(g.gates ?? [])).catch(() => undefined);
+        }
+      })
+      .catch(() => undefined);
+
+    const syncIv = window.setInterval(() => {
+      if (activeOrgId) {
+        void syncActiveWorkspaceSnapshot(fbUser, activeOrgId).catch(() => undefined);
+      }
+    }, 45_000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(syncIv);
+    };
+  }, [activeOrgId, fbUser, me, snap]);
 
   const handleResolveGate = async (gate: PendingGate, resolution: string, note?: string) => {
     const res = await resolveGate(gate.gateId, resolution, note);
@@ -551,6 +627,7 @@ export default function App() {
       initialFocusTaskId={panelFocusTaskId}
       panelIntentKey={panelIntentKey}
       onOpenTicket={openTicket}
+      availableBots={data?.bots}
     />
   ) : null;
 
@@ -558,11 +635,69 @@ export default function App() {
     <div className="flex h-screen w-screen flex-col">
       {showTopBar && (
       <div className="agentos-topbar-enter relative z-40 flex h-12 shrink-0 items-center justify-between gap-4 border-b border-white/[0.06] bg-[#060a14]/75 px-4 backdrop-blur-xl">
-        {/* Zone 1: Brand + view-specific filter tabs (map/office only) */}
+        {/* Zone 1: Mobile Menu + Brand + view-specific filter tabs (map/office only) */}
         <div className="flex min-w-0 items-center gap-2">
+          <div className="relative md:hidden" ref={mobileNavRef}>
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen((v) => !v)}
+              aria-expanded={mobileNavOpen}
+              aria-label={t(msgs.mobileNavAria)}
+              data-testid="mobile-nav-trigger"
+              className={`bbgo-topbar-icon-btn h-8 w-8 ${mobileNavOpen ? "is-active" : ""}`}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
+            </button>
+            {mobileNavOpen && (
+              <div
+                className="bbgo-topbar-menu absolute left-0 top-full z-50 mt-2 flex w-56 flex-col gap-1 p-2"
+                data-testid="mobile-nav-popover"
+              >
+                {(["desk", "tickets", "map", "office", "analytics"] as const).map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => {
+                      setMobileNavOpen(false);
+                      navigateView(v);
+                    }}
+                    className={`rounded-lg px-2.5 py-2 text-left text-xs font-medium whitespace-nowrap transition-colors hover:bg-white/8 ${
+                      view === v ? "bg-white/10 text-cyan-300" : "bbgo-text"
+                    }`}
+                  >
+                    {v === "desk"
+                      ? t(msgs.desk)
+                      : v === "map"
+                        ? t(msgs.backToMap)
+                        : v === "office"
+                          ? t(msgs.office)
+                          : v === "tickets"
+                            ? t(msgs.tickets)
+                            : t(msgs.analyticsTrigger)}
+                  </button>
+                ))}
+                <div className="my-0.5 border-t border-white/[0.07]" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    setShowOnboardingModal(true);
+                  }}
+                  className="rounded-lg px-2.5 py-2 text-left text-xs font-medium text-cyan-200 whitespace-nowrap hover:bg-white/8"
+                >
+                  {t(msgs.onboardingNav)}
+                </button>
+              </div>
+            )}
+          </div>
+
           {/* brand: tên sản phẩm, không phải copy dịch được */}
           {/* eslint-disable-next-line formatjs/no-literal-string-in-jsx */}
-          <span className="bbgo-brand shrink-0">AgentOS</span>
+          <span className="bbgo-brand shrink-0 whitespace-nowrap">AgentOS</span>
           {(view === "map" || view === "office") && (
             <>
               <span className="bbgo-divider hidden lg:block" aria-hidden />
@@ -578,54 +713,125 @@ export default function App() {
             </>
           )}
           {data?.degraded && (
-            <span className="font-mono text-[10.5px] text-rose-300/85" title={data.degraded}>
-              {t(msgs.degraded)}
-            </span>
+            <button
+              type="button"
+              onClick={() => setShowOrcaGuideModal(true)}
+              data-testid="orca-status-btn"
+              title={data.degraded}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-rose-400/25 bg-rose-500/10 px-2 py-1 font-mono text-[10.5px] whitespace-nowrap text-rose-200 transition-colors hover:border-rose-400/45 hover:bg-rose-500/20"
+            >
+              <span>{t(msgs.degraded)}</span>
+            </button>
           )}
         </div>
 
-        {/* Zone 2: Clean 5-item primary navigation links */}
+        {/* Zone 2: Focused primary navigation + Ops dropdown for secondary tools */}
         <nav className="hidden items-center gap-5 md:flex">
           <button
             type="button"
             onClick={() => navigateView("desk")}
-            className={`bbgo-nav-link ${view === "desk" ? "is-active" : ""}`}
+            className={`bbgo-nav-link shrink-0 whitespace-nowrap ${view === "desk" ? "is-active" : ""}`}
             data-testid="desk-nav-btn"
           >
             {t(msgs.desk)}
           </button>
           <button
             type="button"
-            onClick={() => navigateView("map")}
-            className={`bbgo-nav-link ${view === "map" ? "is-active" : ""}`}
-            data-testid="map-nav-btn"
-          >
-            {t(msgs.backToMap)}
-          </button>
-          <button
-            type="button"
-            onClick={() => navigateView("office")}
-            className={`bbgo-nav-link ${view === "office" ? "is-active" : ""}`}
-            data-testid="office-nav-btn"
-          >
-            {t(msgs.office)}
-          </button>
-          <button
-            type="button"
             onClick={() => navigateView("tickets")}
-            className={`bbgo-nav-link ${view === "tickets" ? "is-active" : ""}`}
+            className={`bbgo-nav-link shrink-0 whitespace-nowrap ${view === "tickets" ? "is-active" : ""}`}
             data-testid="tickets-nav-btn"
           >
             {t(msgs.tickets)}
           </button>
-          <button
-            type="button"
-            onClick={() => navigateView("analytics")}
-            className={`bbgo-nav-link ${view === "analytics" ? "is-active" : ""}`}
-            data-testid="analytics-nav-btn"
-          >
-            {t(msgs.analyticsTrigger)}
-          </button>
+
+          <div className="relative" ref={opsMenuRef}>
+            <button
+              type="button"
+              onClick={() => setOpsMenuOpen((v) => !v)}
+              aria-expanded={opsMenuOpen}
+              data-testid="ops-nav-trigger"
+              className={`bbgo-nav-link inline-flex shrink-0 items-center gap-1 whitespace-nowrap ${
+                view === "map" || view === "office" || view === "analytics" ? "is-active" : ""
+              }`}
+            >
+              <span>{t(msgs.opsNav)}</span>
+              <span className="text-[10px] opacity-75" aria-hidden>{"▾"}</span>
+            </button>
+            {opsMenuOpen && (
+              <div
+                className="bbgo-topbar-menu absolute left-0 top-full z-50 mt-2 flex w-52 flex-col gap-1 p-2"
+                data-testid="ops-nav-popover"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpsMenuOpen(false);
+                    navigateView("map");
+                  }}
+                  className={`rounded-lg px-2.5 py-1.5 text-left text-xs whitespace-nowrap transition-colors hover:bg-white/8 ${
+                    view === "map" ? "bg-white/10 text-cyan-300" : "bbgo-text"
+                  }`}
+                  data-testid="map-nav-btn"
+                >
+                  {t(msgs.backToMap)}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpsMenuOpen(false);
+                    navigateView("office");
+                  }}
+                  className={`rounded-lg px-2.5 py-1.5 text-left text-xs whitespace-nowrap transition-colors hover:bg-white/8 ${
+                    view === "office" ? "bg-white/10 text-cyan-300" : "bbgo-text"
+                  }`}
+                  data-testid="office-nav-btn"
+                >
+                  {t(msgs.office)}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpsMenuOpen(false);
+                    navigateView("analytics");
+                  }}
+                  className={`rounded-lg px-2.5 py-1.5 text-left text-xs whitespace-nowrap transition-colors hover:bg-white/8 ${
+                    view === "analytics" ? "bg-white/10 text-cyan-300" : "bbgo-text"
+                  }`}
+                  data-testid="analytics-nav-btn"
+                >
+                  {t(msgs.analyticsTrigger)}
+                </button>
+                <div className="my-0.5 border-t border-white/[0.07]" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpsMenuOpen(false);
+                    setShowWatchdogModal(true);
+                  }}
+                  className="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs bbgo-text whitespace-nowrap hover:bg-white/8"
+                  data-testid="ops-watchdog-btn"
+                >
+                  <span>{t(msgs.healTrigger)}</span>
+                  {issueCount > 0 && (
+                    <span className="font-mono text-[11px] tabular-nums text-amber-300">{issueCount}</span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpsMenuOpen(false);
+                    setShowTelemetry((prev) => !prev);
+                  }}
+                  className={`rounded-lg px-2.5 py-1.5 text-left text-xs whitespace-nowrap hover:bg-white/8 ${
+                    showTelemetry ? "text-cyan-300" : "bbgo-text"
+                  }`}
+                  data-testid="ops-telemetry-btn"
+                >
+                  {t(msgs.telemetryNav)}
+                </button>
+              </div>
+            )}
+          </div>
         </nav>
 
         {/* Zone 3: Minimal Utility Icons + Primary Ticket CTA + Workspace Menu */}
@@ -730,31 +936,17 @@ export default function App() {
                   )}
                 </div>
 
-                {/* Mobile quick view links */}
-                <div className="flex flex-col border-y border-white/[0.06] py-1 md:hidden">
-                  {(["desk", "map", "office", "tickets", "analytics"] as const).map((v) => (
-                    <button
-                      key={v}
-                      type="button"
-                      onClick={() => {
-                        setNavMenuOpen(false);
-                        navigateView(v);
-                      }}
-                      className={`rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-white/8 ${view === v ? "font-semibold text-cyan-300" : "bbgo-text"}`}
-                    >
-                      {v === "desk"
-                        ? t(msgs.desk)
-                        : v === "map"
-                          ? t(msgs.backToMap)
-                          : v === "office"
-                            ? t(msgs.office)
-                            : v === "tickets"
-                              ? t(msgs.tickets)
-                              : t(msgs.analyticsTrigger)}
-                    </button>
-                  ))}
-                </div>
-
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNavMenuOpen(false);
+                    setShowOnboardingModal(true);
+                  }}
+                  className="rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-cyan-200 hover:bg-white/8"
+                  data-testid="open-onboarding-btn"
+                >
+                  {t(msgs.onboardingNav)}
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -809,7 +1001,8 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     setNavMenuOpen(false);
-                    void logout().then(() => setMe(null));
+                    clearWorkspaceSyncCache();
+                    void Promise.allSettled([logout(), signOutDesk()]).then(() => setMe(null));
                   }}
                   className="rounded-lg px-2.5 py-1.5 text-left text-xs text-rose-300 hover:bg-rose-500/12"
                 >
@@ -918,6 +1111,7 @@ export default function App() {
               onOpenBotChat={(botId, opts) => openBotChat(botId, { focusTaskId: opts?.focusTaskId ?? null })}
               onCreateTicket={activeOrg ? () => setShowTicketForm(true) : undefined}
               onOpenSimulation={() => setShowSimulation(true)}
+              onOpenOnboarding={() => setShowOnboardingModal(true)}
             />
           </Suspense>
         </div>
@@ -976,6 +1170,7 @@ export default function App() {
                 onSelect={handleSelectBot}
                 onQuickTask={handleQuickTask}
                 onOpenSettings={() => navigateView("settings")}
+                onOpenTickets={() => navigateView("tickets")}
                 gateCounts={gateCounts}
               />
             )}
@@ -1092,6 +1287,90 @@ export default function App() {
           />
         </Suspense>
       )}
+
+      {showOrcaGuideModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+          onClick={() => setShowOrcaGuideModal(false)}
+          data-testid="orca-guide-modal"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md space-y-4 rounded-2xl border border-white/12 bg-[#0b1222] p-5 text-slate-100 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-white">{t(msgs.orcaModalTitle)}</h2>
+                <p className="mt-1 text-xs text-rose-200/90">
+                  {t(msgs.orcaModalDesc, { detail: data?.degraded ?? "Orca unreachable" })}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowOrcaGuideModal(false)}
+                aria-label={t(msgs.orcaModalClose)}
+                className="rounded-lg px-2 py-1 text-sm text-slate-400 hover:bg-white/10 hover:text-white"
+              >
+                {"×"}
+              </button>
+            </div>
+
+            <div className="space-y-2 rounded-xl border border-white/[0.08] bg-white/[0.03] p-3 text-xs leading-relaxed text-slate-300">
+              <p>{t(msgs.orcaModalAvailable)}</p>
+              <p className="text-slate-400">{t(msgs.orcaModalNext)}</p>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowOrcaGuideModal(false);
+                  setShowOnboardingModal(true);
+                }}
+                className="rounded-lg border border-cyan-400/35 bg-cyan-500/15 px-3 py-1.5 text-xs font-medium text-cyan-100 hover:bg-cyan-500/25"
+              >
+                {t(msgs.onboardingNav)}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowOrcaGuideModal(false);
+                  navigateView("tickets");
+                }}
+                className="rounded-lg border border-white/12 bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-slate-100 hover:bg-white/10"
+              >
+                {t(msgs.orcaModalTickets)}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowOrcaGuideModal(false);
+                  navigateView("settings");
+                }}
+                className="rounded-lg border border-sky-400/45 bg-sky-500/20 px-3 py-1.5 text-xs font-medium text-sky-100 hover:bg-sky-500/30"
+              >
+                {t(msgs.orcaModalSettings)}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowOrcaGuideModal(false)}
+                className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-400 hover:bg-white/8 hover:text-white"
+              >
+                {t(msgs.orcaModalClose)}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <OnboardingWizardModal
+        open={showOnboardingModal}
+        onClose={() => setShowOnboardingModal(false)}
+        onWorkspaceSeeded={handleHealedRefresh}
+        orcaConnected={data?.aiMode === "orca"}
+        onOpenTickets={() => navigateView("tickets")}
+        onOpenDesk={() => navigateView("desk")}
+      />
     </div>
   );
 }

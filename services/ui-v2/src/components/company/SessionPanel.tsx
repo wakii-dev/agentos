@@ -2,19 +2,25 @@
 /* eslint-disable formatjs/no-literal-string-in-jsx */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
+import { auth } from "@/lib/firebase";
+import { syncBotChatToFirestore } from "@/lib/workspaceFirestoreSync";
 import {
   cancelTask,
   dispatchTask,
   fetchBotTasks,
   fetchChatHistory,
+  fetchTicketBoard,
   forceDispatchTask,
   getChat,
   retryTask,
   sendChat,
+  sendChatStream,
+  triggerPeerReview,
   updateTask,
   type ChatInfo,
 } from "@/lib/session";
 import type { BotBubble, BotSession, BotTask, PendingGate } from "@/lib/companyTypes";
+import { subscribeLiveEvents } from "@/lib/liveEvents";
 import { ChatMessage, MarkdownText, classify } from "@/components/company/ChatMessage";
 import { GateApproveModal } from "@/components/company/GateApproveModal";
 import {
@@ -144,7 +150,100 @@ const msgs = defineMessages({
   quotedLabel: { id: "shell.session.quoted-label", defaultMessage: "Ngữ cảnh đính kèm từ Team", description: "Nhãn thẻ trích dẫn ngữ cảnh được chuyển tiếp sang khung chat AI" },
   quotedInsert: { id: "shell.session.quoted-insert", defaultMessage: "Chèn sửa", description: "Nút đưa nội dung trích dẫn vào ô nhập để chỉnh sửa" },
   quotedClear: { id: "shell.session.quoted-clear", defaultMessage: "Gỡ ngữ cảnh đính kèm", description: "Aria label gỡ thẻ trích dẫn ngữ cảnh" },
+  stopStream: { id: "shell.session.stop-stream", defaultMessage: "Dừng", description: "Nút dừng luồng stream phản hồi hiện tại" },
+  retrySend: { id: "shell.session.retry-send", defaultMessage: "Thử lại", description: "Nút gửi lại tin nhắn vừa lỗi" },
+  dismissRetry: { id: "shell.session.dismiss-retry", defaultMessage: "Bỏ qua", description: "Nút ẩn thanh gửi lại tin nhắn lỗi" },
+  streamStopped: { id: "shell.session.stream-stopped", defaultMessage: "Đã dừng stream phản hồi.", description: "Thông báo hệ thống khi người dùng dừng stream" },
+  slashPopupTitle: { id: "shell.session.slash-title", defaultMessage: "Lệnh nhanh Slash", description: "Tiêu đề menu lệnh slash" },
+  slashHint: { id: "shell.session.slash-hint", defaultMessage: "Phím tắt: ↑/↓ chọn · Tab/Enter áp dụng · Esc đóng", description: "Gợi ý phím tắt menu slash" },
+  slashParamHint: { id: "shell.session.slash-param-hint", defaultMessage: "Cú pháp: {syntax}", description: "Gợi ý tham số chi tiết của lệnh slash" },
+  chipGate: { id: "shell.session.chip-gate", defaultMessage: "Duyệt Gate", description: "Chip duyệt gate nhanh" },
+  chipRetry: { id: "shell.session.chip-retry", defaultMessage: "Thử lại task", description: "Chip thử lại task lỗi" },
+  chipStatus: { id: "shell.session.chip-status", defaultMessage: "Xem tiến độ", description: "Chip kiểm tra trạng thái" },
+  chipReview: { id: "shell.session.chip-review", defaultMessage: "Peer Review", description: "Chip peer review" },
+  chipPlan: { id: "shell.session.chip-plan", defaultMessage: "Lập kế hoạch", description: "Chip lập kế hoạch" },
+  mentionTitle: { id: "shell.session.mention-title", defaultMessage: "Chuyển giao cho bot", description: "Tiêu đề menu @mention bot" },
+  mentionForwardPrompt: { id: "shell.session.mention-forward-prompt", defaultMessage: "[Handoff từ {bot}]: {body}", description: "Tiền tố ngữ cảnh gửi tới bot đích khi chuyển tiếp qua @mention" },
+  mentionHandoff: { id: "shell.session.mention-handoff", defaultMessage: "Đã chuyển tiếp tới @{target}: \"{preview}\"", description: "Thông báo hệ thống khi chuyển tiếp hội thoại qua @mention" },
+  mentionTaskHandoff: { id: "shell.session.mention-task-handoff", defaultMessage: "Đã giao task \"{title}\" tới @{target}.", description: "Thông báo hệ thống khi giao task tới bot khác qua @mention" },
+  reviewStatusPassed: { id: "shell.session.review-status-passed", defaultMessage: "Đạt", description: "Nhãn kết quả Peer Review đạt chuẩn" },
+  reviewStatusNeedsWork: { id: "shell.session.review-status-needs-work", defaultMessage: "Cần sửa", description: "Nhãn kết quả Peer Review cần chỉnh sửa" },
+  slashGateNone: { id: "shell.session.slash-gate-none", defaultMessage: "Không có Gate nào đang chờ duyệt trong phiên này.", description: "Thông báo hệ thống khi gọi /gate nhưng không có gate đang chờ" },
+  slashGateUsage: { id: "shell.session.slash-gate-usage", defaultMessage: "Cú pháp /gate không hợp lệ. Dùng: /gate [approve|reject|changes] [ghi chú]", description: "Thông báo nhắc cú pháp khi gọi /gate sai đối số" },
+  slashRetryNone: { id: "shell.session.slash-retry-none", defaultMessage: "Không có task lỗi hoặc bị chặn nào để thử lại.", description: "Thông báo hệ thống khi gọi /retry nhưng không có task phù hợp" },
+  slashCancelNone: { id: "shell.session.slash-cancel-none", defaultMessage: "Không có task nào đang chạy hoặc đang chờ để huỷ.", description: "Thông báo hệ thống khi gọi /cancel nhưng không có task phù hợp" },
+  slashReviewNoTicket: { id: "shell.session.slash-review-no-ticket", defaultMessage: "Chưa có ticket nào gắn với phiên này để chạy Peer Review. Hãy truyền mã ticket: /review [ticketId] [phase].", description: "Thông báo khi gọi /review nhưng không tìm thấy ticket liên quan" },
+  slashReviewDone: { id: "shell.session.slash-review-done", defaultMessage: "Peer Review ({reviewer}) · {ticketId} [{phase}]: {score}/100 ({status}) — {summary}", description: "Thông báo kết quả chạy Peer Review từ lệnh /review" },
+  slashUnknown: { id: "shell.session.slash-unknown", defaultMessage: "Lệnh không được hỗ trợ: {cmd}. Gõ / để chọn lệnh hợp lệ.", description: "Thông báo khi người dùng nhập lệnh slash không tồn tại" },
+  clearedTranscript: { id: "shell.session.cleared-transcript", defaultMessage: "Đã dọn sạch nhật ký chat phiên.", description: "Thông báo xoá chat" },
 });
+
+export type SlashCommandItem = {
+  cmd: string;
+  syntax: string;
+  label: string;
+  desc: string;
+  template: string;
+};
+
+export const SLASH_COMMANDS: SlashCommandItem[] = [
+  {
+    cmd: "/task",
+    syntax: "/task <tiêu đề> | <spec>",
+    label: "Giao task vào DAG",
+    desc: "Xếp hàng task mới trực tiếp vào Orca DAG scheduler",
+    template: "/task ",
+  },
+  {
+    cmd: "/review",
+    syntax: "/review [phase] [reviewer]",
+    label: "Chạy Peer Review",
+    desc: "Kích hoạt thẩm định chất lượng và invariants đa agent",
+    template: "/review shape orca.reviewer",
+  },
+  {
+    cmd: "/gate",
+    syntax: "/gate [approve|reject|changes] [ghi chú]",
+    label: "Duyệt Gate",
+    desc: "Chấp thuận hoặc yêu cầu làm lại cho Gate đang chờ",
+    template: "/gate approve ",
+  },
+  {
+    cmd: "/status",
+    syntax: "/status",
+    label: "Trạng thái daemon",
+    desc: "Xem sức khỏe daemon Orca, worker và tiến độ DAG",
+    template: "/status",
+  },
+  {
+    cmd: "/retry",
+    syntax: "/retry [taskId]",
+    label: "Thử lại task",
+    desc: "Chạy lại task đang bị lỗi hoặc bị chặn",
+    template: "/retry ",
+  },
+  {
+    cmd: "/cancel",
+    syntax: "/cancel [taskId]",
+    label: "Huỷ task",
+    desc: "Huỷ bỏ một task đang chờ hoặc đang chạy",
+    template: "/cancel ",
+  },
+  {
+    cmd: "/preset",
+    syntax: "/preset [review|tests|plan|audit]",
+    label: "Mẫu tác vụ nhanh",
+    desc: "Điền mẫu yêu cầu kỹ thuật chuẩn hóa",
+    template: "/preset ",
+  },
+  {
+    cmd: "/clear",
+    syntax: "/clear",
+    label: "Xoá transcript",
+    desc: "Dọn dẹp nhật ký chat cục bộ của phiên hiện tại",
+    template: "/clear",
+  },
+];
 
 export type TaskMsgMeta = {
   taskId: string;
@@ -357,6 +456,7 @@ export function SessionPanel({
   onForwardToTeam,
   onForwardGateToBa,
   onTasksUpdated,
+  availableBots,
 }: {
   bot: BotBubble;
   onClose: () => void;
@@ -385,6 +485,7 @@ export function SessionPanel({
   onForwardToTeam?: (payload: ForwardAiMessagePayload) => void;
   onForwardGateToBa?: (gate: PendingGate) => void;
   onTasksUpdated?: (tasks: BotTask[]) => void;
+  availableBots?: BotBubble[];
 }) {
   const sessions: BotSession[] = useMemo(
     () =>
@@ -480,13 +581,127 @@ export function SessionPanel({
   const resizing = useRef<{ px: number; startW: number } | null>(null);
   const lastSeen = useRef<string | null>(null);
   const lastSig = useRef<string>("");
-  const pendingMe = useRef<string | null>(null);
+  const lastPersistedSig = useRef<string>("");
+  const pendingMe = useRef<{ text: string; startedAt: number } | null>(null);
+  const lastServerMsgsRef = useRef<Array<{ who: string; text: string }>>([]);
+  const clearedWatermarkRef = useRef<Map<string, { count: number; tailWho: string; tailText: string }>>(new Map());
+  const streamAbortRef = useRef<AbortController | null>(null);
+  const streamSeqRef = useRef(0);
+  const activeSessionRef = useRef(activeSessionId);
+  const sendingRef = useRef(false);
+  const draftRef = useRef(draft);
+  const streamGraceUntilRef = useRef(0);
   const prevStateRef = useRef<string | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const chatInputRef = useRef<HTMLTextAreaElement>(null);
+  const focusChatInput = useCallback(() => {
+    requestAnimationFrame(() => chatInputRef.current?.focus());
+  }, []);
+  const applyClearFilter = useCallback(
+    <T extends { who: string; text: string }>(sessionId: string, remote: T[]): T[] => {
+      lastServerMsgsRef.current = remote.map((m) => ({ who: m.who, text: m.text }));
+      const wm = clearedWatermarkRef.current.get(sessionId);
+      if (!wm || wm.count <= 0) return remote;
+      const startScan = Math.min(wm.count - 1, remote.length - 1);
+      for (let i = startScan; i >= 0; i -= 1) {
+        if (remote[i].who === wm.tailWho && remote[i].text === wm.tailText) {
+          return remote.slice(i + 1);
+        }
+      }
+      if (remote.length <= wm.count) return [];
+      return remote.slice(wm.count);
+    },
+    [],
+  );
   const [quotedContext, setQuotedContext] = useState<string | null>(null);
+  const [slashIndex, setSlashIndex] = useState(0);
+  const [slashDismissed, setSlashDismissed] = useState(false);
+  const [mentionIndex, setMentionIndex] = useState(0);
+  const [mentionDismissed, setMentionDismissed] = useState(false);
+  const [gateModalGate, setGateModalGate] = useState<PendingGate | null>(null);
+  const [failedSend, setFailedSend] = useState<{
+    text: string;
+    isTerminal: boolean;
+    error: string;
+  } | null>(null);
   const bound = bot.bound !== false;
   const isTerminal = (live?.kind ?? activeSession?.kind ?? bot.kind) === "terminal";
+
+  const matchedParamCmd = useMemo(() => {
+    if (isTerminal) return null;
+    const trimmed = draft.trim();
+    return SLASH_COMMANDS.find((c) => trimmed === c.cmd || trimmed.startsWith(`${c.cmd} `)) ?? null;
+  }, [draft, isTerminal]);
+
+  const slashFiltered = useMemo(() => {
+    if (isTerminal || slashDismissed || !draft.startsWith("/") || draft.includes(" ") || draft.includes("\n")) {
+      return [];
+    }
+    const q = draft.toLowerCase();
+    return SLASH_COMMANDS.filter((c) => c.cmd.toLowerCase().startsWith(q));
+  }, [draft, isTerminal, slashDismissed]);
+
+  const mentionBots = useMemo(() => {
+    const items: Array<{ id: string; sessionId: string; name: string; desc: string }> = [
+      { id: bot.id, sessionId: activeSessionId, name: bot.name, desc: "Worker đang mở" },
+    ];
+    const seenKeys = new Set<string>([bot.name.toLowerCase(), bot.id.toLowerCase(), activeSessionId.toLowerCase()]);
+
+    for (const s of sessions) {
+      if (s.sessionId !== activeSessionId && s.kind !== "terminal" && !seenKeys.has(s.sessionId.toLowerCase())) {
+        seenKeys.add(s.sessionId.toLowerCase());
+        items.push({
+          id: s.sessionId,
+          sessionId: s.sessionId,
+          name: `${bot.name}#${s.sessionId.slice(-4)}`,
+          desc: `Phiên #${s.sessionId.slice(-6)}`,
+        });
+      }
+    }
+
+    for (const ob of availableBots ?? []) {
+      if (ob.id === bot.id || ob.kind === "terminal") continue;
+      const targetSid = ob.sessions?.find((s) => s.kind !== "terminal")?.sessionId || ob.id;
+      const nameKey = ob.name.toLowerCase();
+      if (seenKeys.has(nameKey) || seenKeys.has(ob.id.toLowerCase())) continue;
+      seenKeys.add(nameKey);
+      seenKeys.add(ob.id.toLowerCase());
+      items.push({
+        id: ob.id,
+        sessionId: targetSid,
+        name: ob.name,
+        desc: ob.repo ? `${ob.repo} (${ob.status})` : ob.status,
+      });
+    }
+
+    const defaults = [
+      { id: "orca.worker", sessionId: "orca.worker", name: "orca.worker", desc: "Digital Worker runtime" },
+      { id: "orca.reviewer", sessionId: "orca.reviewer", name: "orca.reviewer", desc: "Peer Reviewer bot" },
+      { id: "mason", sessionId: "mason", name: "mason", desc: "Build & Release agent" },
+    ];
+    for (const d of defaults) {
+      if (!seenKeys.has(d.name.toLowerCase()) && !seenKeys.has(d.id.toLowerCase())) {
+        seenKeys.add(d.name.toLowerCase());
+        items.push(d);
+      }
+    }
+    return items;
+  }, [activeSessionId, availableBots, bot.id, bot.name, sessions]);
+
+  const mentionFiltered = useMemo(() => {
+    if (isTerminal || mentionDismissed) return [];
+    const mentionMatch = /(?:^|\s)@([a-zA-Z0-9_.-]*)$/.exec(draft);
+    if (!mentionMatch) return [];
+    const mentionQuery = mentionMatch[1].toLowerCase();
+    return mentionBots.filter((b) => b.name.toLowerCase().includes(mentionQuery) || b.id.toLowerCase().includes(mentionQuery));
+  }, [draft, isTerminal, mentionBots, mentionDismissed]);
+
+  const handleQuoteMessage = useCallback((m: Msg) => {
+    const author = m.who === "me" ? "Dev" : bot.name || "Worker";
+    const snippet = m.text.length > 220 ? `${m.text.slice(0, 220)}…` : m.text;
+    setQuotedContext(`[${author}]: ${snippet}`);
+    requestAnimationFrame(() => chatInputRef.current?.focus());
+  }, [bot.name]);
 
   useEffect(() => {
     if (initialComposerMode) {
@@ -579,77 +794,193 @@ export function SessionPanel({
       .catch(() => setTasks((prev) => prev ?? []));
   }, [bot.id]);
 
+  // Keep live refs synced in effects so async stream/poll handlers never cross-contaminate sessions
+  useEffect(() => {
+    activeSessionRef.current = activeSessionId;
+  }, [activeSessionId]);
+  useEffect(() => {
+    sendingRef.current = sending;
+  }, [sending]);
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
+
+  const abortActiveStream = useCallback((showNotice = false) => {
+    const controller = streamAbortRef.current;
+    streamAbortRef.current = null;
+    streamSeqRef.current += 1;
+    if (controller) {
+      controller.abort();
+      setSending(false);
+      setWaiting(false);
+      pendingMe.current = null;
+      if (showNotice) {
+        setLocalEvents((prev) => [
+          ...prev,
+          {
+            who: "system",
+            text: t(msgs.streamStopped),
+            ts: new Date().toISOString(),
+            kind: "system",
+          },
+        ]);
+      }
+    }
+  }, []);
+
+  const persistSessionTranscript = useCallback(
+    (sessionId: string, items: Msg[]) => {
+      if (!auth.currentUser?.uid || !auth.currentUser.emailVerified) return;
+      const historyItems = items
+        .filter((m): m is Msg & { who: "me" | "worker" } => (m.who === "me" || m.who === "worker") && m.kind !== "error")
+        .slice(-100)
+        .map((m) => ({ who: m.who, text: m.text, ts: m.ts ?? null }));
+      if (historyItems.length === 0) return;
+      const sig = `${sessionId}:${JSON.stringify(historyItems.map((m) => [m.who, m.text]))}`;
+      if (sig === lastPersistedSig.current) return;
+      lastPersistedSig.current = sig;
+      void syncBotChatToFirestore(auth.currentUser, sessionId, historyItems).catch(() => undefined);
+    },
+    [],
+  );
+
+  // Abort any in-flight stream on unmount
+  useEffect(() => {
+    return () => {
+      streamAbortRef.current?.abort();
+      streamAbortRef.current = null;
+      streamSeqRef.current += 1;
+    };
+  }, []);
+
   // History: nạp transcript gốc của đúng activeSessionId
   useEffect(() => {
     let alive = true;
+    // Cancel any previous session stream and reset transient states cleanly
+    streamAbortRef.current?.abort();
+    streamAbortRef.current = null;
+    streamSeqRef.current += 1;
+    streamGraceUntilRef.current = 0;
     lastSig.current = "";
+    lastPersistedSig.current = "";
     lastSeen.current = null;
     pendingMe.current = null;
+    setSending(false);
+    setWaiting(false);
+    setFailedSend(null);
     setMsgs([]);
     setLocalEvents([]);
     setLive(null);
+    lastServerMsgsRef.current = [];
     fetchChatHistory(activeSessionId, 200)
       .then((hist) => {
         if (!alive || hist.length === 0) return;
-        const mapped: Msg[] = hist.map((m) => ({
+        const visible = applyClearFilter(activeSessionId, hist);
+        if (visible.length === 0) {
+          if (clearedWatermarkRef.current.has(activeSessionId)) {
+            lastSig.current = "[]";
+          }
+          return;
+        }
+        const mapped: Msg[] = visible.map((m) => ({
           who: m.who,
           text: m.text,
           ts: m.ts,
           kind: classify(m.text),
         }));
-        lastSig.current = JSON.stringify(hist.map((m) => [m.who, m.text]));
+        lastSig.current = JSON.stringify(visible.map((m) => [m.who, m.text]));
         setMsgs(mapped);
-        const lastWorker = [...hist].reverse().find((m) => m.who === "worker");
+        const lastWorker = [...visible].reverse().find((m) => m.who === "worker");
         if (lastWorker) lastSeen.current = lastWorker.text;
       })
       .catch(() => undefined);
     return () => {
       alive = false;
     };
-  }, [activeSessionId]);
+  }, [activeSessionId, applyClearFilter]);
 
-  // Tasks của Bot: luôn đồng bộ mỗi 5s khi panel mở (không chỉ lúc mở tab Tasks)
+  // Tasks của Bot: đồng bộ tức thì qua Live SSE events, giữ fallback polling 30s
   useEffect(() => {
     setTasks(null);
     refreshTasks();
-    const iv = setInterval(refreshTasks, 5000);
-    return () => clearInterval(iv);
+    const unsub = subscribeLiveEvents(["tasks:updated", "gates:updated"], () => {
+      refreshTasks();
+    });
+    const iv = setInterval(refreshTasks, 30_000);
+    return () => {
+      unsub();
+      clearInterval(iv);
+    };
   }, [refreshTasks]);
 
-  // Poll phản hồi chat cho activeSessionId
+  // Nhận phản hồi chat qua Live SSE events cho activeSessionId (kèm fallback 30s)
   useEffect(() => {
     if (!bound) return;
     let alive = true;
+    const normalizeText = (s: string) => s.replace(/\s+/g, " ").trim();
+    const matchesPending = (remoteMsgs: Array<{ who: string; text: string }>, pending: { text: string; startedAt: number }) => {
+      const target = normalizeText(pending.text);
+      if (!target) return true;
+      const head = target.slice(0, Math.min(target.length, 48));
+      if (
+        remoteMsgs.some((m) => {
+          if (m.who !== "me") return false;
+          const candidate = normalizeText(m.text);
+          return candidate === target || candidate.includes(head) || target.includes(candidate);
+        })
+      ) {
+        return true;
+      }
+      // Prevent permanent polling stall if Orca transforms or drops user prompt echo
+      return Date.now() - pending.startedAt > 12_000;
+    };
+
     const tick = async () => {
+      const polledSessionId = activeSessionId;
       try {
-        const info = await getChat(activeSessionId);
-        if (!alive) return;
+        const info = await getChat(polledSessionId);
+        if (!alive || activeSessionRef.current !== polledSessionId) return;
         if (prevStateRef.current && prevStateRef.current !== info.state) {
           refreshTasks();
         }
         prevStateRef.current = info.state;
         setLive(info);
+
+        // Do not overwrite actively streaming local bubbles mid-flight
+        if (sendingRef.current) return;
+
         if (Array.isArray(info.messages) && info.messages.length > 0) {
-          const hasPending = pendingMe.current
-            ? info.messages.some((m) => m.who === "me" && m.text.trim() === pendingMe.current)
-            : true;
+          const pending = pendingMe.current;
+          const hasPending = pending ? matchesPending(info.messages, pending) : true;
+          const visible = applyClearFilter(polledSessionId, info.messages);
+          if (visible.length === 0 && clearedWatermarkRef.current.has(polledSessionId)) {
+            pendingMe.current = null;
+            lastSig.current = "[]";
+            setWaiting(info.state === "working");
+            return;
+          }
           if (hasPending) {
             pendingMe.current = null;
-            const sig = JSON.stringify(info.messages.map((m) => [m.who, m.text]));
-            if (sig !== lastSig.current) {
+            const mapped: Msg[] = visible.map((m) => ({
+              who: m.who,
+              text: m.text,
+              ts: m.ts,
+              kind: classify(m.text),
+            }));
+            const sig = JSON.stringify(mapped.map((m) => [m.who, m.text]));
+            const inStreamGrace = Date.now() < streamGraceUntilRef.current;
+            const remoteHasLess = inStreamGrace && lastSig.current && mapped.length < (JSON.parse(lastSig.current) as unknown[]).length;
+            if (!remoteHasLess && sig !== lastSig.current) {
               lastSig.current = sig;
-              setMsgs(
-                info.messages.map((m) => ({
-                  who: m.who,
-                  text: m.text,
-                  ts: m.ts,
-                  kind: classify(m.text),
-                })),
-              );
+              setMsgs(mapped);
+              const lastRemoteMsg = mapped[mapped.length - 1];
+              if (info.state !== "working" && lastRemoteMsg?.who === "worker") {
+                persistSessionTranscript(polledSessionId, mapped);
+              }
             }
           }
-          const lastMsg = info.messages[info.messages.length - 1];
-          const lastWorker = [...info.messages].reverse().find((m) => m.who === "worker");
+          const lastMsg = visible[visible.length - 1];
+          const lastWorker = [...visible].reverse().find((m) => m.who === "worker");
           if (lastWorker) lastSeen.current = lastWorker.text;
           if (info.state !== "working" && lastMsg?.who === "worker" && !pendingMe.current) {
             setWaiting(false);
@@ -659,30 +990,47 @@ export function SessionPanel({
           return;
         }
         const msg = info.lastAssistantMessage;
-        if (msg && msg !== lastSeen.current) {
+        const clearedTail = clearedWatermarkRef.current.get(polledSessionId)?.tailText;
+        if (msg && msg !== lastSeen.current && msg !== clearedTail) {
           lastSeen.current = msg;
           setWaiting(false);
-          setMsgs((prev) => [
-            ...prev,
-            { who: "worker", text: msg, ts: new Date().toISOString(), kind: classify(msg) },
-          ]);
+          setMsgs((prev) => {
+            const next: Msg[] = [
+              ...prev,
+              { who: "worker", text: msg, ts: new Date().toISOString(), kind: classify(msg) },
+            ];
+            lastSig.current = JSON.stringify(next.map((m) => [m.who, m.text]));
+            persistSessionTranscript(polledSessionId, next);
+            return next;
+          });
         }
       } catch {
         /* poll lỗi: giữ phiên, thử tick sau */
       }
     };
     tick();
+
+    const unsub = subscribeLiveEvents(["chat:updated"], (ev) => {
+      if (!alive || paused) return;
+      const targetSid = typeof ev.data?.sessionId === "string" ? ev.data.sessionId : null;
+      if (!targetSid || targetSid === activeSessionId) {
+        void tick();
+      }
+    });
+
     if (paused) {
       return () => {
         alive = false;
+        unsub();
       };
     }
-    const iv = setInterval(tick, panelMode ? 3200 : 2500);
+    const iv = setInterval(tick, 30_000);
     return () => {
       alive = false;
+      unsub();
       clearInterval(iv);
     };
-  }, [activeSessionId, bound, panelMode, paused, refreshTasks, refreshTrigger]);
+  }, [activeSessionId, applyClearFilter, bound, panelMode, paused, refreshTasks, refreshTrigger, persistSessionTranscript]);
 
   const allBotTasks = useMemo(() => {
     const base = tasks ?? [];
@@ -722,6 +1070,14 @@ export function SessionPanel({
   const doneTasks = useMemo(
     () => sessionTasks.filter((tItem) => !ACTIVE_TASK_STATUSES.has(tItem.status) && !QUEUED_TASK_STATUSES.has(tItem.status)),
     [sessionTasks],
+  );
+  const failedTask = useMemo(
+    () => sessionTasks.find((tItem) => tItem.status === "failed" || tItem.status === "blocked") ?? null,
+    [sessionTasks],
+  );
+  const pendingGateForBot = useMemo(
+    () => gates.find((g) => g.botId === bot.id || g.botId === activeSessionId) || gates[0] || null,
+    [gates, bot.id, activeSessionId],
   );
 
   const focusedTask = useMemo(
@@ -1060,38 +1416,150 @@ export function SessionPanel({
   };
 
   async function sendDirectMessage(text: string, isTerminalSend: boolean) {
+    // Cancel any prior stream before launching a new send
+    streamAbortRef.current?.abort();
+    const controller = new AbortController();
+    streamAbortRef.current = controller;
+    const seq = (streamSeqRef.current += 1);
+    const sessionAtSend = activeSessionId;
+    const isCurrentSend = () =>
+      seq === streamSeqRef.current && activeSessionRef.current === sessionAtSend;
+
     setSending(true);
+    setFailedSend(null);
     setPendingTerminalConfirm(null);
-    pendingMe.current = text;
-    setMsgs((prev) => [...prev, { who: "me", text, ts: new Date().toISOString() }]);
+    pendingMe.current = { text, startedAt: Date.now() };
+    const meMsg: Msg = { who: "me", text, ts: new Date().toISOString() };
+    setMsgs((prev) => {
+      const next = [...prev, meMsg];
+      lastSig.current = JSON.stringify(next.map((m) => [m.who, m.text]));
+      return next;
+    });
     setDraft("");
     setQuotedContext(null);
+
+    const finalizeWithReply = (replyText: string, streamTs: string, insertedPlaceholder: boolean, pending: boolean) => {
+      lastSeen.current = replyText;
+      pendingMe.current = null;
+      streamGraceUntilRef.current = Date.now() + 8_000;
+      setWaiting(pending);
+      const finalKind = classify(replyText);
+      setMsgs((prev) => {
+        let next: Msg[];
+        if (insertedPlaceholder) {
+          next = [...prev];
+          for (let i = next.length - 1; i >= 0; i -= 1) {
+            if (next[i].who === "worker" && next[i].ts === streamTs) {
+              next[i] = { ...next[i], text: replyText, kind: finalKind };
+              break;
+            }
+          }
+        } else {
+          next = [
+            ...prev,
+            { who: "worker", text: replyText, ts: streamTs, kind: finalKind },
+          ];
+        }
+        lastSig.current = JSON.stringify(next.map((m) => [m.who, m.text]));
+        persistSessionTranscript(sessionAtSend, next);
+        return next;
+      });
+    };
+
     try {
-      await sendChat(activeSessionId, text);
-      setWaiting(true);
-      if (isTerminalSend) {
-        window.setTimeout(() => {
-          getChat(activeSessionId)
-            .then((info) => {
-              setLive(info);
-              if (info.lastAssistantMessage && info.lastAssistantMessage !== lastSeen.current) {
-                lastSeen.current = info.lastAssistantMessage;
-                setMsgs((prev) => [
-                  ...prev,
-                  {
-                    who: "worker",
-                    text: info.lastAssistantMessage!,
-                    ts: new Date().toISOString(),
-                    kind: classify(info.lastAssistantMessage!),
-                  },
-                ]);
-              }
-            })
-            .catch(() => undefined);
-        }, 800);
+      if (!isTerminalSend && typeof sendChatStream === "function") {
+        const streamTs = new Date().toISOString();
+        let accumulated = "";
+        let insertedPlaceholder = false;
+
+        const result = await sendChatStream(
+          sessionAtSend,
+          text,
+          (delta) => {
+            if (!isCurrentSend()) return;
+            accumulated += delta;
+            if (!insertedPlaceholder) {
+              insertedPlaceholder = true;
+              setWaiting(false);
+              setMsgs((prev) => [
+                ...prev,
+                { who: "worker", text: accumulated, ts: streamTs, kind: "text" },
+              ]);
+            } else {
+              const snapshotText = accumulated;
+              setMsgs((prev) => {
+                const next = [...prev];
+                for (let i = next.length - 1; i >= 0; i -= 1) {
+                  if (next[i].who === "worker" && next[i].ts === streamTs) {
+                    next[i] = { ...next[i], text: snapshotText };
+                    break;
+                  }
+                }
+                return next;
+              });
+            }
+          },
+          { signal: controller.signal },
+        );
+
+        if (!isCurrentSend()) return;
+
+        const finalReply =
+          (result && typeof result.reply === "string" && result.reply.trim()) || accumulated.trim();
+        if (finalReply) {
+          finalizeWithReply(finalReply, streamTs, insertedPlaceholder, Boolean(result?.pending));
+        } else {
+          streamGraceUntilRef.current = Date.now() + 5_000;
+          setWaiting(true);
+        }
+        return;
+      }
+
+      const result = await sendChat(sessionAtSend, text);
+      if (!isCurrentSend()) return;
+      if (result && typeof result.reply === "string" && result.reply.trim()) {
+        finalizeWithReply(result.reply, new Date().toISOString(), false, false);
+      } else {
+        streamGraceUntilRef.current = Date.now() + 5_000;
+        setWaiting(true);
+        if (isTerminalSend) {
+          window.setTimeout(() => {
+            if (activeSessionRef.current !== sessionAtSend) return;
+            getChat(sessionAtSend)
+              .then((info) => {
+                if (activeSessionRef.current !== sessionAtSend) return;
+                setLive(info);
+                if (info.lastAssistantMessage && info.lastAssistantMessage !== lastSeen.current) {
+                  lastSeen.current = info.lastAssistantMessage;
+                  setMsgs((prev) => {
+                    const next: Msg[] = [
+                      ...prev,
+                      {
+                        who: "worker",
+                        text: info.lastAssistantMessage!,
+                        ts: new Date().toISOString(),
+                        kind: classify(info.lastAssistantMessage!),
+                      },
+                    ];
+                    lastSig.current = JSON.stringify(next.map((m) => [m.who, m.text]));
+                    persistSessionTranscript(sessionAtSend, next);
+                    return next;
+                  });
+                }
+              })
+              .catch(() => undefined);
+          }, 800);
+        }
       }
     } catch (err: unknown) {
+      const isAbort =
+        controller.signal.aborted ||
+        (err instanceof DOMException && err.name === "AbortError") ||
+        (err instanceof Error && err.name === "AbortError");
+      if (isAbort || !isCurrentSend()) return;
+
       pendingMe.current = null;
+      setWaiting(false);
       const errMsg = err instanceof Error ? err.message : String(err);
       if (isTerminalSend && /\b(403|405|501)\b|unsupported|read[- ]?only/i.test(errMsg)) {
         setTerminalReadOnly(true);
@@ -1100,11 +1568,76 @@ export function SessionPanel({
           { who: "system", text: t(msgs.terminalReadOnlyFallback), kind: "error", ts: new Date().toISOString() },
         ]);
       } else {
+        const displayErr =
+          errMsg && !/^chat \d+$/.test(errMsg) ? errMsg : t(msgs.sendError);
+        if (!draftRef.current.trim()) setDraft(text);
+        setFailedSend({ text, isTerminal: isTerminalSend, error: displayErr });
         setMsgs((prev) => [
           ...prev,
-          { who: "worker", text: t(msgs.sendError), kind: "error", ts: new Date().toISOString() },
+          { who: "worker", text: displayErr, kind: "error", ts: new Date().toISOString() },
         ]);
       }
+    } finally {
+      if (streamAbortRef.current === controller) {
+        streamAbortRef.current = null;
+      }
+      if (isCurrentSend()) {
+        setSending(false);
+      }
+    }
+  }
+
+  async function sendHandoffMessage(
+    targetBot: { id: string; sessionId: string; name: string },
+    bodyText: string,
+  ) {
+    const combinedBody = [quotedContext?.trim(), bodyText].filter(Boolean).join("\n\n");
+    if (!combinedBody || sending) return;
+    const preview = bodyText.length > 72 ? `${bodyText.slice(0, 72)}…` : bodyText;
+    setSending(true);
+    setFailedSend(null);
+    setDraft("");
+    setQuotedContext(null);
+    setMsgs((prev) => [
+      ...prev,
+      { who: "me", text: `@${targetBot.name} ${combinedBody}`, ts: new Date().toISOString() },
+    ]);
+    pushTaskEvent(t(msgs.mentionHandoff, { target: targetBot.name, preview }));
+
+    const forwardedPrompt = t(msgs.mentionForwardPrompt, { bot: bot.name, body: combinedBody });
+    try {
+      let replyText = "";
+      if (typeof sendChatStream === "function") {
+        let acc = "";
+        const res = await sendChatStream(
+          targetBot.sessionId,
+          forwardedPrompt,
+          (delta) => {
+            acc += delta;
+          },
+        );
+        replyText = (res?.reply && res.reply.trim()) || acc.trim();
+      } else {
+        const res = await sendChat(targetBot.sessionId, forwardedPrompt);
+        replyText = res?.reply?.trim() || "";
+      }
+      if (replyText) {
+        setMsgs((prev) => [
+          ...prev,
+          {
+            who: "worker",
+            text: `[@${targetBot.name}]\n${replyText}`,
+            ts: new Date().toISOString(),
+            kind: classify(replyText),
+          },
+        ]);
+      }
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      setMsgs((prev) => [
+        ...prev,
+        { who: "system", text: `[@${targetBot.name}] ${errMsg}`, kind: "error", ts: new Date().toISOString() },
+      ]);
     } finally {
       setSending(false);
     }
@@ -1113,16 +1646,269 @@ export function SessionPanel({
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const rawDraft = draft.trim();
+    if (!isTerminal && /^\/task$/.test(rawDraft)) {
+      setComposerMode("task");
+      setDraft("");
+      focusChatInput();
+      return;
+    }
+
+    // Xử lý các lệnh Slash Command trực tiếp (chặn gửi nhầm thành chat thường khi thiếu ngữ cảnh)
+    if (!isTerminal && rawDraft.startsWith("/")) {
+      if (rawDraft === "/clear") {
+        const rawServer = lastServerMsgsRef.current;
+        if (rawServer.length > 0) {
+          const tail = rawServer[rawServer.length - 1];
+          clearedWatermarkRef.current.set(activeSessionId, {
+            count: rawServer.length,
+            tailWho: tail.who,
+            tailText: tail.text,
+          });
+        } else if (lastSeen.current) {
+          clearedWatermarkRef.current.set(activeSessionId, {
+            count: 1,
+            tailWho: "worker",
+            tailText: lastSeen.current,
+          });
+        }
+        setMsgs([{ who: "system", text: t(msgs.clearedTranscript), ts: new Date().toISOString(), kind: "system" }]);
+        setLocalEvents([]);
+        setQuotedContext(null);
+        setFailedSend(null);
+        pendingMe.current = null;
+        lastSig.current = "[]";
+        setDraft("");
+        return;
+      }
+
+      if (rawDraft === "/status") {
+        if (!bound) {
+          pushTaskEvent(t(msgs.chatSoon));
+          setDraft("");
+          return;
+        }
+        setDraft("");
+        await sendDirectMessage("Báo cáo trạng thái daemon Orca, tiến độ các task và sức khỏe runtime.", false);
+        return;
+      }
+
+      if (/^\/gate(?:\s|$)/i.test(rawDraft)) {
+        const gateArgs = rawDraft.slice("/gate".length).trim();
+        let action = "approve";
+        let note = "";
+        if (gateArgs) {
+          const parts = gateArgs.match(/^(\S+)(?:\s+([\s\S]*))?$/);
+          const candidate = parts?.[1]?.toLowerCase() || "";
+          const validActions = new Set(["approve", "reject", "changes", "request_changes", "escalate"]);
+          if (!validActions.has(candidate)) {
+            pushTaskEvent(t(msgs.slashGateUsage));
+            setDraft("");
+            return;
+          }
+          action = candidate === "changes" ? "request_changes" : candidate;
+          note = (parts?.[2] || "").trim();
+        }
+        const targetGate = pendingGateForBot || gates[0];
+        if (!targetGate || !onResolveGate) {
+          pushTaskEvent(t(msgs.slashGateNone));
+          setDraft("");
+          return;
+        }
+        try {
+          await onResolveGate(targetGate, action, note || undefined);
+          setDraft("");
+        } catch (err: unknown) {
+          pushTaskEvent(err instanceof Error ? err.message : String(err));
+        }
+        return;
+      }
+
+      if (/^\/retry(?:\s|$)/i.test(rawDraft)) {
+        const retryArg = rawDraft.slice("/retry".length).trim().split(/\s+/)[0] || "";
+        const targetId = retryArg || failedTask?.taskId;
+        if (!targetId) {
+          pushTaskEvent(t(msgs.slashRetryNone));
+          setDraft("");
+          return;
+        }
+        try {
+          const tk = (tasks || []).find((tItem) => tItem.taskId === targetId);
+          if (tk) {
+            await handleRetryTask(tk);
+          } else {
+            await retryTask(targetId);
+            pushTaskEvent(t(msgs.taskRetriedEvent, { title: targetId }));
+            refreshTasks();
+          }
+          setDraft("");
+        } catch (err: unknown) {
+          pushTaskEvent(err instanceof Error ? err.message : String(err));
+        }
+        return;
+      }
+
+      if (/^\/cancel(?:\s|$)/i.test(rawDraft)) {
+        const cancelArg = rawDraft.slice("/cancel".length).trim().split(/\s+/)[0] || "";
+        const targetId = cancelArg || activeTask?.taskId || queuedTasks[0]?.taskId;
+        if (!targetId) {
+          pushTaskEvent(t(msgs.slashCancelNone));
+          setDraft("");
+          return;
+        }
+        try {
+          const tk = (tasks || []).find((tItem) => tItem.taskId === targetId);
+          await cancelTask(targetId);
+          pushTaskEvent(t(msgs.taskCancelledEvent, { title: tk?.title || targetId }));
+          refreshTasks();
+          setDraft("");
+        } catch (err: unknown) {
+          pushTaskEvent(err instanceof Error ? err.message : String(err));
+        }
+        return;
+      }
+
+      if (/^\/preset(?:\s|$)/i.test(rawDraft)) {
+        const pKey = rawDraft.slice("/preset".length).trim().toLowerCase() || "review";
+        const allPresets = [...builtinPresets, ...customPresets];
+        const found =
+          allPresets.find((p) => p.id.toLowerCase().includes(pKey) || p.title.toLowerCase().includes(pKey)) ||
+          builtinPresets[0];
+        applyPreset(found);
+        return;
+      }
+
+      if (/^\/review(?:\s|$)/i.test(rawDraft)) {
+        const tokens = rawDraft.slice("/review".length).trim().split(/\s+/).filter(Boolean);
+        let explicitTicketId: string | null = null;
+        let phase = "shape";
+        let reviewer = "orca.reviewer";
+        if (tokens.length > 0) {
+          const first = tokens[0];
+          if (relatedTicketIds.includes(first) || /^(tk[-_]|ticket[-_])/i.test(first)) {
+            explicitTicketId = first;
+            phase = tokens[1] || "shape";
+            reviewer = tokens[2] || "orca.reviewer";
+          } else {
+            phase = first;
+            reviewer = tokens[1] || "orca.reviewer";
+          }
+        }
+        let targetTicketId = explicitTicketId || relatedTicketIds[0] || null;
+        if (!targetTicketId && typeof fetchTicketBoard === "function") {
+          try {
+            const boardRows = await fetchTicketBoard(orgId || "org-main");
+            const botTicket =
+              boardRows.find(
+                (r) =>
+                  r.botId === bot.id ||
+                  r.botId === activeSessionId ||
+                  (r.botName && r.botName.toLowerCase() === bot.name.toLowerCase()),
+              ) || boardRows.find((r) => r.status === "running") || boardRows[0];
+            if (botTicket) targetTicketId = botTicket.id;
+          } catch {
+            /* ignore lookup failure */
+          }
+        }
+        if (!targetTicketId) {
+          pushTaskEvent(t(msgs.slashReviewNoTicket));
+          setDraft("");
+          return;
+        }
+        setDraft("");
+        try {
+          const res = await triggerPeerReview(targetTicketId, { phase, reviewer });
+          pushTaskEvent(
+            t(msgs.slashReviewDone, {
+              reviewer: res.reviewer,
+              ticketId: res.ticketId,
+              phase: res.phaseKey,
+              score: res.score,
+              status: res.status === "passed" ? t(msgs.reviewStatusPassed) : t(msgs.reviewStatusNeedsWork),
+              summary: res.summary,
+            }),
+          );
+          refreshTasks();
+        } catch (err: unknown) {
+          pushTaskEvent(err instanceof Error ? err.message : String(err));
+        }
+        return;
+      }
+
+      if (!/^\/task(?:\s|$)/i.test(rawDraft)) {
+        const cmdToken = rawDraft.split(/\s+/)[0];
+        pushTaskEvent(t(msgs.slashUnknown, { cmd: cmdToken }));
+        return;
+      }
+    }
+
     const combined = [quotedContext?.trim(), rawDraft].filter(Boolean).join("\n\n");
     if (!combined || sending || !bound) return;
 
-    if (!isTerminal && (composerMode === "task" || rawDraft.startsWith("/task "))) {
-      const cleanRaw = rawDraft.startsWith("/task ") ? rawDraft.slice(6).trim() : rawDraft;
+    const taskCmdMatch = rawDraft.match(/^\/task(?:\s+([\s\S]*))?$/);
+    if (!isTerminal && (composerMode === "task" || taskCmdMatch)) {
+      const cleanRaw = taskCmdMatch ? (taskCmdMatch[1] ?? "").trim() : rawDraft;
+      const mentionTaskMatch = /^@([a-zA-Z0-9_.-]+)\s+([\s\S]+)$/.exec(cleanRaw);
+      const targetMentionBot = mentionTaskMatch
+        ? mentionBots.find(
+            (b) =>
+              b.name.toLowerCase() === mentionTaskMatch[1].toLowerCase() ||
+              b.id.toLowerCase() === mentionTaskMatch[1].toLowerCase(),
+          )
+        : undefined;
+      if (targetMentionBot && targetMentionBot.sessionId !== activeSessionId) {
+        const cleanTaskBody = [quotedContext?.trim(), mentionTaskMatch?.[2] ?? ""].filter(Boolean).join("\n\n");
+        const parsed = parseTaskShorthand(cleanTaskBody);
+        if (parsed.spec && !dispatching) {
+          setDispatching(true);
+          setDispatchError(null);
+          try {
+            const res = await dispatchTask({
+              spec: parsed.spec,
+              title: parsed.title || undefined,
+              botId: targetMentionBot.sessionId,
+              orgId,
+            });
+            setDraft("");
+            setComposerMode("chat");
+            setQuotedContext(null);
+            pushTaskEvent(t(msgs.mentionTaskHandoff, { title: res.title, target: targetMentionBot.name }));
+            refreshTasks();
+          } catch (err: unknown) {
+            setDispatchError(err instanceof Error ? err.message : String(err));
+          } finally {
+            setDispatching(false);
+          }
+          return;
+        }
+      }
+
       const taskInput = [quotedContext?.trim(), cleanRaw].filter(Boolean).join("\n\n");
-      if (!taskInput) return;
+      if (!taskInput) {
+        setComposerMode("task");
+        setDraft("");
+        return;
+      }
       await submitTaskFromChat(taskInput);
       setQuotedContext(null);
       return;
+    }
+
+    if (!isTerminal) {
+      const mentionHandoffMatch = /^@([a-zA-Z0-9_.-]+)\s+([\s\S]+)$/.exec(rawDraft);
+      if (mentionHandoffMatch) {
+        const handle = mentionHandoffMatch[1].toLowerCase();
+        const bodyText = mentionHandoffMatch[2].trim();
+        const targetBot = mentionBots.find(
+          (b) =>
+            b.name.toLowerCase() === handle ||
+            b.id.toLowerCase() === handle ||
+            b.sessionId.toLowerCase() === handle,
+        );
+        if (targetBot && targetBot.sessionId !== activeSessionId && bodyText) {
+          await sendHandoffMessage(targetBot, bodyText);
+          return;
+        }
+      }
     }
 
     if (isTerminal) {
@@ -1518,6 +2304,7 @@ export function SessionPanel({
                     gateDelivery={matchedGate ? gateDeliveries?.[matchedGate.gateId] ?? null : null}
                     onForwardToTeam={onForwardToTeam ? (item) => onForwardToTeam(formatAiMessageForTeam(item, bot.name)) : undefined}
                     onForwardGateToBa={onForwardGateToBa}
+                    onQuoteMessage={handleQuoteMessage}
                     onToggleChecklist={
                       hasMsgChecklist
                         ? (itemIdx) => handleToggleChatMsgChecklist(m, i, itemIdx)
@@ -1582,6 +2369,31 @@ export function SessionPanel({
             </div>
           )}
           <form onSubmit={onSubmit} className="mt-2 flex flex-col gap-1.5">
+            {failedSend && failedSend.isTerminal && (
+              <div
+                data-testid="chat-retry-banner"
+                className="flex items-center justify-between gap-2 rounded-lg border border-rose-400/35 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-100"
+              >
+                <span className="min-w-0 flex-1 truncate">{failedSend.error}</span>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    data-testid="chat-retry-send-btn"
+                    onClick={() => void sendDirectMessage(failedSend.text, true)}
+                    className="rounded border border-rose-300/40 bg-rose-500/20 px-2 py-0.5 text-[10px] font-semibold hover:bg-rose-500/35"
+                  >
+                    {t(msgs.retrySend)}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFailedSend(null)}
+                    className="rounded px-1.5 py-0.5 text-[10px] text-rose-200/80 hover:bg-white/10"
+                  >
+                    {t(msgs.dismissRetry)}
+                  </button>
+                </div>
+              </div>
+            )}
             {quotedContext && (
               <div
                 data-testid="ai-quoted-context"
@@ -1986,6 +2798,7 @@ export function SessionPanel({
                     }}
                     onForwardToTeam={onForwardToTeam ? (item) => onForwardToTeam(formatAiMessageForTeam(item, bot.name)) : undefined}
                     onForwardGateToBa={onForwardGateToBa}
+                    onQuoteMessage={handleQuoteMessage}
                     onToggleChecklist={
                       hasMsgChecklist
                         ? (itemIdx) => handleToggleChatMsgChecklist(m, i, itemIdx)
@@ -2188,21 +3001,262 @@ export function SessionPanel({
                 </div>
               </div>
             )}
-            <div className="flex items-end gap-2">
+            {failedSend && !failedSend.isTerminal && (
+              <div
+                data-testid="chat-retry-banner"
+                className="flex items-center justify-between gap-2 rounded-lg border border-rose-400/35 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-100"
+              >
+                <span className="min-w-0 flex-1 truncate">{failedSend.error}</span>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    data-testid="chat-retry-send-btn"
+                    onClick={() => void sendDirectMessage(failedSend.text, false)}
+                    className="rounded border border-rose-300/40 bg-rose-500/20 px-2 py-0.5 text-[10px] font-semibold hover:bg-rose-500/35"
+                  >
+                    {t(msgs.retrySend)}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFailedSend(null)}
+                    className="rounded px-1.5 py-0.5 text-[10px] text-rose-200/80 hover:bg-white/10"
+                  >
+                    {t(msgs.dismissRetry)}
+                  </button>
+                </div>
+              </div>
+            )}
+            {/* Contextual Quick Prompt Chips */}
+            <div className="flex items-center gap-1.5 overflow-x-auto py-1 text-xs" data-testid="chat-quick-chips">
+              {pendingGateForBot && (
+                <button
+                  type="button"
+                  data-testid="chat-chip-gate"
+                  onClick={() => setGateModalGate(pendingGateForBot)}
+                  className="bbgo-chip whitespace-nowrap text-amber-200 border-amber-400/40 hover:bg-amber-500/20"
+                >
+                  ⚡ {t(msgs.chipGate)}
+                </button>
+              )}
+              {failedTask && (
+                <button
+                  type="button"
+                  data-testid="chat-chip-retry"
+                  onClick={() => void handleRetryTask(failedTask)}
+                  className="bbgo-chip whitespace-nowrap text-rose-200 border-rose-400/40 hover:bg-rose-500/20"
+                >
+                  ↻ {t(msgs.chipRetry)}
+                </button>
+              )}
+              {activeTask && (
+                <button
+                  type="button"
+                  data-testid="chat-chip-status"
+                  onClick={() => {
+                    setDraft("/status");
+                    focusChatInput();
+                  }}
+                  className="bbgo-chip whitespace-nowrap text-cyan-200 border-cyan-400/40 hover:bg-cyan-500/20"
+                >
+                  🔍 {t(msgs.chipStatus)}
+                </button>
+              )}
+              <button
+                type="button"
+                data-testid="chat-chip-review"
+                onClick={() => {
+                  setDraft("/review shape orca.reviewer");
+                  focusChatInput();
+                }}
+                className="bbgo-chip whitespace-nowrap text-indigo-200 border-indigo-400/40 hover:bg-indigo-500/20"
+              >
+                🤖 {t(msgs.chipReview)}
+              </button>
+              <button
+                type="button"
+                data-testid="chat-chip-plan"
+                onClick={() => applyPreset(builtinPresets[2])}
+                className="bbgo-chip whitespace-nowrap text-slate-300 border-white/10 hover:bg-white/10"
+              >
+                📋 {t(msgs.chipPlan)}
+              </button>
+            </div>
+
+            {/* Rich Parameter Hint Banner */}
+            {matchedParamCmd && (
+              <div
+                data-testid="composer-param-hint"
+                className="flex items-center justify-between rounded border border-sky-400/30 bg-sky-500/10 px-2.5 py-1 text-[11px] text-sky-200"
+              >
+                <span className="font-mono text-[11px] font-semibold">
+                  {t(msgs.slashParamHint, { syntax: matchedParamCmd.syntax })}
+                </span>
+                <span className="text-[10px] text-slate-300 italic">{matchedParamCmd.desc}</span>
+              </div>
+            )}
+
+            <div className="relative flex items-end gap-2">
+              {/* Slash Command Autocomplete Popover */}
+              {slashFiltered.length > 0 && (
+                <div
+                  data-testid="composer-slash-popover"
+                  className="absolute bottom-full mb-2 left-0 right-0 z-40 max-h-60 overflow-y-auto rounded-lg border border-sky-400/40 bg-slate-900/95 p-1 shadow-2xl backdrop-blur-md"
+                >
+                  <div className="flex items-center justify-between border-b border-white/10 px-2 py-1 text-[10px] text-sky-300 font-semibold uppercase tracking-wider">
+                    <span>{t(msgs.slashPopupTitle)}</span>
+                    <span className="text-[9px] text-slate-400 lowercase">{t(msgs.slashHint)}</span>
+                  </div>
+                  <div className="mt-1 flex flex-col gap-0.5">
+                    {slashFiltered.map((item, idx) => {
+                      const isSelected = idx === slashIndex;
+                      return (
+                        <button
+                          key={item.cmd}
+                          type="button"
+                          data-testid={`slash-cmd-${item.cmd.slice(1)}`}
+                          className={`flex items-start gap-2.5 rounded px-2.5 py-1.5 text-left transition-colors ${
+                            isSelected ? "bg-sky-500/25 border-l-2 border-sky-400" : "hover:bg-white/5"
+                          }`}
+                          onClick={() => {
+                            setDraft(item.template);
+                            setSlashDismissed(true);
+                            focusChatInput();
+                          }}
+                        >
+                          <span className="font-mono text-xs font-bold text-sky-300">{item.cmd}</span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs text-white font-medium">{item.label}</span>
+                              <span className="font-mono text-[10px] text-slate-400">{item.syntax}</span>
+                            </div>
+                            <p className="line-clamp-1 text-[11px] text-slate-400">{item.desc}</p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* @mention Autocomplete Popover */}
+              {mentionFiltered.length > 0 && (
+                <div
+                  data-testid="composer-mention-popover"
+                  className="absolute bottom-full mb-2 left-0 right-0 z-40 max-h-48 overflow-y-auto rounded-lg border border-sky-400/40 bg-slate-900/95 p-1 shadow-2xl backdrop-blur-md"
+                >
+                  <div className="border-b border-white/10 px-2 py-1 text-[10px] text-sky-300 font-semibold uppercase tracking-wider">
+                    {t(msgs.mentionTitle)}
+                  </div>
+                  <div className="mt-1 flex flex-col gap-0.5">
+                    {mentionFiltered.map((b, idx) => {
+                      const isSelected = idx === mentionIndex;
+                      return (
+                        <button
+                          key={b.id}
+                          type="button"
+                          data-testid={`mention-bot-${b.id}`}
+                          className={`flex items-center justify-between rounded px-2.5 py-1.5 text-left transition-colors ${
+                            isSelected ? "bg-sky-500/25 border-l-2 border-sky-400" : "hover:bg-white/5"
+                          }`}
+                          onClick={() => {
+                            const replaced = draft.replace(/(?:^|\s)@([a-zA-Z0-9_.-]*)$/, (m) => m.startsWith(" ") ? ` @${b.name} ` : `@${b.name} `);
+                            setDraft(replaced);
+                            setMentionDismissed(true);
+                            focusChatInput();
+                          }}
+                        >
+                          <span className="font-mono text-xs text-sky-300 font-bold">@{b.name}</span>
+                          <span className="text-[10.5px] text-slate-400">{b.desc}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <textarea
                 ref={chatInputRef}
                 rows={Math.min(5, Math.max(1, draft.split("\n").length, draft.length > 80 ? 2 : 1))}
                 value={draft}
                 onChange={(e) => {
                   const val = e.target.value;
-                  if (val.startsWith("/task ") && composerMode === "chat") {
+                  setSlashDismissed(false);
+                  setMentionDismissed(false);
+                  setSlashIndex(0);
+                  setMentionIndex(0);
+                  const match = val.match(/^\/task(?:\s+([\s\S]*))$/);
+                  if (match && composerMode === "chat") {
                     setComposerMode("task");
-                    setDraft(val.slice(6));
+                    setDraft(match[1] ?? "");
                     return;
                   }
                   setDraft(val);
                 }}
                 onKeyDown={(e) => {
+                  if (slashFiltered.length > 0) {
+                    if (e.key === "ArrowDown") {
+                      e.preventDefault();
+                      setSlashIndex((i) => (i + 1) % slashFiltered.length);
+                      return;
+                    }
+                    if (e.key === "ArrowUp") {
+                      e.preventDefault();
+                      setSlashIndex((i) => (i - 1 + slashFiltered.length) % slashFiltered.length);
+                      return;
+                    }
+                    if (e.key === "Tab") {
+                      e.preventDefault();
+                      const chosen = slashFiltered[slashIndex] || slashFiltered[0];
+                      setDraft(chosen.template);
+                      setSlashDismissed(true);
+                      return;
+                    }
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      const exactMatch = slashFiltered.find((c) => c.cmd.toLowerCase() === draft.trim().toLowerCase());
+                      if (exactMatch) {
+                        setSlashDismissed(true);
+                        // fall through to form submit below
+                      } else {
+                        e.preventDefault();
+                        const chosen = slashFiltered[slashIndex] || slashFiltered[0];
+                        setDraft(chosen.template);
+                        setSlashDismissed(true);
+                        return;
+                      }
+                    }
+                    if (e.key === "Escape") {
+                      e.preventDefault();
+                      setSlashDismissed(true);
+                      return;
+                    }
+                  }
+
+                  if (mentionFiltered.length > 0) {
+                    if (e.key === "ArrowDown") {
+                      e.preventDefault();
+                      setMentionIndex((i) => (i + 1) % mentionFiltered.length);
+                      return;
+                    }
+                    if (e.key === "ArrowUp") {
+                      e.preventDefault();
+                      setMentionIndex((i) => (i - 1 + mentionFiltered.length) % mentionFiltered.length);
+                      return;
+                    }
+                    if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) {
+                      e.preventDefault();
+                      const chosenBot = mentionFiltered[mentionIndex] || mentionFiltered[0];
+                      const replaced = draft.replace(/(?:^|\s)@([a-zA-Z0-9_.-]*)$/, (m) => m.startsWith(" ") ? ` @${chosenBot.name} ` : `@${chosenBot.name} `);
+                      setDraft(replaced);
+                      setMentionDismissed(true);
+                      return;
+                    }
+                    if (e.key === "Escape") {
+                      e.preventDefault();
+                      setMentionDismissed(true);
+                      return;
+                    }
+                  }
+
                   if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
                     e.currentTarget.form?.requestSubmit();
@@ -2216,16 +3270,40 @@ export function SessionPanel({
                 className="min-w-0 max-h-32 flex-1 resize-none rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-sm leading-relaxed bbgo-text outline-none focus:border-sky-400/50"
                 data-testid="chat-input"
               />
-              <button
-                type="submit"
-                disabled={sending || dispatching || (!draft.trim() && !quotedContext)}
-                className="bbgo-chip whitespace-nowrap shrink-0"
-                data-testid="chat-send-btn"
-              >
-                {composerMode === "task" ? t(msgs.dispatchCta) : t(msgs.send)}
-              </button>
+              {sending && !isTerminal && composerMode === "chat" ? (
+                <button
+                  type="button"
+                  onClick={() => abortActiveStream(true)}
+                  className="bbgo-chip whitespace-nowrap shrink-0 border-rose-400/40 text-rose-200 hover:bg-rose-500/20"
+                  data-testid="chat-stop-stream-btn"
+                >
+                  {t(msgs.stopStream)}
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={sending || dispatching || (!draft.trim() && !quotedContext)}
+                  className="bbgo-chip whitespace-nowrap shrink-0"
+                  data-testid="chat-send-btn"
+                >
+                  {composerMode === "task" ? t(msgs.dispatchCta) : t(msgs.send)}
+                </button>
+              )}
             </div>
           </form>
+          {gateModalGate && onResolveGate && (
+            <GateApproveModal
+              gate={gateModalGate}
+              resolution={gateModalGate.options?.[0] ?? "approve"}
+              repoPath={bot.repo}
+              onOpenTicket={onOpenTicket}
+              onCancel={() => setGateModalGate(null)}
+              onConfirm={async (gate, resolution, note) => {
+                await onResolveGate(gate, resolution, note);
+                setGateModalGate(null);
+              }}
+            />
+          )}
         </>
       ) : (
         <>
@@ -2637,7 +3715,7 @@ function ChatRoomGates({
                     </button>
                   )}
                 </>
-              ) : gate.options.length > 0 ? (
+              ) : (gate.options?.length ?? 0) > 0 ? (
                 gate.options.slice(0, 4).map((opt) => (
                   <button
                     key={opt}

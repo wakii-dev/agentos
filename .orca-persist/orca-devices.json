@@ -19,11 +19,11 @@
     "mobilePairingConnectionMode": "automatic"
   },
   {
-    "deviceId": "e1bdbcc5-3307-4daa-9f73-0421ce24c978",
-    "tokenHash": "3c868b9c0c5c09879b08369a4a2c88d21b8510d46b5819e20ca9d31d15ba197a",
+    "deviceId": "0c57e4ff-53f0-44f9-8a44-0e9d196e3ec6",
+    "tokenHash": "b822f7fdac5c55e51db074883152a205c30dd04e286c43950b89e1c869e3a318",
     "name": "CLI 1/1/2027",
     "scope": "runtime",
-    "pairedAt": 1798771203697,
+    "pairedAt": 1798781137123,
     "lastSeenAt": 0,
     "ticket": true,
     "pairingReach": "network"

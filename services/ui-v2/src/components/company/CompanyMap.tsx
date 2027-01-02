@@ -30,7 +30,8 @@ const msgs = defineMessages({
   ctxBotDetail: { id: "shell.map.ctx-bot-detail", defaultMessage: "Chi tiết bot", description: "Menu chuột phải bubble: tasks/lịch sử bot này" },
   ctxShowAll: { id: "shell.map.ctx-show-all", defaultMessage: "Hiện lại các đảo đã ẩn", description: "Menu chuột phải: hiện lại đảo" },
   empty: { id: "shell.map.empty", defaultMessage: "Chưa có digital worker nào", description: "Empty state khi orca không có bot" },
-  emptyHint: { id: "shell.map.empty-hint", defaultMessage: "Mở orca và khởi động agent để thấy bot tại đây", description: "Gợi ý empty state" }, // naming-ignore: tên field/key của orca // lint-copy-jargon-ignore: agent = tên tính năng orca
+  emptyHint: { id: "shell.map.empty-hint", defaultMessage: "Khởi động Orca ở máy cục bộ để xem agent theo thời gian thực, hoặc theo dõi công việc trên Ticket Board.", description: "Gợi ý empty state" }, // naming-ignore: tên field/key của orca // lint-copy-jargon-ignore: agent = tên tính năng orca
+  emptyTickets: { id: "shell.map.empty-tickets", defaultMessage: "Mở Ticket Board", description: "Nút mở Ticket Board từ trạng thái trống của bản đồ" },
   idleLabel: { id: "shell.map.idle", defaultMessage: "CHƯA NỐI", description: "Nhãn bot chưa có binding orca" },
   repoLabel: { id: "shell.map.repo-label", defaultMessage: "repo", description: "Nhãn phụ bubble: repo/workspace" },
   quickChat: { id: "shell.map.quick-chat", defaultMessage: "Chat", description: "Nút mở nhanh chat từ bubble bot" },
@@ -273,6 +274,7 @@ export function CompanyMap({
   onSelect,
   onQuickTask,
   onOpenSettings,
+  onOpenTickets,
   gateCounts = {},
 }: {
   snapshot: CompanyMapData;
@@ -281,6 +283,7 @@ export function CompanyMap({
   onSelect: (id: string | null) => void;
   onQuickTask?: (botId: string) => void;
   onOpenSettings: () => void;
+  onOpenTickets?: () => void;
   gateCounts?: Record<string, number>;
 }) {
   const [view, setView] = useState({ x: 0, y: 0, z: 1 });
@@ -525,9 +528,16 @@ export function CompanyMap({
             <div className="bbgo-empty-icon" aria-hidden>🫧</div>
             <p className="bbgo-empty-title">{t(msgs.empty)}</p>
             <p className="bbgo-empty-hint">{t(msgs.emptyHint)}</p>
-            <button onClick={onOpenSettings} className="bbgo-chip bbgo-empty-cta">
-              {t(msgs.ctxSettings)}
-            </button>
+            <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+              {onOpenTickets && (
+                <button type="button" onClick={onOpenTickets} className="bbgo-chip is-active">
+                  {t(msgs.emptyTickets)}
+                </button>
+              )}
+              <button type="button" onClick={onOpenSettings} className="bbgo-chip bbgo-empty-cta">
+                {t(msgs.ctxSettings)}
+              </button>
+            </div>
           </div>
         ) : (
           <>

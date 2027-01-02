@@ -21,12 +21,13 @@ const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "../..");
 
-export const DEFAULT_ORCA_DIR = path.join(REPO_ROOT, ".orca", "orca-server-1.4.324-linux-x64");
+export const DEFAULT_ORCA_VERSION = String(process.env.ORCA_VERSION || "1.4.324").trim() || "1.4.324";
+export const DEFAULT_ORCA_DIR = path.join(REPO_ROOT, ".orca", `orca-server-${DEFAULT_ORCA_VERSION}-linux-x64`);
 export const DEFAULT_DATA_DIR = path.join(REPO_ROOT, ".orca", "data");
 export const DEFAULT_ORCA_PERSIST_DIR = path.join(REPO_ROOT, ".orca-persist");
 export const DEFAULT_CLOUDFLARED_BIN = path.join(REPO_ROOT, ".orca", "bin", "cloudflared");
 export const DEFAULT_NGROK_BIN = path.join(REPO_ROOT, ".orca", "bin", "ngrok");
-export const DEFAULT_NGROK_DOMAIN = "overplant-penny-wavy.ngrok-free.dev";
+export const DEFAULT_NGROK_DOMAIN = String(process.env.NGROK_DOMAIN || "").trim();
 export const DEFAULT_CLAUDE_PERSIST_DIR = path.join(REPO_ROOT, ".claude-config");
 export const DEFAULT_TUNNEL_FLAG = path.join(REPO_ROOT, ".orca", "enable-tunnel");
 export const DEFAULT_TUNNEL_STATE = path.join(REPO_ROOT, ".orca", "tunnel.json");
@@ -122,12 +123,17 @@ export function createOrcaBridge(opts = {}) {
   const cloudflaredBin = opts.cloudflaredBin || process.env.CLOUDFLARED_BIN || DEFAULT_CLOUDFLARED_BIN;
   const ngrokToken = String(opts.ngrokAuthToken || process.env.NGROK_AUTHTOKEN || "").trim();
   const ngrokDomain = String(
-    opts.ngrokDomain ?? (process.env.NGROK_DOMAIN || (ngrokToken ? DEFAULT_NGROK_DOMAIN : ""))
+    opts.ngrokDomain ?? (process.env.NGROK_DOMAIN || DEFAULT_NGROK_DOMAIN)
   )
     .trim()
     .replace(/^https?:\/\//i, "")
     .replace(/^wss?:\/\//i, "")
     .replace(/\/+$/, "");
+  const maxListedRuns = Math.max(
+    16,
+    Number(opts.maxListedRuns ?? process.env.ORCA_MAX_RUNS ?? 100) || 100
+  );
+  let dbSchemaWarned = false;
   const tunnelEnabled = Boolean(
     opts.tunnel ?? (process.env.ORCA_ENABLE_TUNNEL === "1" || fs.existsSync(DEFAULT_TUNNEL_FLAG) || Boolean(ngrokToken))
   );
@@ -169,6 +175,7 @@ export function createOrcaBridge(opts = {}) {
   let lastExitCode = null;
   let lastWatchdogError = null;
   let ensureStartedRan = false;
+  let fallbackModeLogged = false;
   let stopped = false;
   const pending = new Map();
 
@@ -197,35 +204,87 @@ export function createOrcaBridge(opts = {}) {
     }
   }
 
+  async function mapWithConcurrency(items, limit, fn) {
+    if (!Array.isArray(items) || items.length === 0) return [];
+    const results = new Array(items.length);
+    let idx = 0;
+    const workers = Array.from({ length: Math.min(Math.max(1, limit), items.length) }, async () => {
+      while (idx < items.length) {
+        const current = idx++;
+        results[current] = await fn(items[current], current);
+      }
+    });
+    await Promise.all(workers);
+    return results;
+  }
+
   async function getLocalOrchestrationMeta() {
     const db = await openOrchestrationDbReadOnly();
     if (!db) return { dispatches: new Map(), runCoordinators: new Map() };
+    const dispatches = new Map();
+    const runCoordinators = new Map();
     try {
-      const dispatches = new Map();
-      const rows = db
-        .prepare(
-          "SELECT task_id, run_id, assignee_orca_session_id, assignee_handle, creator_orca_session_id, creator_handle, status, dispatched_at, completed_at, last_failure FROM dispatch_contexts WHERE task_id IS NOT NULL ORDER BY rowid DESC"
-        )
+      const tableRows = db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
         .all();
-      for (const r of rows) {
-        if (!dispatches.has(r.task_id)) dispatches.set(r.task_id, r);
+      const tables = new Set(tableRows.map((r) => String(r.name || "")));
+
+      if (tables.has("dispatch_contexts")) {
+        try {
+          const rows = db
+            .prepare(
+              "SELECT task_id, run_id, assignee_orca_session_id, assignee_handle, creator_orca_session_id, creator_handle, status, dispatched_at, completed_at, last_failure FROM dispatch_contexts WHERE task_id IS NOT NULL ORDER BY rowid DESC"
+            )
+            .all();
+          for (const r of rows) {
+            if (!dispatches.has(r.task_id)) dispatches.set(r.task_id, r);
+          }
+        } catch (err) {
+          if (!dbSchemaWarned) {
+            dbSchemaWarned = true;
+            console.warn("[agentos:orca] dispatch_contexts schema mismatch:", err?.message || err);
+          }
+        }
       }
-      const runCoordinators = new Map();
-      const coordRows = db
-        .prepare("SELECT run_id, terminal_handle FROM run_coordinator_handles ORDER BY first_bound_at DESC")
-        .all();
-      for (const r of coordRows) {
-        if (!runCoordinators.has(r.run_id)) runCoordinators.set(r.run_id, r.terminal_handle);
+
+      if (tables.has("run_coordinator_handles")) {
+        try {
+          const coordRows = db
+            .prepare("SELECT run_id, terminal_handle FROM run_coordinator_handles ORDER BY first_bound_at DESC")
+            .all();
+          for (const r of coordRows) {
+            if (!runCoordinators.has(r.run_id)) runCoordinators.set(r.run_id, r.terminal_handle);
+          }
+        } catch (err) {
+          if (!dbSchemaWarned) {
+            dbSchemaWarned = true;
+            console.warn("[agentos:orca] run_coordinator_handles schema mismatch:", err?.message || err);
+          }
+        }
       }
-      const runRows = db
-        .prepare("SELECT id, coordinator_handle FROM runs WHERE legacy = 0 AND coordinator_handle IS NOT NULL")
-        .all();
-      for (const r of runRows) {
-        if (!runCoordinators.has(r.id) && r.coordinator_handle) runCoordinators.set(r.id, r.coordinator_handle);
+
+      if (tables.has("runs")) {
+        try {
+          const runRows = db
+            .prepare("SELECT id, coordinator_handle FROM runs WHERE legacy = 0 AND coordinator_handle IS NOT NULL")
+            .all();
+          for (const r of runRows) {
+            if (!runCoordinators.has(r.id) && r.coordinator_handle) runCoordinators.set(r.id, r.coordinator_handle);
+          }
+        } catch (err) {
+          if (!dbSchemaWarned) {
+            dbSchemaWarned = true;
+            console.warn("[agentos:orca] runs schema mismatch:", err?.message || err);
+          }
+        }
       }
       return { dispatches, runCoordinators };
-    } catch {
-      return { dispatches: new Map(), runCoordinators: new Map() };
+    } catch (err) {
+      if (!dbSchemaWarned) {
+        dbSchemaWarned = true;
+        console.warn("[agentos:orca] orchestration.db read skipped:", err?.message || err);
+      }
+      return { dispatches, runCoordinators };
     } finally {
       try {
         db.close();
@@ -1004,6 +1063,7 @@ export function createOrcaBridge(opts = {}) {
 
   function scheduleRestart(reason) {
     if (stopped || !autoWatchdog || restartTimer || startingPromise) return;
+    if (!fs.existsSync(orcaBin) && process.env.ORCA_AUTO_PROVISION === "0") return;
     restartAttempts += 1;
     const exp = Math.min(restartAttempts - 1, 4);
     const delayMs = Math.min(restartMaxDelayMs, restartBaseDelayMs * Math.pow(2, exp));
@@ -1037,6 +1097,9 @@ export function createOrcaBridge(opts = {}) {
         lastWatchdogError = null;
         ensureTunnelStarted();
         return true;
+      }
+      if (!fs.existsSync(orcaBin) && process.env.ORCA_AUTO_PROVISION === "0") {
+        return false;
       }
       consecutiveProbeFailures += 1;
       lastWatchdogError = "probeAlive failed";
@@ -1073,6 +1136,7 @@ export function createOrcaBridge(opts = {}) {
 
   function triggerRecovery() {
     if (stopped || startingPromise || restartTimer) return;
+    if (!fs.existsSync(orcaBin) && process.env.ORCA_AUTO_PROVISION === "0") return;
     void checkHealthAndRecover();
   }
 
@@ -1133,7 +1197,7 @@ export function createOrcaBridge(opts = {}) {
       const tmpArchive = path.join(baseDir, `.orca-server-${process.pid}-${Date.now()}.tar.gz`);
       const tmpExtract = path.join(baseDir, `.orca-extract-${process.pid}-${Date.now()}`);
       try {
-        console.log("[agentos:orca] orca binary missing after container reset — downloading v1.4.324...");
+        console.log(`[agentos:orca] orca binary missing after container reset — downloading v${DEFAULT_ORCA_VERSION}...`);
         await execFileAsync(
           "curl",
           [
@@ -1148,7 +1212,7 @@ export function createOrcaBridge(opts = {}) {
             "180",
             "-o",
             tmpArchive,
-            "https://github.com/stablyai/orca/releases/download/v1.4.324/orca-server-linux-x64.tar.gz",
+            `https://github.com/stablyai/orca/releases/download/v${DEFAULT_ORCA_VERSION}/orca-server-linux-x64.tar.gz`,
           ],
           { timeout: 190_000 }
         );
@@ -1225,9 +1289,9 @@ export function createOrcaBridge(opts = {}) {
   async function ensureStarted() {
     if (stopped) return false;
     ensureStartedRan = true;
-    ensureWatchdogLoop();
     await ensureClaudeCodeInstalled();
     if (await probeAlive()) {
+      ensureWatchdogLoop();
       restartAttempts = 0;
       consecutiveProbeFailures = 0;
       lastWatchdogError = null;
@@ -1241,10 +1305,14 @@ export function createOrcaBridge(opts = {}) {
     if (!fs.existsSync(orcaBin)) {
       await ensureOrcaBinaryProvisioned();
       if (!fs.existsSync(orcaBin)) {
-        console.warn(`[agentos:orca] binary not found at ${orcaBin} — using fallback mode`);
+        if (!fallbackModeLogged) {
+          fallbackModeLogged = true;
+          console.log(`[agentos:orca] binary not found at ${orcaBin} — using fallback mode`);
+        }
         return false;
       }
     }
+    ensureWatchdogLoop();
 
     startingPromise = (async () => {
       fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
@@ -1691,14 +1759,23 @@ export function createOrcaBridge(opts = {}) {
   }
 
   async function listAllTasks({ includeCompleted = true } = {}) {
-    const [{ runs, localMeta }, agents] = await Promise.all([listAllRuns(), listAllAgents()]);
+    const [{ runs, localMeta }, agents, terminals] = await Promise.all([
+      listAllRuns(),
+      listAllAgents(),
+      listAllTerminals().catch(() => []),
+    ]);
     const botsBySid = new Map();
     for (const a of agents) {
       if (a?.orcaSessionId) botsBySid.set(a.orcaSessionId, a);
     }
+    const terminalHandles = new Set(
+      (terminals || []).map((t) => String(t?.handle || "")).filter(Boolean)
+    );
 
-    const perRun = await Promise.all(
-      runs.slice(0, 16).map(async (run) => {
+    const perRun = await mapWithConcurrency(
+      runs.slice(0, maxListedRuns),
+      6,
+      async (run) => {
         const envName = run._env || null;
         try {
           const res = envName
@@ -1715,7 +1792,7 @@ export function createOrcaBridge(opts = {}) {
         } catch {
           return { run, envName, rawTasks: [] };
         }
-      })
+      }
     );
 
     const out = [];
@@ -1757,9 +1834,11 @@ export function createOrcaBridge(opts = {}) {
           if (creatorSid && botsBySid.has(creatorSid)) {
             requestedBy = agentDisplayName(botsBySid.get(creatorSid));
           } else if (t.created_by_terminal_handle) {
-            requestedBy = t.created_by_terminal_handle.startsWith("term_")
-              ? "AgentOS Portal"
-              : String(t.created_by_terminal_handle).slice(0, 28);
+            const h = String(t.created_by_terminal_handle);
+            requestedBy =
+              terminalHandles.has(h) || h.startsWith("term_")
+                ? "AgentOS Portal"
+                : h.slice(0, 28);
           } else if (creatorSid) {
             requestedBy = creatorSid.slice(0, 12);
           }
@@ -1803,8 +1882,10 @@ export function createOrcaBridge(opts = {}) {
       if (a?.orcaSessionId) botsBySid.set(a.orcaSessionId, a);
     }
 
-    const perRun = await Promise.all(
-      runs.slice(0, 16).map(async (run) => {
+    const perRun = await mapWithConcurrency(
+      runs.slice(0, maxListedRuns),
+      6,
+      async (run) => {
         const envName = run._env || null;
         try {
           const res = envName
@@ -1821,7 +1902,7 @@ export function createOrcaBridge(opts = {}) {
         } catch {
           return { run, envName, rawGates: [] };
         }
-      })
+      }
     );
 
     const gates = [];
@@ -2470,6 +2551,90 @@ export function createOrcaBridge(opts = {}) {
     };
   }
 
+  async function dispatchTask({ taskId, runId = null, botId = null, environment = null }) {
+    if (!taskId || !botId) {
+      throw new Error("taskId and botId are required to dispatch");
+    }
+    let envName = environment || null;
+    if (!envName && botId) {
+      envName = await findSessionEnv(botId);
+    }
+    const { runId: targetRunId, portalHandle } = await ensureWritableRun(envName, runId);
+    if (envName) {
+      await runCliJson(
+        [
+          "orchestration",
+          "dispatch",
+          "--task",
+          taskId,
+          "--run",
+          targetRunId,
+          "--to",
+          `orca_session_id:${botId}`,
+          "--from",
+          portalHandle,
+          "--inject",
+          "--environment",
+          envName,
+        ],
+        12_000
+      );
+    } else {
+      await mutateLocal("orchestration.dispatch", {
+        task: taskId,
+        run: targetRunId,
+        to: `orca_session_id:${botId}`,
+        from: portalHandle,
+        inject: true,
+      });
+    }
+    invalidateOrchestrationCaches(envName);
+    return { ok: true, taskId, runId: targetRunId, botId, environment: envName, dispatched: true };
+  }
+
+  async function cancelTask({ taskId, runId = null, environment = null }) {
+    if (!taskId) throw new Error("taskId is required to cancel");
+    const envName = environment || null;
+    const { runId: targetRunId, portalHandle } = await ensureWritableRun(envName, runId);
+    try {
+      if (envName) {
+        await runCliJson(
+          [
+            "orchestration",
+            "task-cancel",
+            "--task",
+            taskId,
+            "--run",
+            targetRunId,
+            "--from",
+            portalHandle,
+            "--environment",
+            envName,
+          ],
+          10_000
+        );
+      } else {
+        await mutateLocal("orchestration.taskCancel", {
+          task: taskId,
+          run: targetRunId,
+          from: portalHandle,
+        });
+      }
+      invalidateOrchestrationCaches(envName);
+      return { ok: true, taskId, runId: targetRunId, environment: envName, status: "cancelled" };
+    } catch (err) {
+      const msg = String(err?.message || err);
+      if (/unknown method|unknown command|not found|unsupported|invalid command|method .* not/i.test(msg)) {
+        const unsupportedErr = new Error(
+          `Orca v${DEFAULT_ORCA_VERSION} chưa hỗ trợ hủy task trực tiếp qua RPC/CLI (${msg})`
+        );
+        unsupportedErr.code = "unsupported";
+        throw unsupportedErr;
+      }
+      throw err;
+    }
+  }
+
   async function createGate({ taskId, runId = null, question, options = ["approve", "reject"], environment = null }) {
     const { runs } = await listAllRuns();
     let targetRun = runId ? runs.find((r) => r.id === runId) : null;
@@ -2669,6 +2834,8 @@ export function createOrcaBridge(opts = {}) {
       tunnelEnabled,
       tunnelUrl: activeTunnelUrl || null,
       tunnelError: tunnelError || null,
+      orcaVersion: DEFAULT_ORCA_VERSION,
+      maxListedRuns,
       ngrokRunning,
       ngrokDomain: ngrokDomain || null,
       ngrokTokenConfigured: Boolean(ngrokToken),
@@ -2738,6 +2905,8 @@ export function createOrcaBridge(opts = {}) {
     getGitCommitFeed,
     getGitCommitDiff,
     createAndDispatchTask,
+    dispatchTask,
+    cancelTask,
     createGate,
     resolveGateRpc,
     readAgent,
