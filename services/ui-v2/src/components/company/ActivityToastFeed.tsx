@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { defineMessages, t } from "@/lib/i18n";
-import { fetchCompanyTasks, type WatchFinding } from "@/lib/session";
+import { fetchCompanyTasks, type GitLabInboxEvent, type WatchFinding } from "@/lib/session";
 import type { BotBubble, PendingGate } from "@/lib/companyTypes";
 import { playAlertChime } from "@/lib/soundAlerts";
 import type { ActivityItem } from "@/components/company/ActivityInboxModal";
@@ -37,6 +37,7 @@ type LiveToast = {
   botId?: string | null;
   taskId?: string | null;
   ticketId?: string | null;
+  actionUrl?: string;
   onClick?: () => void;
 };
 
@@ -44,19 +45,23 @@ export function ActivityToastFeed({
   bots,
   gates,
   findings,
+  notifications,
   enabled,
   sessionToBotId,
   onSelectBot,
   onSelectTicket,
+  onOpenQuickMrReview,
   onCaptureItem,
 }: {
   bots: BotBubble[];
   gates: PendingGate[];
   findings: WatchFinding[];
+  notifications?: GitLabInboxEvent[];
   enabled: boolean;
   sessionToBotId: Map<string, string>;
   onSelectBot: (botId: string, opts?: { focusTaskId?: string | null }) => void;
   onSelectTicket: (ticketId: string) => void;
+  onOpenQuickMrReview?: (mrRef: string) => void;
   onCaptureItem?: (item: ActivityItem) => void;
 }) {
   const [toasts, setToasts] = useState<LiveToast[]>([]);
@@ -66,6 +71,7 @@ export function ActivityToastFeed({
   const findingsSeenRef = useRef<Set<string> | null>(null);
   const botStatusSeenRef = useRef<Map<string, string> | null>(null);
   const taskStatusSeenRef = useRef<Map<string, string> | null>(null);
+  const glNotifsSeenRef = useRef<Set<string> | null>(null);
 
   const dismiss = useCallback((id: string) => {
     const timer = timersRef.current.get(id);
@@ -91,6 +97,7 @@ export function ActivityToastFeed({
       botId: toast.botId ?? null,
       taskId: toast.taskId ?? null,
       ticketId: toast.ticketId ?? null,
+      actionUrl: toast.actionUrl,
     });
     const timer = window.setTimeout(() => {
       timersRef.current.delete(id);
@@ -236,6 +243,32 @@ export function ActivityToastFeed({
       window.clearInterval(iv);
     };
   }, [enabled, onSelectBot, pushToast, sessionToBotId]);
+
+  // Diff gitlab review / CI notifications
+  useEffect(() => {
+    if (!enabled || !notifications) return;
+    const currentIds = new Set(notifications.map((n) => n.id));
+    if (glNotifsSeenRef.current === null) {
+      glNotifsSeenRef.current = currentIds;
+      return;
+    }
+    for (const n of notifications) {
+      if (!glNotifsSeenRef.current.has(n.id)) {
+        const isUrgent = n.event === "pipeline_failed" || n.event === "conflict";
+        const ref = n.mrIid ? `!${n.mrIid}` : n.branch ?? null;
+        pushToast({
+          tone: isUrgent ? "danger" : "warn",
+          type: "system",
+          priority: isUrgent ? "urgent" : "high",
+          title: n.title,
+          detail: n.detail || n.title,
+          actionUrl: ref ? `mr:${ref}` : undefined,
+          onClick: ref && onOpenQuickMrReview ? () => onOpenQuickMrReview(ref) : undefined,
+        });
+      }
+    }
+    glNotifsSeenRef.current = currentIds;
+  }, [enabled, notifications, onOpenQuickMrReview, pushToast]);
 
   const gateToasts = useMemo(() => toasts.filter((item) => item.type === "gate"), [toasts]);
 

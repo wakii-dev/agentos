@@ -12,6 +12,35 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  createGitLabMr,
+  extractTicketKeys,
+  fetchGitLabCurrentUser,
+  fetchGitLabMergeRequestDetail,
+  fetchGitLabMergeRequests,
+  fetchGitLabProjectStatus,
+  getGitLabConfig,
+  loadPersistedDeliveries,
+  loadPersistedGitLabEvents,
+  loadPersistedReviewState,
+  mergeDeliveryPatch,
+  mergeGitLabMr,
+  normalizeGitLabWebhookEvent,
+  postGitLabMrComment,
+  publicGitLabStatus,
+  replyGitLabMrDiscussion,
+  resolveEffectiveGitLabBaseUrl,
+  resolveGitLabMrDiscussion,
+  resolveProjectFromRepos,
+  retryGitLabPipelineJob,
+  sanitizeReviewScopeKey,
+  sanitizeReviewStateEntry,
+  savePersistedDeliveries,
+  savePersistedGitLabEvents,
+  savePersistedReviewState,
+  setGitLabMrApproval,
+  verifyGitLabWebhookToken,
+} from "./gitlabIntegration.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 let FIREBASE_WEB_CONFIG = null;
@@ -1044,6 +1073,14 @@ export function createMockApiMiddleware(orca = null, backend = null) {
   const store = createStore();
   store.webhooks = loadPersistedWebhooks();
   store.botRegistry = loadPersistedBotRegistry();
+  store.gitlabEvents = loadPersistedGitLabEvents();
+  store.reviewState = loadPersistedReviewState();
+  const persistedDeliveries = loadPersistedDeliveries();
+  for (const tk of store.tickets || []) {
+    if (persistedDeliveries[tk.id]) {
+      tk.delivery = persistedDeliveries[tk.id];
+    }
+  }
   store.dismissedFindingKeys = new Set();
 
   function findingKey(f) {
@@ -2319,6 +2356,141 @@ export function createMockApiMiddleware(orca = null, backend = null) {
       return sendJson(res, 200, diff);
     }
 
+    if (path === "/company/git/working-tree" && method === "GET") {
+      if (!requireAuth(req, res, store)) return;
+      const repoPath = url.searchParams.get("repoPath") || "";
+      const filePath = url.searchParams.get("filePath") || "";
+      if (!orca || typeof orca.getGitWorkingTree !== "function") {
+        return sendJson(res, 200, {
+          available: false,
+          repoPath: "",
+          repoName: "",
+          branch: "",
+          detached: false,
+          isWorktree: false,
+          isDefaultBranch: false,
+          hasRemoteOrigin: false,
+          remoteOriginBranchExists: false,
+          repos: [],
+          totalFiles: 0,
+          insertions: 0,
+          deletions: 0,
+          files: [],
+          patchExcerpt: "",
+          truncated: false,
+          selectedFile: null,
+          reason: "Orca bridge unavailable",
+        });
+      }
+      try {
+        const wt = await orca.getGitWorkingTree({ repoPath, filePath });
+        return sendJson(res, 200, wt);
+      } catch (err) {
+        return sendJson(res, 200, {
+          available: false,
+          repoPath: "",
+          repoName: "",
+          branch: "",
+          detached: false,
+          isWorktree: false,
+          isDefaultBranch: false,
+          hasRemoteOrigin: false,
+          remoteOriginBranchExists: false,
+          aheadCount: 0,
+          behindCount: 0,
+          hasConflicts: false,
+          conflictFiles: [],
+          repos: [],
+          totalFiles: 0,
+          insertions: 0,
+          deletions: 0,
+          files: [],
+          patchExcerpt: "",
+          truncated: false,
+          selectedFile: null,
+          reason: err instanceof Error ? err.message : "Could not inspect git working tree",
+        });
+      }
+    }
+
+    if (path === "/company/git/commit-push" && method === "POST") {
+      if (!requireAuth(req, res, store)) return;
+      if (!orca || typeof orca.commitAndPushGitChanges !== "function") {
+        return sendJson(res, 503, { detail: "Orca bridge unavailable" });
+      }
+      const body = await readJsonBody(req);
+      try {
+        const result = await orca.commitAndPushGitChanges({
+          repoPath: typeof body?.repoPath === "string" ? body.repoPath : "",
+          message: typeof body?.message === "string" ? body.message : "",
+          branch: typeof body?.branch === "string" ? body.branch : "",
+          createBranch: Boolean(body?.createBranch),
+          push: body?.push !== false,
+          files: Array.isArray(body?.files) ? body.files : [],
+        });
+        return sendJson(res, 200, result);
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : "Git commit/push failed";
+        return sendJson(res, 400, { detail });
+      }
+    }
+
+    if (path === "/company/git/sync" && method === "POST") {
+      if (!requireAuth(req, res, store)) return;
+      if (!orca || typeof orca.syncGitBranch !== "function") {
+        return sendJson(res, 503, { detail: "Orca bridge unavailable" });
+      }
+      const body = await readJsonBody(req);
+      try {
+        const result = await orca.syncGitBranch({
+          repoPath: typeof body?.repoPath === "string" ? body.repoPath : "",
+          rebase: body?.rebase !== false,
+        });
+        return sendJson(res, 200, result);
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : "Git pull/sync failed";
+        return sendJson(res, 400, { detail });
+      }
+    }
+
+    if (path === "/company/git/checks" && method === "GET") {
+      if (!requireAuth(req, res, store)) return;
+      if (!orca || typeof orca.discoverLocalChecks !== "function") {
+        return sendJson(res, 200, { available: false, repoPath: "", repoName: "", checks: [], reason: "Orca bridge unavailable" });
+      }
+      const repoPath = url.searchParams.get("repoPath") || "";
+      try {
+        const discovered = await orca.discoverLocalChecks({ repoPath });
+        return sendJson(res, 200, discovered);
+      } catch (err) {
+        return sendJson(res, 200, {
+          available: false,
+          repoPath: "",
+          repoName: "",
+          checks: [],
+          reason: err instanceof Error ? err.message : "Could not discover local checks",
+        });
+      }
+    }
+
+    if (path === "/company/git/checks/run" && method === "POST") {
+      if (!requireAuth(req, res, store)) return;
+      if (!orca || typeof orca.runLocalRepoCheck !== "function") {
+        return sendJson(res, 503, { detail: "Orca bridge unavailable" });
+      }
+      const body = await readJsonBody(req);
+      try {
+        const result = await orca.runLocalRepoCheck({
+          repoPath: typeof body?.repoPath === "string" ? body.repoPath : "",
+          checkId: typeof body?.checkId === "string" ? body.checkId : "",
+        });
+        return sendJson(res, 200, result);
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : "Local check execution failed";
+        return sendJson(res, 400, { detail });
+      }
+    }
+
     const gateResolveMatch = path.match(/^\/company\/gates\/([^/]+)\/resolve$/);
     if (gateResolveMatch && method === "POST") {
       const gateId = decodeURIComponent(gateResolveMatch[1]);
@@ -3286,12 +3458,43 @@ export function createMockApiMiddleware(orca = null, backend = null) {
             { key: "build", title: "Build", kind: "bot", checkpoint: true, status: "pending", taskId: null, botId: defaultBotId, botName: defaultBotName, raiTouchpoint: "b5_build" },
             { key: "quality_gate", title: "Quality gate", kind: "bot", checkpoint: true, status: "pending", taskId: null, botId: reviewerBotId, botName: reviewerBotName, raiTouchpoint: "b6_verify" },
           ];
+      const cleanRepos = Array.isArray(body.repos)
+        ? body.repos.map((r) => String(r || "").trim()).filter(Boolean).slice(0, 12)
+        : [];
+      const rawBranch = typeof body.branch === "string" ? body.branch.trim() : "";
+      if (
+        rawBranch &&
+        (rawBranch.startsWith("-") ||
+          rawBranch.includes("..") ||
+          rawBranch.includes("@{") ||
+          rawBranch.endsWith(".lock") ||
+          !/^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,119}$/.test(rawBranch))
+      ) {
+        return sendJson(res, 422, { detail: "Tên nhánh Git không hợp lệ." });
+      }
+      let branchPrefix = String(store.settings?.branchPrefix || "agentos/").trim();
+      if (orca && typeof orca.call === "function") {
+        try {
+          const settingsRes = await orca.call("settings.get", {}, { timeoutMs: 1200 });
+          const orcaPrefix = String(settingsRes?.settings?.branchPrefix || "").trim();
+          if (orcaPrefix) branchPrefix = orcaPrefix;
+        } catch {
+          /* fall back to store branchPrefix */
+        }
+      }
+      const normalizedPrefix = branchPrefix
+        ? branchPrefix.endsWith("/")
+          ? branchPrefix
+          : `${branchPrefix}/`
+        : "agentos/";
+      const resolvedBranch = rawBranch || `${normalizedPrefix}${ticketId}`;
       const ticketRecord = {
         id: ticketId,
         orgId: body.orgId || "org-main",
         route: body.route || "fullflow",
         title: String(body.title || "New ticket").slice(0, 160),
         spec: String(body.spec || "").slice(0, 4000),
+        repos: cleanRepos,
         status: "running",
         bot_id: defaultBotId,
         botName: defaultBotId === "orca.reviewer" ? "Orca Reviewer" : "Orca Worker",
@@ -3300,14 +3503,21 @@ export function createMockApiMiddleware(orca = null, backend = null) {
         created_by: user.email,
         created_at: new Date().toISOString(),
         phases: customPhases,
+        delivery: {
+          branch: resolvedBranch,
+          updatedAtMs: Date.now(),
+        },
         timelineEvents: [],
       };
       store.tickets.unshift(ticketRecord);
+      savePersistedDeliveries(store.tickets);
       broadcastSse("tickets:updated", { ticketId });
 
       return sendJson(res, 200, {
         ticketId,
         route: ticketRecord.route,
+        branch: resolvedBranch,
+        repos: cleanRepos,
         worktreeId: "wt-main",
         rootTaskId: ticketRecord.phases[0]?.taskId || null,
         phases: ticketRecord.phases.map((p) => ({ phase: p.key, taskId: p.taskId || null, kind: p.kind })),
@@ -3431,9 +3641,14 @@ export function createMockApiMiddleware(orca = null, backend = null) {
             botName: t.botName || null,
             raiStatus: t.raiStatus || "none",
             escalated: t.status === "failed",
+            repos: Array.isArray(t.repos) ? t.repos : [],
+            delivery: t.delivery || null,
             createdBy: t.created_by,
             createdAt: t.created_at,
-            updatedAtMs: Date.parse(t.created_at) || Date.now(),
+            updatedAtMs: Math.max(
+              Date.parse(t.created_at) || 0,
+              t.delivery?.updatedAtMs || 0,
+            ) || Date.now(),
           };
         })
         .filter((r) => statusFilter === "all" || r.boardStatus === statusFilter);
@@ -3514,12 +3729,97 @@ export function createMockApiMiddleware(orca = null, backend = null) {
           bot_id: tk.bot_id || null,
           botName: tk.botName || null,
           created_by: tk.created_by,
-          repos: ["agentos"],
+          repos: Array.isArray(tk.repos) && tk.repos.length > 0 ? tk.repos : ["agentos"],
+          delivery: tk.delivery || null,
         },
         phases: hydratedPhases,
         pendingGate,
         timeline: mergedTimeline,
       });
+    }
+
+    const tkDeliveryMatch = path.match(/^\/harness\/tickets\/([^/]+)\/delivery$/);
+    if (tkDeliveryMatch && method === "PATCH") {
+      const ticketId = decodeURIComponent(tkDeliveryMatch[1]);
+      const tk = store.tickets.find((t) => t.id === ticketId);
+      if (!tk) return sendJson(res, 404, { detail: "ticket không tồn tại" });
+      const body = await readJsonBody(req);
+      const user = getCurrentUser(req, store) || { email: "admin@agentos.local" };
+      const safeUrl = (val) => {
+        if (val === null || val === "") return null;
+        const s = String(val || "").trim();
+        if (!s) return null;
+        try {
+          const u = new URL(s);
+          return u.protocol === "https:" || u.protocol === "http:" ? u.toString() : null;
+        } catch {
+          return null;
+        }
+      };
+      const validPrStates = new Set(["draft", "open", "merged", "closed"]);
+      const validCheckStatuses = new Set(["unknown", "pending", "passing", "failing"]);
+      const prev = tk.delivery && typeof tk.delivery === "object" ? tk.delivery : {};
+
+      if (body.prUrl && safeUrl(body.prUrl) === null) {
+        return sendJson(res, 422, { detail: "URL PR/MR phải bắt đầu bằng http:// hoặc https://" });
+      }
+      if (body.ciUrl && safeUrl(body.ciUrl) === null) {
+        return sendJson(res, 422, { detail: "URL CI/CD phải bắt đầu bằng http:// hoặc https://" });
+      }
+
+      const rawTotal = body.testsTotal !== undefined ? Number(body.testsTotal) : prev.testsTotal;
+      const rawPassed = body.testsPassed !== undefined ? Number(body.testsPassed) : prev.testsPassed;
+      const testsTotal = Number.isFinite(rawTotal) && rawTotal >= 0 ? Math.floor(rawTotal) : null;
+      let testsPassed = Number.isFinite(rawPassed) && rawPassed >= 0 ? Math.floor(rawPassed) : null;
+      if (testsTotal !== null && testsPassed !== null && testsPassed > testsTotal) {
+        return sendJson(res, 422, { detail: "Số test đạt không được lớn hơn tổng số test" });
+      }
+
+      const prNumberRaw = body.prNumber !== undefined ? Number(body.prNumber) : prev.prNumber;
+      const prNumber = Number.isFinite(prNumberRaw) && prNumberRaw > 0 ? Math.floor(prNumberRaw) : null;
+      const prState = body.prState !== undefined
+        ? (validPrStates.has(body.prState) ? body.prState : null)
+        : (prev.prState || null);
+      const buildStatus = body.buildStatus !== undefined && validCheckStatuses.has(body.buildStatus)
+        ? body.buildStatus
+        : (prev.buildStatus || "unknown");
+      const testStatus = body.testStatus !== undefined && validCheckStatuses.has(body.testStatus)
+        ? body.testStatus
+        : (prev.testStatus || "unknown");
+      const nowMs = Date.now();
+
+      tk.delivery = {
+        branch: body.branch !== undefined ? (String(body.branch || "").trim().slice(0, 120) || null) : (prev.branch || null),
+        prNumber,
+        prTitle: body.prTitle !== undefined ? (String(body.prTitle || "").trim().slice(0, 160) || null) : (prev.prTitle || null),
+        prUrl: body.prUrl !== undefined ? safeUrl(body.prUrl) : (prev.prUrl || null),
+        prState,
+        buildStatus,
+        testStatus,
+        testsPassed,
+        testsTotal,
+        ciUrl: body.ciUrl !== undefined ? safeUrl(body.ciUrl) : (prev.ciUrl || null),
+        summary: body.summary !== undefined ? (String(body.summary || "").trim().slice(0, 300) || null) : (prev.summary || null),
+        updatedAtMs: nowMs,
+      };
+      if (!Array.isArray(tk.timelineEvents)) tk.timelineEvents = [];
+      const parts = [
+        tk.delivery.prNumber ? `PR #${tk.delivery.prNumber}` : null,
+        `Build: ${tk.delivery.buildStatus}`,
+        `Test: ${tk.delivery.testStatus}`,
+      ].filter(Boolean);
+      tk.timelineEvents.push({
+        id: `delivery-${tk.id}-${nowMs}`,
+        kind: "delivery",
+        title: "Cập nhật PR/MR & CI/CD",
+        detail: parts.join(" · "),
+        actor: user.email,
+        status: tk.delivery.buildStatus === "failing" || tk.delivery.testStatus === "failing" ? "err" : "info",
+        tsMs: nowMs,
+      });
+      savePersistedDeliveries(store.tickets);
+      broadcastSse("tickets:updated", { ticketId, action: "delivery_updated" });
+      return sendJson(res, 200, { ok: true, delivery: tk.delivery });
     }
 
     const tkDecideMatch = path.match(/^\/harness\/tickets\/([^/]+)\/gates\/decide$/);
@@ -4059,6 +4359,98 @@ export function createMockApiMiddleware(orca = null, backend = null) {
       return publicJiraSyncState();
     };
 
+    const syncTicketStatusToJira = async (tk, targetStage, contextNote = "") => {
+      if (!tk || !tk.externalKey) {
+        return { attempted: false, ok: false, statusLabel: "", detail: "Ticket không gắn mã Jira." };
+      }
+      const jwt = getRaiJwt();
+      if (!store.raiConfig.enabled || !store.jiraSync.enabled || !jwt) {
+        return {
+          attempted: false,
+          ok: false,
+          statusLabel: String(targetStage || ""),
+          detail: !jwt ? "Chưa cấu hình AGENTOS_RAI_MCP_JWT trên máy chủ." : "Đồng bộ Jira qua RAI MCP đang tạm tắt.",
+        };
+      }
+      const checkedUrl = validateRaiMcpUrl(store.raiConfig.mcpUrl);
+      if (!checkedUrl.ok) {
+        return { attempted: false, ok: false, statusLabel: String(targetStage || ""), detail: checkedUrl.error };
+      }
+      const transitionTool = String(process.env.AGENTOS_RAI_JIRA_TRANSITION_TOOL || "jira_transition_issue").trim();
+      const normalizedStage =
+        targetStage === "Done" ? "Done" : targetStage === "In Progress" ? "In Progress" : "In Review";
+      const controller = new AbortController();
+      const timeoutMs = Math.max(1000, Math.min(15000, (store.raiConfig.timeoutS || 5) * 1000));
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const rpcRes = await fetch(checkedUrl.url, {
+          method: "POST",
+          signal: controller.signal,
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            Authorization: `Bearer ${jwt}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: `jira-tr-${Date.now()}`,
+            method: "tools/call",
+            params: {
+              name: transitionTool,
+              arguments: {
+                issueKey: tk.externalKey,
+                status: normalizedStage,
+                ...(contextNote ? { comment: String(contextNote).slice(0, 500) } : {}),
+              },
+            },
+          }),
+        });
+        if (!rpcRes.ok) {
+          return {
+            attempted: true,
+            ok: false,
+            statusLabel: normalizedStage,
+            detail: `HTTP ${rpcRes.status}: không thể cập nhật trạng thái Jira.`,
+          };
+        }
+        const jsonBody = await rpcRes.json().catch(() => ({}));
+        if (jsonBody && jsonBody.error) {
+          return {
+            attempted: true,
+            ok: false,
+            statusLabel: normalizedStage,
+            detail: String(jsonBody.error.message || "Lỗi tool Jira từ RAI MCP").slice(0, 180),
+          };
+        }
+        tk.jiraStatus = normalizedStage;
+        if (!Array.isArray(tk.timelineEvents)) tk.timelineEvents = [];
+        tk.timelineEvents.push({
+          id: `jira-sync-${tk.id}-${Date.now()}`,
+          kind: "jira_sync",
+          title: `Jira ${tk.externalKey} -> ${normalizedStage}`,
+          detail: contextNote || `Đồng bộ qua RAI MCP (${transitionTool})`,
+          actor: "rai-mcp",
+          status: "ok",
+          tsMs: Date.now(),
+        });
+        return {
+          attempted: true,
+          ok: true,
+          statusLabel: normalizedStage,
+          detail: `Đã chuyển ${tk.externalKey} sang ${normalizedStage}.`,
+        };
+      } catch {
+        return {
+          attempted: true,
+          ok: false,
+          statusLabel: normalizedStage,
+          detail: "Không kết nối được tới máy chủ RAI MCP khi đồng bộ Jira.",
+        };
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
     // Optional background auto-sync scheduler (no-op unless JWT is configured on server)
     if (!store._jiraSyncTimerStarted) {
       store._jiraSyncTimerStarted = true;
@@ -4104,6 +4496,33 @@ export function createMockApiMiddleware(orca = null, backend = null) {
       if (!requireAuth(req, res, store)) return;
       const state = await performJiraSync();
       return sendJson(res, 200, state);
+    }
+
+    const jiraTicketSyncMatch = path.match(/^\/rai\/jira\/tickets\/([^/]+)\/sync-status$/);
+    if (jiraTicketSyncMatch && method === "POST") {
+      if (!requireAuth(req, res, store)) return;
+      const ticketId = decodeURIComponent(jiraTicketSyncMatch[1]);
+      const tk = (store.tickets || []).find((t) => t.id === ticketId || t.externalKey === ticketId);
+      if (!tk) {
+        return sendJson(res, 404, { detail: "Không tìm thấy ticket." });
+      }
+      const body = await readJsonBody(req);
+      const inferredStage =
+        body?.status ||
+        (tk.delivery?.prState === "merged" || tk.status === "done"
+          ? "Done"
+          : tk.delivery?.prNumber
+            ? "In Review"
+            : "In Progress");
+      const jiraSync = await syncTicketStatusToJira(
+        tk,
+        inferredStage,
+        typeof body?.note === "string" ? body.note : tk.delivery?.prUrl || "",
+      );
+      if (jiraSync.ok) {
+        broadcastSse("tickets:updated", { ticketId: tk.id, action: "jira_status_synced" });
+      }
+      return sendJson(res, 200, { ok: jiraSync.ok, jiraSync, ticket: tk });
     }
 
     if (path === "/company/gate-audit" && method === "GET") {
@@ -4620,6 +5039,561 @@ export function createMockApiMiddleware(orca = null, backend = null) {
       if (store.webhooks.length === before) return sendJson(res, 404, { detail: "Không tìm thấy webhook" });
       savePersistedWebhooks(store.webhooks);
       return sendJson(res, 200, { ok: true });
+    }
+
+    // ── GitLab Integration: status, server-side sync proxy & webhook receiver ──
+    const resolveGitLabProject = async (config, explicitProject, repoHint) => {
+      const explicit = String(explicitProject || "").trim();
+      if (explicit) return { project: explicit, baseUrl: config.baseUrl, source: "explicit" };
+      let repos = Array.isArray(store.orcaRepos) ? store.orcaRepos : [];
+      if (orca && typeof orca.listAllRepos === "function") {
+        try {
+          const live = await orca.listAllRepos();
+          if (Array.isArray(live) && live.length > 0) repos = live;
+        } catch {
+          /* fall back to store.orcaRepos */
+        }
+      }
+      let preferredHost = "";
+      try {
+        preferredHost = new URL(config.baseUrl).hostname;
+      } catch {
+        preferredHost = "";
+      }
+      const detected = resolveProjectFromRepos(repos, repoHint, preferredHost);
+      if (detected) {
+        const safeBaseUrl = resolveEffectiveGitLabBaseUrl(config, detected.baseUrl);
+        return {
+          project: detected.project,
+          baseUrl: safeBaseUrl,
+          source: "git_remote",
+          detectedRepo: detected.repoName,
+        };
+      }
+      if (config.defaultProject) {
+        return { project: config.defaultProject, baseUrl: config.baseUrl, source: "env" };
+      }
+      return { project: "", baseUrl: config.baseUrl, source: null };
+    };
+
+    if (path === "/integrations/gitlab/review-state" && method === "GET") {
+      const authUser = requireAuth(req, res, store);
+      if (!authUser) return;
+      const scope = sanitizeReviewScopeKey(url.searchParams.get("scope"));
+      if (!scope) {
+        return sendJson(res, 400, { detail: "Invalid review scope key." });
+      }
+      const mapKey = `${String(authUser.email || "user").toLowerCase()}::${scope}`;
+      const existing = store.reviewState?.[mapKey];
+      return sendJson(res, 200, {
+        scope,
+        viewedFiles: Array.isArray(existing?.viewedFiles) ? existing.viewedFiles : [],
+        drafts: Array.isArray(existing?.drafts) ? existing.drafts : [],
+        updatedAtMs: existing?.updatedAtMs ?? null,
+      });
+    }
+
+    if (path === "/integrations/gitlab/review-state" && method === "PUT") {
+      const authUser = requireAuth(req, res, store);
+      if (!authUser) return;
+      const body = await readJsonBody(req);
+      const scope = sanitizeReviewScopeKey(body?.scope);
+      if (!scope) {
+        return sendJson(res, 400, { detail: "Invalid review scope key." });
+      }
+      const mapKey = `${String(authUser.email || "user").toLowerCase()}::${scope}`;
+      const sanitized = sanitizeReviewStateEntry(body);
+      if (!store.reviewState || typeof store.reviewState !== "object") store.reviewState = {};
+      store.reviewState[mapKey] = sanitized;
+      savePersistedReviewState(store.reviewState);
+      return sendJson(res, 200, { scope, ...sanitized });
+    }
+
+    if (path === "/integrations/gitlab/status" && method === "GET") {
+      if (!requireAuth(req, res, store)) return;
+      const config = getGitLabConfig();
+      const repoHint = url.searchParams.get("repoPath") || "";
+      const resolved = await resolveGitLabProject(config, "", repoHint);
+      const statusPayload = publicGitLabStatus(config, store.gitlabEvents || []);
+      return sendJson(res, 200, {
+        ...statusPayload,
+        baseUrl: resolved.baseUrl || statusPayload.baseUrl,
+        defaultProject: statusPayload.defaultProject || (resolved.project || null),
+        projectSource: resolved.source,
+      });
+    }
+
+    const pushGitLabInboxEvent = (record) => {
+      if (!record || !record.title) return;
+      const existingList = Array.isArray(store.gitlabEvents) ? store.gitlabEvents : [];
+      if (record.dedupeKey && existingList.some((e) => e.dedupeKey === record.dedupeKey)) {
+        return;
+      }
+      store.gitlabEvents = [record, ...existingList].slice(0, 30);
+      savePersistedGitLabEvents(store.gitlabEvents);
+    };
+
+    if (path === "/integrations/gitlab/notifications" && method === "GET") {
+      if (!requireAuth(req, res, store)) return;
+      return sendJson(res, 200, {
+        ok: true,
+        notifications: (store.gitlabEvents || []).slice(0, 30),
+      });
+    }
+
+    if (path === "/integrations/gitlab/webhook" && method === "POST") {
+      const config = getGitLabConfig();
+      const tokenHeader = req.headers["x-gitlab-token"];
+      const check = verifyGitLabWebhookToken(
+        Array.isArray(tokenHeader) ? tokenHeader[0] : tokenHeader,
+        config._webhookSecret,
+      );
+      if (!check.ok) {
+        if (check.reason === "not_configured") {
+          return sendJson(res, 503, { detail: "GITLAB_WEBHOOK_SECRET chưa được cấu hình trên máy chủ." });
+        }
+        return sendJson(res, 401, { detail: "X-Gitlab-Token không hợp lệ hoặc bị thiếu." });
+      }
+      const eventHeaderRaw = req.headers["x-gitlab-event"];
+      const eventHeader = Array.isArray(eventHeaderRaw) ? eventHeaderRaw[0] : String(eventHeaderRaw || "");
+      const payload = await readJsonBody(req);
+      const normalized = normalizeGitLabWebhookEvent(eventHeader, payload);
+      if (!normalized) {
+        return sendJson(res, 200, { ok: true, ignored: true, reason: "unsupported_event" });
+      }
+      const knownIds = (store.tickets || []).map((t) => t.id);
+      const { matchedTicketIds, candidateKeys } = extractTicketKeys(knownIds, ...normalized.searchTexts);
+      const nowMs = Date.now();
+      for (const ticketId of matchedTicketIds) {
+        const tk = store.tickets.find((t) => t.id === ticketId);
+        if (!tk) continue;
+        tk.delivery = mergeDeliveryPatch(tk.delivery, normalized.patch, nowMs);
+        if (!Array.isArray(tk.timelineEvents)) tk.timelineEvents = [];
+        tk.timelineEvents.push({
+          id: `gitlab-${normalized.event}-${tk.id}-${nowMs}`,
+          kind: "gitlab",
+          title: normalized.title,
+          detail: normalized.patch.summary || normalized.event,
+          actor: "gitlab-webhook",
+          status: normalized.status,
+          tsMs: nowMs,
+        });
+        broadcastSse("tickets:updated", { ticketId, action: "gitlab_webhook" });
+      }
+      if (matchedTicketIds.length > 0) {
+        savePersistedDeliveries(store.tickets);
+      }
+      const record = {
+        id: `gl_${nowMs.toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        event: normalized.event,
+        title: normalized.title,
+        detail: normalized.patch.summary || normalized.event,
+        project: normalized.projectPath,
+        mrIid: normalized.patch.prNumber || null,
+        webUrl: normalized.patch.prUrl || normalized.patch.ciUrl || null,
+        matchedTicketIds,
+        candidateKeys: candidateKeys.slice(0, 5),
+        status: normalized.status,
+        tsMs: nowMs,
+      };
+      pushGitLabInboxEvent(record);
+      return sendJson(res, 200, {
+        ok: true,
+        event: normalized.event,
+        matchedTicketIds,
+      });
+    }
+
+    if (path === "/integrations/gitlab/sync" && method === "POST") {
+      if (!requireAuth(req, res, store)) return;
+      const config = getGitLabConfig();
+      const body = await readJsonBody(req);
+      const resolved = await resolveGitLabProject(config, body?.project, body?.repoPath);
+      const targetConfig = { ...config, baseUrl: resolved.baseUrl || config.baseUrl };
+      let syncResult;
+      try {
+        syncResult = await fetchGitLabProjectStatus(targetConfig, resolved.project || undefined);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        return sendJson(res, config._token ? 502 : 503, { detail: msg });
+      }
+      const knownIds = (store.tickets || []).map((t) => t.id);
+      const nowMs = Date.now();
+      const updatedTicketIds = new Set();
+
+      for (const mr of [...syncResult.mergeRequests].reverse()) {
+        const { matchedTicketIds } = extractTicketKeys(knownIds, mr.sourceBranch, mr.title);
+        for (const ticketId of matchedTicketIds) {
+          const tk = store.tickets.find((t) => t.id === ticketId);
+          if (!tk) continue;
+          tk.delivery = mergeDeliveryPatch(
+            tk.delivery,
+            {
+              branch: mr.sourceBranch || undefined,
+              prNumber: mr.iid || undefined,
+              prTitle: mr.title || undefined,
+              prUrl: mr.webUrl || undefined,
+              prState: mr.state || undefined,
+              summary: `MR !${mr.iid} (${mr.state}) — ${mr.title}`.slice(0, 300),
+            },
+            nowMs,
+          );
+          updatedTicketIds.add(ticketId);
+        }
+        if (mr.state === "opened" && (mr.hasConflicts || (mr.userNotesCount || 0) > 0)) {
+          pushGitLabInboxEvent({
+            id: `gl_mr_attn_${mr.iid}_${nowMs.toString(36)}`,
+            dedupeKey: `mr-attn:${syncResult.project}:${mr.iid}:${mr.userNotesCount || 0}:${mr.hasConflicts ? 1 : 0}`,
+            event: mr.hasConflicts ? "mr_conflict" : "mr_review_notes",
+            title: mr.hasConflicts
+              ? `MR !${mr.iid} có conflict cần xử lý`
+              : `MR !${mr.iid} có ${mr.userNotesCount} bình luận review`,
+            detail: mr.title,
+            project: syncResult.project,
+            mrIid: mr.iid,
+            branch: mr.sourceBranch || null,
+            webUrl: mr.webUrl || null,
+            matchedTicketIds,
+            status: mr.hasConflicts ? "failed" : "open",
+            tsMs: nowMs,
+          });
+        }
+      }
+
+      for (const pl of [...syncResult.pipelines].reverse()) {
+        const { matchedTicketIds } = extractTicketKeys(knownIds, pl.ref);
+        for (const ticketId of matchedTicketIds) {
+          const tk = store.tickets.find((t) => t.id === ticketId);
+          if (!tk) continue;
+          tk.delivery = mergeDeliveryPatch(
+            tk.delivery,
+            {
+              branch: pl.ref || undefined,
+              buildStatus: pl.status !== "unknown" ? pl.status : undefined,
+              testStatus: pl.status !== "unknown" ? pl.status : undefined,
+              ciUrl: pl.webUrl || undefined,
+              summary: `GitLab Pipeline #${pl.id}: ${pl.rawStatus}`.slice(0, 300),
+            },
+            nowMs,
+          );
+          updatedTicketIds.add(ticketId);
+        }
+        if (pl.status === "failed") {
+          pushGitLabInboxEvent({
+            id: `gl_pl_fail_${pl.id}_${nowMs.toString(36)}`,
+            dedupeKey: `pipeline-fail:${syncResult.project}:${pl.id}:${pl.rawStatus}`,
+            event: "pipeline_failed",
+            title: `CI Pipeline #${pl.id} thất bại (${pl.ref || "main"})`,
+            detail: `GitLab CI: ${pl.rawStatus}`,
+            project: syncResult.project,
+            mrIid: null,
+            branch: pl.ref || null,
+            webUrl: pl.webUrl || null,
+            matchedTicketIds,
+            status: "failed",
+            tsMs: nowMs,
+          });
+        }
+      }
+
+      if (updatedTicketIds.size > 0) {
+        savePersistedDeliveries(store.tickets);
+        for (const ticketId of updatedTicketIds) {
+          broadcastSse("tickets:updated", { ticketId, action: "gitlab_sync" });
+        }
+      }
+
+      return sendJson(res, 200, {
+        ok: true,
+        project: syncResult.project,
+        mergeRequests: syncResult.mergeRequests,
+        pipelines: syncResult.pipelines,
+        updatedTicketIds: Array.from(updatedTicketIds),
+      });
+    }
+
+    if (path === "/integrations/gitlab/user" && method === "GET") {
+      if (!requireAuth(req, res, store)) return;
+      const config = getGitLabConfig();
+      try {
+        return sendJson(res, 200, await fetchGitLabCurrentUser(config));
+      } catch (err) {
+        return sendJson(res, config._token ? 502 : 503, {
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    if (path === "/integrations/gitlab/mrs" && method === "GET") {
+      if (!requireAuth(req, res, store)) return;
+      const config = getGitLabConfig();
+      try {
+        const resolved = await resolveGitLabProject(
+          config,
+          url.searchParams.get("project") || undefined,
+          url.searchParams.get("repoPath") || undefined,
+        );
+        const targetConfig = { ...config, baseUrl: resolved.baseUrl || config.baseUrl };
+        const result = await fetchGitLabMergeRequests(targetConfig, resolved.project || undefined, {
+          state: url.searchParams.get("state") || "opened",
+          search: url.searchParams.get("search") || "",
+        });
+        return sendJson(res, 200, result);
+      } catch (err) {
+        return sendJson(res, config._token ? 502 : 503, {
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    if (path === "/integrations/gitlab/mrs" && method === "POST") {
+      if (!requireAuth(req, res, store)) return;
+      const config = getGitLabConfig();
+      const body = await readJsonBody(req);
+      try {
+        const resolved = await resolveGitLabProject(config, body?.project, body?.repoPath);
+        const targetConfig = { ...config, baseUrl: resolved.baseUrl || config.baseUrl };
+        const created = await createGitLabMr(targetConfig, resolved.project || undefined, body);
+        const nowMs = Date.now();
+        const knownIds = (store.tickets || []).map((t) => t.id);
+        const { matchedTicketIds } = extractTicketKeys(
+          knownIds,
+          body?.ticketId || "",
+          created.sourceBranch,
+          created.title,
+        );
+        let jiraSync = null;
+        for (const ticketId of matchedTicketIds) {
+          const tk = store.tickets.find((t) => t.id === ticketId);
+          if (!tk) continue;
+          tk.delivery = mergeDeliveryPatch(
+            tk.delivery,
+            {
+              branch: created.sourceBranch || undefined,
+              prNumber: created.iid || undefined,
+              prTitle: created.title || undefined,
+              prUrl: created.webUrl || undefined,
+              prState: created.state || "open",
+              summary: `MR !${created.iid} (${created.state}) — ${created.title}`.slice(0, 300),
+            },
+            nowMs,
+          );
+          if (!jiraSync && tk.externalKey) {
+            jiraSync = await syncTicketStatusToJira(
+              tk,
+              "In Review",
+              `MR !${created.iid} created: ${created.webUrl || created.title}`,
+            );
+          }
+          broadcastSse("tickets:updated", { ticketId, action: "gitlab_mr_created" });
+        }
+        if (matchedTicketIds.length > 0) savePersistedDeliveries(store.tickets);
+        pushGitLabInboxEvent({
+          id: `gl_mr_open_${created.iid}_${nowMs.toString(36)}`,
+          dedupeKey: `mr-created:${resolved.project || ""}:${created.iid}`,
+          event: "mr_created",
+          title: `Đã tạo MR !${created.iid}: ${created.title}`,
+          detail: `${created.sourceBranch} -> ${created.targetBranch}`,
+          project: resolved.project || "",
+          mrIid: created.iid,
+          branch: created.sourceBranch || null,
+          webUrl: created.webUrl || null,
+          matchedTicketIds,
+          status: "open",
+          tsMs: nowMs,
+        });
+        return sendJson(res, 201, {
+          ...created,
+          updatedTicketIds: matchedTicketIds,
+          ...(jiraSync ? { jiraSync } : {}),
+        });
+      } catch (err) {
+        return sendJson(res, config._token ? 502 : 503, {
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    const mrDetailMatch = path.match(/^\/integrations\/gitlab\/mrs\/(\d+)$/);
+    if (mrDetailMatch && method === "GET") {
+      if (!requireAuth(req, res, store)) return;
+      const config = getGitLabConfig();
+      try {
+        const resolved = await resolveGitLabProject(
+          config,
+          url.searchParams.get("project") || undefined,
+          url.searchParams.get("repoPath") || undefined,
+        );
+        const targetConfig = { ...config, baseUrl: resolved.baseUrl || config.baseUrl };
+        const detail = await fetchGitLabMergeRequestDetail(
+          targetConfig,
+          resolved.project || undefined,
+          mrDetailMatch[1],
+        );
+        return sendJson(res, 200, detail);
+      } catch (err) {
+        return sendJson(res, config._token ? 502 : 503, {
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    const mrCommentMatch = path.match(/^\/integrations\/gitlab\/mrs\/(\d+)\/comments$/);
+    if (mrCommentMatch && method === "POST") {
+      if (!requireAuth(req, res, store)) return;
+      const config = getGitLabConfig();
+      const body = await readJsonBody(req);
+      try {
+        const created = await postGitLabMrComment(config, body?.project, mrCommentMatch[1], body);
+        return sendJson(res, 201, created);
+      } catch (err) {
+        return sendJson(res, config._token ? 502 : 503, {
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    const mrReplyMatch = path.match(/^\/integrations\/gitlab\/mrs\/(\d+)\/discussions\/([a-zA-Z0-9_-]+)\/reply$/);
+    if (mrReplyMatch && method === "POST") {
+      if (!requireAuth(req, res, store)) return;
+      const config = getGitLabConfig();
+      const body = await readJsonBody(req);
+      try {
+        const result = await replyGitLabMrDiscussion(
+          config,
+          body?.project,
+          mrReplyMatch[1],
+          mrReplyMatch[2],
+          body?.body,
+        );
+        return sendJson(res, 201, result);
+      } catch (err) {
+        return sendJson(res, config._token ? 502 : 503, {
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    const mrResolveMatch = path.match(/^\/integrations\/gitlab\/mrs\/(\d+)\/discussions\/([a-zA-Z0-9_-]+)\/resolve$/);
+    if (mrResolveMatch && method === "POST") {
+      if (!requireAuth(req, res, store)) return;
+      const config = getGitLabConfig();
+      const body = await readJsonBody(req);
+      try {
+        const result = await resolveGitLabMrDiscussion(
+          config,
+          body?.project,
+          mrResolveMatch[1],
+          mrResolveMatch[2],
+          body?.resolved,
+        );
+        return sendJson(res, 200, result);
+      } catch (err) {
+        return sendJson(res, config._token ? 502 : 503, {
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    const mrApproveMatch = path.match(/^\/integrations\/gitlab\/mrs\/(\d+)\/approve$/);
+    if (mrApproveMatch && method === "POST") {
+      if (!requireAuth(req, res, store)) return;
+      const config = getGitLabConfig();
+      const body = await readJsonBody(req);
+      try {
+        const result = await setGitLabMrApproval(
+          config,
+          body?.project,
+          mrApproveMatch[1],
+          body?.approved !== false,
+        );
+        return sendJson(res, 200, result);
+      } catch (err) {
+        return sendJson(res, config._token ? 502 : 503, {
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    const mrMergeMatch = path.match(/^\/integrations\/gitlab\/mrs\/(\d+)\/merge$/);
+    if (mrMergeMatch && method === "POST") {
+      if (!requireAuth(req, res, store)) return;
+      const config = getGitLabConfig();
+      const body = await readJsonBody(req);
+      try {
+        const result = await mergeGitLabMr(config, body?.project, mrMergeMatch[1], {
+          squash: Boolean(body?.squash),
+          removeSourceBranch: Boolean(body?.removeSourceBranch),
+        });
+        const mergedIid = Number.parseInt(mrMergeMatch[1], 10);
+        const nowMs = Date.now();
+        const updatedTicketIds = [];
+        let jiraSync = null;
+        for (const tk of store.tickets || []) {
+          const matchesId = body?.ticketId && tk.id === body.ticketId;
+          const matchesPr = Number.isInteger(mergedIid) && tk.delivery?.prNumber === mergedIid;
+          const matchesBranch = body?.sourceBranch && tk.delivery?.branch === body.sourceBranch;
+          if (!matchesId && !matchesPr && !matchesBranch) continue;
+          tk.delivery = mergeDeliveryPatch(
+            tk.delivery,
+            {
+              prNumber: Number.isInteger(mergedIid) ? mergedIid : undefined,
+              prUrl: result.webUrl || undefined,
+              prState: "merged",
+              summary: `MR !${mergedIid} (merged)`.slice(0, 300),
+            },
+            nowMs,
+          );
+          if (!jiraSync && tk.externalKey) {
+            jiraSync = await syncTicketStatusToJira(
+              tk,
+              "Done",
+              `Merged MR !${mergedIid}: ${result.webUrl || ""}`,
+            );
+          }
+          updatedTicketIds.push(tk.id);
+          broadcastSse("tickets:updated", { ticketId: tk.id, action: "gitlab_mr_merged" });
+        }
+        if (updatedTicketIds.length > 0) savePersistedDeliveries(store.tickets);
+        pushGitLabInboxEvent({
+          id: `gl_mr_merged_${mergedIid}_${nowMs.toString(36)}`,
+          dedupeKey: `mr-merged:${body?.project || ""}:${mergedIid}`,
+          event: "mr_merged",
+          title: `Đã merge MR !${mergedIid}`,
+          detail: result.webUrl || `MR !${mergedIid} đã hoàn tất merge`,
+          project: body?.project || "",
+          mrIid: Number.isInteger(mergedIid) ? mergedIid : null,
+          branch: body?.sourceBranch || null,
+          webUrl: result.webUrl || null,
+          matchedTicketIds: updatedTicketIds,
+          status: "merged",
+          tsMs: nowMs,
+        });
+        return sendJson(res, 200, {
+          ...result,
+          updatedTicketIds,
+          ...(jiraSync ? { jiraSync } : {}),
+        });
+      } catch (err) {
+        return sendJson(res, config._token ? 502 : 503, {
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    const jobRetryMatch = path.match(/^\/integrations\/gitlab\/jobs\/(\d+)\/retry$/);
+    if (jobRetryMatch && method === "POST") {
+      if (!requireAuth(req, res, store)) return;
+      const config = getGitLabConfig();
+      const body = await readJsonBody(req);
+      try {
+        const result = await retryGitLabPipelineJob(config, body?.project, jobRetryMatch[1]);
+        return sendJson(res, 200, result);
+      } catch (err) {
+        return sendJson(res, config._token ? 502 : 503, {
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
     }
 
     return sendJson(res, 404, { detail: `unhandled mock route ${method} ${path}` });

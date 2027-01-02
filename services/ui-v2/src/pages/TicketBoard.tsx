@@ -5,6 +5,8 @@ import { BotWorkloadPanel } from "@/components/company/BotWorkloadPanel";
 import { DagNodeGraphModal } from "@/components/company/DagNodeGraphModal";
 import { PhaseDiffModal } from "@/components/company/PhaseDiffModal";
 import { TaskProgressBar, computePhaseProgress } from "@/components/company/TaskProgressBar";
+import { TicketDeliveryModal } from "@/components/company/TicketDeliveryModal";
+import { classifyMrTriageBucket, sanitizeSafeHttpUrl } from "@/lib/diffReview";
 import {
   BOT_DOMAINS_EVENT,
   detectBotDomains,
@@ -27,11 +29,16 @@ import {
   forceDispatchTask,
   retryTask,
   retryTicket,
+  syncTicketJiraStatus,
   triggerPeerReview,
+  updateTicketDelivery,
   type BoardStatus,
   type PeerReviewResult,
   type PhaseRevision,
   type TicketBoardRow,
+  type TicketCheckStatus,
+  type TicketDeliveryInfo,
+  type TicketPrState,
   type TicketTimelinePayload,
   type WatchFinding,
 } from "@/lib/session";
@@ -108,6 +115,30 @@ const msgs = defineMessages({
   peerReviewScore: { id: "shell.board.peer-review-score", defaultMessage: "Điểm: {score}/100", description: "Điểm chất lượng peer review" },
   peerReviewPassed: { id: "shell.board.peer-review-passed", defaultMessage: "Đạt chuẩn", description: "Nhãn peer review đạt" },
   peerReviewNeedsRevision: { id: "shell.board.peer-review-needs-revision", defaultMessage: "Cần sửa", description: "Nhãn peer review cần chỉnh sửa" },
+  healthAll: { id: "shell.board.health.all", defaultMessage: "Mọi CI/PR", description: "Lọc tất cả trạng thái CI và PR" },
+  healthCiFailing: { id: "shell.board.health.ci-failing", defaultMessage: "CI lỗi", description: "Lọc ticket có build hoặc test lỗi" },
+  healthPrOpen: { id: "shell.board.health.pr-open", defaultMessage: "PR đang mở", description: "Lọc ticket có PR đang mở hoặc nháp" },
+  healthReadyMerge: { id: "shell.board.health.ready-merge", defaultMessage: "Sẵn sàng Merge", description: "Lọc ticket có MR mở và CI đạt" },
+  reviewDiffBtn: { id: "shell.board.review-diff-btn", defaultMessage: "Review Diff →", description: "Nút mở trực tiếp tab Diff trong Desk OS" },
+  editDeliveryBtn: { id: "shell.board.edit-delivery-btn", defaultMessage: "Gắn PR / Cập nhật CI", description: "Nút mở modal cập nhật thông tin PR và CI" },
+  deliverySavedToast: { id: "shell.board.delivery-saved", defaultMessage: "Đã cập nhật trạng thái PR/MR & CI cho {id}.", description: "Thông báo đã lưu trạng thái PR/CI" },
+  deliveryPrLabel: { id: "shell.board.delivery.pr-label", defaultMessage: "PR #{n}", description: "Nhãn ngắn số PR" },
+  deliveryBuildLabel: { id: "shell.board.delivery.build-label", defaultMessage: "Build: {state}", description: "Nhãn ngắn trạng thái build" },
+  deliveryTestLabel: { id: "shell.board.delivery.test-label", defaultMessage: "Test: {state}", description: "Nhãn ngắn trạng thái test" },
+  deliveryTestCountLabel: { id: "shell.board.delivery.test-count-label", defaultMessage: "Test: {passed}/{total} ({state})", description: "Nhãn ngắn số lượng và trạng thái test" },
+  deliveryCiLink: { id: "shell.board.delivery.ci-link", defaultMessage: "CI Log ↗", description: "Liên kết mở CI log" },
+  deliveryNoInfo: { id: "shell.board.delivery.no-info", defaultMessage: "Chưa gắn PR / CI", description: "Trạng thái chưa có thông tin PR hoặc CI" },
+  checkUnknownShort: { id: "shell.board.delivery.check-unknown-short", defaultMessage: "chưa rõ", description: "Trạng thái CI chưa rõ viết thường" },
+  checkPendingShort: { id: "shell.board.delivery.check-pending-short", defaultMessage: "đang chạy", description: "Trạng thái CI đang chạy viết thường" },
+  checkPassingShort: { id: "shell.board.delivery.check-passing-short", defaultMessage: "đạt", description: "Trạng thái CI đạt viết thường" },
+  checkFailingShort: { id: "shell.board.delivery.check-failing-short", defaultMessage: "lỗi", description: "Trạng thái CI lỗi viết thường" },
+  prDraftShort: { id: "shell.board.delivery.pr-draft-short", defaultMessage: "nháp", description: "Trạng thái PR draft" },
+  prOpenShort: { id: "shell.board.delivery.pr-open-short", defaultMessage: "mở", description: "Trạng thái PR open" },
+  prMergedShort: { id: "shell.board.delivery.pr-merged-short", defaultMessage: "đã gộp", description: "Trạng thái PR merged" },
+  prClosedShort: { id: "shell.board.delivery.pr-closed-short", defaultMessage: "đã đóng", description: "Trạng thái PR closed" },
+  jiraSyncBtn: { id: "shell.board.jira-sync-btn", defaultMessage: "Đồng bộ Jira", description: "Nút đồng bộ trạng thái ticket sang Jira" },
+  jiraSyncedToast: { id: "shell.board.jira-synced-toast", defaultMessage: "Đã cập nhật trạng thái Jira ({status})", description: "Thông báo cập nhật Jira thành công" },
+  jiraSyncErrToast: { id: "shell.board.jira-sync-err", defaultMessage: "Lỗi đồng bộ Jira: {err}", description: "Thông báo lỗi đồng bộ Jira" },
 });
 
 const PHASE_ORDER_KEY = "agentos.ticket_phase_order.v1";
@@ -187,6 +218,44 @@ function statusDotClass(status: string): string {
   return "bg-cyan-400";
 }
 
+function checkStatusColorClass(status?: TicketCheckStatus): string {
+  if (status === "passing") return "text-[#6ee7b7]";
+  if (status === "failing") return "text-hud-red";
+  if (status === "pending") return "text-hud-amber";
+  return "text-white/55";
+}
+
+function checkStatusText(status?: TicketCheckStatus): string {
+  if (status === "passing") return t(msgs.checkPassingShort);
+  if (status === "failing") return t(msgs.checkFailingShort);
+  if (status === "pending") return t(msgs.checkPendingShort);
+  return t(msgs.checkUnknownShort);
+}
+
+function prStateColorClass(state?: TicketPrState | null): string {
+  if (state === "merged") return "text-[#c4b5fd]";
+  if (state === "open") return "text-hud-cyan";
+  if (state === "draft") return "text-hud-amber";
+  if (state === "closed") return "text-white/55";
+  return "text-white/55";
+}
+
+function prStateText(state?: TicketPrState | null): string {
+  if (state === "merged") return t(msgs.prMergedShort);
+  if (state === "open") return t(msgs.prOpenShort);
+  if (state === "draft") return t(msgs.prDraftShort);
+  if (state === "closed") return t(msgs.prClosedShort);
+  return "";
+}
+
+function isCiFailing(delivery?: TicketDeliveryInfo | null): boolean {
+  return delivery?.buildStatus === "failing" || delivery?.testStatus === "failing";
+}
+
+function isPrOpen(delivery?: TicketDeliveryInfo | null): boolean {
+  return delivery?.prState === "open" || delivery?.prState === "draft";
+}
+
 export function TicketBoard({
   orgId,
   bots = [],
@@ -195,6 +264,7 @@ export function TicketBoard({
   initialTicketId,
   onCreateTicket,
   onOpenBotChat,
+  onOpenDiffReview,
   onOpenSimulation,
   onOpenOnboarding,
 }: {
@@ -205,10 +275,19 @@ export function TicketBoard({
   initialTicketId?: string | null;
   onCreateTicket?: () => void;
   onOpenBotChat?: (botId: string, opts?: { focusTaskId?: string }) => void;
+  onOpenDiffReview?: (ticket: {
+    id: string;
+    title: string;
+    botId?: string | null;
+    branch?: string | null;
+    repo?: string | null;
+    prUrl?: string | null;
+  }) => void;
   onOpenSimulation?: () => void;
   onOpenOnboarding?: () => void;
 }) {
   const [statusFilter, setStatusFilter] = useState<BoardStatus>("all");
+  const [healthFilter, setHealthFilter] = useState<"all" | "ci_failing" | "pr_open" | "ready_merge">("all");
   const [routeFilter, setRouteFilter] = useState<string>("all");
   const [botFilter, setBotFilter] = useState<string>("all");
   const [domainFilter, setDomainFilter] = useState<TechDomain | "all">("all");
@@ -217,6 +296,8 @@ export function TicketBoard({
   );
   const [fetchedTasks, setFetchedTasks] = useState<BotTask[]>([]);
   const [workloadOpen, setWorkloadOpen] = useState(false);
+  const [deliveryModalOpen, setDeliveryModalOpen] = useState(false);
+  const [jiraSyncing, setJiraSyncing] = useState(false);
   const [query, setQuery] = useState("");
   const [rows, setRows] = useState<TicketBoardRow[]>([]);
   const [listLoading, setListLoading] = useState(false);
@@ -255,15 +336,41 @@ export function TicketBoard({
 
   const liveTasks = companyTasks ?? fetchedTasks;
   const botById = useMemo(() => new Map(bots.map((b) => [b.id, b])), [bots]);
+  const mrTriageCounts = useMemo(() => {
+    let needsFix = 0;
+    let openCount = 0;
+    let readyMerge = 0;
+    for (const r of rows) {
+      if (isCiFailing(r.delivery)) needsFix += 1;
+      if (isPrOpen(r.delivery)) openCount += 1;
+      const bucket = classifyMrTriageBucket({
+        prState: r.delivery?.prState,
+        buildStatus: r.delivery?.buildStatus,
+        testStatus: r.delivery?.testStatus,
+      });
+      if (bucket === "ready_merge") readyMerge += 1;
+    }
+    return { needsFix, openCount, readyMerge };
+  }, [rows]);
   const filteredRows = useMemo(() => {
-    if (domainFilter === "all") return rows;
     return rows.filter((r) => {
+      if (healthFilter === "ci_failing" && !isCiFailing(r.delivery)) return false;
+      if (healthFilter === "pr_open" && !isPrOpen(r.delivery)) return false;
+      if (healthFilter === "ready_merge") {
+        const bucket = classifyMrTriageBucket({
+          prState: r.delivery?.prState,
+          buildStatus: r.delivery?.buildStatus,
+          testStatus: r.delivery?.testStatus,
+        });
+        if (bucket !== "ready_merge") return false;
+      }
+      if (domainFilter === "all") return true;
       const textDomains = detectDomainsFromText(`${r.title} ${r.route} ${r.currentPhase}`);
       if (textDomains.includes(domainFilter)) return true;
       const assignedBot = r.botId ? botById.get(r.botId) : undefined;
       return assignedBot ? detectBotDomains(assignedBot, domainOverrides).includes(domainFilter) : false;
     });
-  }, [botById, domainFilter, domainOverrides, rows]);
+  }, [botById, domainFilter, domainOverrides, healthFilter, rows]);
 
   const orderedPhases = useMemo(() => {
     if (!timeline) return [];
@@ -422,6 +529,33 @@ export function TicketBoard({
     }
   }, [loadBoard, loadTimeline, note, selectedId, timeline]);
 
+  const handleSyncTicketJira = useCallback(async () => {
+    if (!timeline?.ticket?.id || jiraSyncing) return;
+    setJiraSyncing(true);
+    setGateMsg(null);
+    try {
+      const outcome = await syncTicketJiraStatus(timeline.ticket.id);
+      if (outcome.ok && outcome.jiraSync?.ok) {
+        setGateMsg({
+          kind: "ok",
+          text: t(msgs.jiraSyncedToast, { status: outcome.jiraSync.statusLabel || "In Review" }),
+        });
+      } else {
+        setGateMsg({
+          kind: "err",
+          text: t(msgs.jiraSyncErrToast, { err: outcome.jiraSync?.detail || "Failed to sync Jira" }),
+        });
+      }
+    } catch (e) {
+      setGateMsg({
+        kind: "err",
+        text: t(msgs.jiraSyncErrToast, { err: e instanceof Error ? e.message : String(e) }),
+      });
+    } finally {
+      setJiraSyncing(false);
+    }
+  }, [jiraSyncing, timeline]);
+
   const handleExportAuditPdf = useCallback(async () => {
     if (exportingAudit) return;
     setExportingAudit(true);
@@ -502,7 +636,7 @@ export function TicketBoard({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (dagOpen || workloadOpen) return;
+      if (dagOpen || workloadOpen || deliveryModalOpen) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName ?? "";
@@ -553,7 +687,7 @@ export function TicketBoard({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [busyAction, dagOpen, filteredRows, handleDecision, selectedId, timeline, workloadOpen]);
+  }, [busyAction, dagOpen, deliveryModalOpen, filteredRows, handleDecision, selectedId, timeline, workloadOpen]);
 
   if (!orgId) {
     return (
@@ -633,6 +767,34 @@ export function TicketBoard({
               data-testid={`board-filter-${opt.key}`}
             >
               {t(msgs[opt.label])}
+            </button>
+          );
+        })}
+        <span className="h-4 w-px bg-white/10" aria-hidden />
+        {([
+          { key: "all", label: "healthAll", count: null },
+          { key: "ci_failing", label: "healthCiFailing", count: mrTriageCounts.needsFix },
+          { key: "pr_open", label: "healthPrOpen", count: mrTriageCounts.openCount },
+          { key: "ready_merge", label: "healthReadyMerge", count: mrTriageCounts.readyMerge },
+        ] as const).map((h) => {
+          const active = healthFilter === h.key;
+          return (
+            <button
+              key={h.key}
+              type="button"
+              onClick={() => setHealthFilter(h.key)}
+              className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                active
+                  ? h.key === "ci_failing"
+                    ? "border-hud-red/45 bg-hud-red/15 text-[#fecdd3]"
+                    : h.key === "ready_merge"
+                      ? "border-[#34d399]/45 bg-[#10b981]/20 text-[#d1fae5]"
+                      : "border-hud-cyan/45 bg-hud-cyan/15 text-white"
+                  : "border-white/[0.08] bg-[#0b1222]/80 text-white/75 hover:border-white/20 hover:text-white"
+              }`}
+              data-testid={`board-health-filter-${h.key}`}
+            >
+              {h.count !== null && h.count > 0 ? `${t(msgs[h.label])} (${h.count})` : t(msgs[h.label])}
             </button>
           );
         })}
@@ -925,6 +1087,41 @@ export function TicketBoard({
                         {r.raiStatus === "fallback" && <span className="text-amber-300">{t(msgs.raiFallback)}</span>}
                         {r.raiStatus === "escalated" && <span className="text-rose-300">{t(msgs.raiEscalated)}</span>}
                       </div>
+                      {r.delivery && (r.delivery.prNumber || r.delivery.buildStatus !== "unknown" || r.delivery.testStatus !== "unknown") && (
+                        <div
+                          className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono tabular-nums"
+                          data-testid={`ticket-delivery-row-${r.id}`}
+                        >
+                          {r.delivery.prNumber && (
+                            <span className={prStateColorClass(r.delivery.prState)}>
+                              {t(msgs.deliveryPrLabel, { n: r.delivery.prNumber })}
+                              {r.delivery.prState ? ` (${prStateText(r.delivery.prState)})` : ""}
+                            </span>
+                          )}
+                          {r.delivery.prNumber && (r.delivery.buildStatus !== "unknown" || r.delivery.testStatus !== "unknown") && (
+                            <span className="text-white/30" aria-hidden>·</span>
+                          )}
+                          {r.delivery.buildStatus !== "unknown" && (
+                            <span className={checkStatusColorClass(r.delivery.buildStatus)}>
+                              {t(msgs.deliveryBuildLabel, { state: checkStatusText(r.delivery.buildStatus) })}
+                            </span>
+                          )}
+                          {r.delivery.buildStatus !== "unknown" && r.delivery.testStatus !== "unknown" && (
+                            <span className="text-white/30" aria-hidden>·</span>
+                          )}
+                          {r.delivery.testStatus !== "unknown" && (
+                            <span className={checkStatusColorClass(r.delivery.testStatus)}>
+                              {r.delivery.testsPassed !== null && r.delivery.testsTotal !== null
+                                ? t(msgs.deliveryTestCountLabel, {
+                                    passed: r.delivery.testsPassed,
+                                    total: r.delivery.testsTotal,
+                                    state: checkStatusText(r.delivery.testStatus),
+                                  })
+                                : t(msgs.deliveryTestLabel, { state: checkStatusText(r.delivery.testStatus) })}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </button>
                   </li>
                 );
@@ -995,11 +1192,30 @@ export function TicketBoard({
                       />
                     ) : null;
                   })()}
+                  {onOpenDiffReview && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenDiffReview({
+                          id: timeline.ticket.id,
+                          title: timeline.ticket.title,
+                          botId: timeline.ticket.bot_id ?? null,
+                          branch: timeline.ticket.delivery?.branch ?? null,
+                          repo: timeline.ticket.repos?.[0] ?? null,
+                          prUrl: timeline.ticket.delivery?.prUrl ?? null,
+                        })
+                      }
+                      className="bbgo-task-mini-btn is-accent"
+                      data-testid="ticket-review-diff-btn"
+                    >
+                      {t(msgs.reviewDiffBtn)}
+                    </button>
+                  )}
                   {timeline.ticket.bot_id && onOpenBotChat && (
                     <button
                       type="button"
                       onClick={() => onOpenBotChat(timeline.ticket.bot_id!)}
-                      className="bbgo-task-mini-btn is-accent"
+                      className="bbgo-task-mini-btn"
                       data-testid="ticket-open-bot-chat"
                     >
                       {t(msgs.openBotChat)}
@@ -1008,6 +1224,115 @@ export function TicketBoard({
                   <span className="text-xs bbgo-muted">{timeline.ticket.created_by}</span>
                 </div>
               </header>
+
+              {/* PR/MR & CI/CD Delivery Strip (zero-pill metadata) */}
+              {(() => {
+                const d = timeline.ticket.delivery ?? null;
+                const safePrUrl = d?.prUrl ? sanitizeSafeHttpUrl(d.prUrl) : null;
+                const safeCiUrl = d?.ciUrl ? sanitizeSafeHttpUrl(d.ciUrl) : null;
+                const hasDelivery = Boolean(
+                  d && (d.branch || d.prNumber || d.buildStatus !== "unknown" || d.testStatus !== "unknown" || d.summary),
+                );
+                return (
+                  <div
+                    className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] pb-3 text-xs"
+                    data-testid="ticket-delivery-strip"
+                  >
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono tabular-nums">
+                      {hasDelivery && d ? (
+                        <>
+                          {d.branch && <span className="text-white/80">{d.branch}</span>}
+                          {d.branch && (d.prNumber || d.buildStatus !== "unknown" || d.testStatus !== "unknown") && (
+                            <span className="text-white/30" aria-hidden>·</span>
+                          )}
+                          {d.prNumber ? (
+                            safePrUrl ? (
+                              <a
+                                href={safePrUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className={`underline decoration-white/20 underline-offset-2 hover:text-white ${prStateColorClass(d.prState)}`}
+                                data-testid="ticket-delivery-pr-link"
+                              >
+                                {t(msgs.deliveryPrLabel, { n: d.prNumber })}
+                                {d.prState ? ` (${prStateText(d.prState)})` : ""}
+                              </a>
+                            ) : (
+                              <span className={prStateColorClass(d.prState)}>
+                                {t(msgs.deliveryPrLabel, { n: d.prNumber })}
+                                {d.prState ? ` (${prStateText(d.prState)})` : ""}
+                              </span>
+                            )
+                          ) : null}
+                          {d.prNumber && (d.buildStatus !== "unknown" || d.testStatus !== "unknown") && (
+                            <span className="text-white/30" aria-hidden>·</span>
+                          )}
+                          {d.buildStatus !== "unknown" && (
+                            <span className={checkStatusColorClass(d.buildStatus)}>
+                              {t(msgs.deliveryBuildLabel, { state: checkStatusText(d.buildStatus) })}
+                            </span>
+                          )}
+                          {d.buildStatus !== "unknown" && d.testStatus !== "unknown" && (
+                            <span className="text-white/30" aria-hidden>·</span>
+                          )}
+                          {d.testStatus !== "unknown" && (
+                            <span className={checkStatusColorClass(d.testStatus)}>
+                              {d.testsPassed !== null && d.testsTotal !== null
+                                ? t(msgs.deliveryTestCountLabel, {
+                                    passed: d.testsPassed,
+                                    total: d.testsTotal,
+                                    state: checkStatusText(d.testStatus),
+                                  })
+                                : t(msgs.deliveryTestLabel, { state: checkStatusText(d.testStatus) })}
+                            </span>
+                          )}
+                          {safeCiUrl && (
+                            <>
+                              <span className="text-white/30" aria-hidden>·</span>
+                              <a
+                                href={safeCiUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-hud-cyan underline decoration-hud-cyan/35 underline-offset-2 hover:text-white"
+                              >
+                                {t(msgs.deliveryCiLink)}
+                              </a>
+                            </>
+                          )}
+                          {d.summary && (
+                            <span className="w-full font-sans text-[11px] text-white/60">
+                              {d.summary}
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="font-sans text-white/45">{t(msgs.deliveryNoInfo)}</span>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {(timeline.ticket as unknown as { externalKey?: string })?.externalKey && (
+                        <button
+                          type="button"
+                          disabled={jiraSyncing}
+                          onClick={() => void handleSyncTicketJira()}
+                          className="bbgo-task-mini-btn shrink-0"
+                          data-testid="ticket-sync-jira-btn"
+                        >
+                          {jiraSyncing ? "…" : t(msgs.jiraSyncBtn)}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setDeliveryModalOpen(true)}
+                        className="bbgo-task-mini-btn shrink-0"
+                        data-testid="ticket-edit-delivery-btn"
+                      >
+                        {t(msgs.editDeliveryBtn)}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {findings.filter((f) => f.ticketId === timeline.ticket.id).map((f, idx) => (
                 <div key={idx} className="rounded-lg border border-rose-400/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-200" role="alert">
@@ -1561,6 +1886,19 @@ export function TicketBoard({
         onClose={() => setWorkloadOpen(false)}
         bots={bots}
         companyTasks={liveTasks}
+      />
+
+      <TicketDeliveryModal
+        open={deliveryModalOpen}
+        ticketId={timeline?.ticket.id ?? ""}
+        initial={timeline?.ticket.delivery ?? null}
+        onClose={() => setDeliveryModalOpen(false)}
+        onSave={async (patch) => {
+          if (!selectedId) return;
+          await updateTicketDelivery(selectedId, patch);
+          setGateMsg({ kind: "ok", text: t(msgs.deliverySavedToast, { id: selectedId }) });
+          await Promise.all([loadTimeline(selectedId), loadBoard()]);
+        }}
       />
     </div>
   );

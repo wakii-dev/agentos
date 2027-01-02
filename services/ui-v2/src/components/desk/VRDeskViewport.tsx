@@ -138,7 +138,14 @@ export interface VRDeskViewportProps {
   onJumpMap: (botId: string) => void;
   onOpenSelfHeal: () => void;
   onOpenDeskSettings?: () => void;
+  onOpenQuickMrReview?: (mrRef?: string) => void;
   onNavigateView?: (view: "map" | "office" | "desk" | "tickets" | "settings" | "analytics") => void;
+  incomingOpenRequest?: {
+    panel: Omit<TaskChatPanelItem, "minimized" | "lastActiveAt">;
+    prefill?: string;
+    autoOpenWorkbench?: boolean;
+    version: number;
+  } | null;
 }
 
 export function VRDeskViewport({
@@ -164,7 +171,9 @@ export function VRDeskViewport({
   onJumpBot,
   onOpenSelfHeal,
   onOpenDeskSettings,
+  onOpenQuickMrReview,
   onNavigateView,
+  incomingOpenRequest = null,
 }: VRDeskViewportProps) {
   useLocale();
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -282,8 +291,21 @@ export function VRDeskViewport({
   const [externalOpenRequest, setExternalOpenRequest] = useState<{
     panel: Omit<TaskChatPanelItem, "minimized" | "lastActiveAt">;
     prefill?: string;
+    autoOpenWorkbench?: boolean;
     version: number;
   } | null>(null);
+  const lastIncomingVersionRef = useRef(0);
+  useEffect(() => {
+    if (!incomingOpenRequest || incomingOpenRequest.version <= 0) return;
+    if (incomingOpenRequest.version === lastIncomingVersionRef.current) return;
+    lastIncomingVersionRef.current = incomingOpenRequest.version;
+    setExternalOpenRequest((prev) => ({
+      panel: incomingOpenRequest.panel,
+      prefill: incomingOpenRequest.prefill,
+      autoOpenWorkbench: incomingOpenRequest.autoOpenWorkbench,
+      version: (prev?.version ?? 0) + 1,
+    }));
+  }, [incomingOpenRequest]);
   const [breakAlertDue, setBreakAlertDue] = useState(false);
   const [, setWorkMinutesElapsed] = useState(0);
   const [toast, setToast] = useState<{
@@ -1114,6 +1136,16 @@ export function VRDeskViewport({
           showToast(t(deskOsMsgs.toastPomoStarted));
         },
       },
+      ...(onOpenQuickMrReview
+        ? [
+            {
+              id: "act-quick-mr",
+              group: t(deskOsMsgs.actGroupOps),
+              title: t(deskOsMsgs.actQuickMr),
+              run: () => onOpenQuickMrReview(),
+            },
+          ]
+        : []),
       {
         id: "act-selfheal",
         group: t(deskOsMsgs.actGroupSys),
@@ -1155,7 +1187,7 @@ export function VRDeskViewport({
           ]
         : []),
     ],
-    [bulkLauncherOpen, onNavigateView, onOpenSelfHeal, openUnifiedWidgetPicker, queuedCount, showToast],
+    [bulkLauncherOpen, onNavigateView, onOpenQuickMrReview, onOpenSelfHeal, openUnifiedWidgetPicker, queuedCount, showToast],
   );
 
   const displayUserName = userPrefs.displayName.trim() || me.email?.split("@")[0] || "User";

@@ -44,6 +44,7 @@ vi.mock("@/lib/session", () => ({
   sendChatStream: vi.fn().mockResolvedValue({ ok: true, mode: "orca" }),
   hydrateWorkspace: vi.fn().mockResolvedValue({ ok: true }),
   fetchGateAudit: vi.fn().mockResolvedValue({ decisions: [], pendingCount: 0 }),
+  fetchGitLabNotifications: vi.fn().mockResolvedValue({ ok: true, notifications: [] }),
 }));
 
 vi.mock("@/lib/useCompanySnapshot", () => ({

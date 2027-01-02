@@ -8,6 +8,7 @@ import { OrgAdmin } from "@/components/company/OrgAdmin";
 import { PairHostPanel } from "@/components/company/PairHostPanel";
 import { RaiSettingsPanel } from "@/components/company/RaiSettingsPanel";
 import { WebhookSettingsPanel } from "@/components/company/WebhookSettingsPanel";
+import { GitLabSettingsPanel } from "@/components/company/GitLabSettingsPanel";
 import { DeskSettingsPanel } from "@/components/company/DeskSettingsPanel";
 import type { BotBubble } from "@/lib/companyTypes";
 import type { DeskLayoutPreset, DeskState } from "@/lib/devDesk";
@@ -33,6 +34,7 @@ const msgs = defineMessages({
   navRai: { id: "shell.settings.nav.rai", defaultMessage: "RAI MCP", description: "Nav: cấu hình lớp nối RAI MCP" },
   navPair: { id: "shell.settings.nav.pair", defaultMessage: "Pair Host", description: "Nav: ghép nối máy Orca từ xa" },
   navWebhook: { id: "shell.settings.nav.webhooks", defaultMessage: "Webhooks", description: "Nav: tích hợp webhooks & CI/CD" },
+  navGitlab: { id: "shell.settings.nav.gitlab", defaultMessage: "GitLab", description: "Nav: tích hợp GitLab MR & CI/CD" },
   navDesk: { id: "shell.settings.nav.desk", defaultMessage: "Bàn làm việc", description: "Nav: cấu hình Bàn làm việc Dev" },
   orcaReposTitle: { id: "shell.settings.orca-repos", defaultMessage: "Repos orca đang có", description: "Checkout git orca hiện tại" },
   languageTitle: { id: "shell.settings.language", defaultMessage: "Ngôn ngữ giao diện", description: "Cài đặt ngôn ngữ hiển thị runtime" },
@@ -53,7 +55,7 @@ const msgs = defineMessages({
 
 const ACCENT_KEYS: AccentPreset[] = ["cyan", "emerald", "violet", "amber", "rose"];
 
-type Section = "orgs" | "desk" | "rai" | "pair" | "profile" | "users" | "bots" | "repos" | "webhook";
+type Section = "orgs" | "desk" | "rai" | "pair" | "profile" | "users" | "bots" | "repos" | "webhook" | "gitlab";
 
 /** Trang Cài đặt (redesign 22/12): sidebar chọn mục + 1 panel hiển thị —
  * hết cảnh cuộn dọc qua OrgAdmin/User/Bots/Repos chồng nhau. Admin-only mục
@@ -133,6 +135,7 @@ export function Settings({
     { key: "pair", label: t(msgs.navPair) },
     { key: "profile", label: t(msgs.profile) },
     { key: "webhook" as Section, label: t(msgs.navWebhook) },
+    { key: "gitlab" as Section, label: t(msgs.navGitlab) },
     ...(isAdmin ? [
       { key: "users" as Section, label: t(msgs.userMgmt) },
       { key: "bots" as Section, label: t(msgs.navBots) },
@@ -402,6 +405,8 @@ export function Settings({
           {section === "bots" && <BotSettings />}
 
           {section === "webhook" && <WebhookSettingsPanel canEdit={isAdmin} />}
+
+          {section === "gitlab" && <GitLabSettingsPanel />}
 
           {section === "repos" && (
             <div className="flex flex-col gap-5">

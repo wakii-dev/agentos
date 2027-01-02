@@ -371,9 +371,193 @@
     "defaultMessage": "Sơ đồ DAG",
     "description": "Nút mở modal sơ đồ DAG node graph"
   },
+  "shell.board.delivery-saved": {
+    "defaultMessage": "Đã cập nhật trạng thái PR/MR & CI cho {id}.",
+    "description": "Thông báo đã lưu trạng thái PR/CI"
+  },
+  "shell.board.delivery.branch": {
+    "defaultMessage": "Nhánh Git (Branch)",
+    "description": "Nhãn nhập nhánh git"
+  },
+  "shell.board.delivery.branch-ph": {
+    "defaultMessage": "feat/ten-tinh-nang",
+    "description": "Placeholder nhánh git"
+  },
+  "shell.board.delivery.build-label": {
+    "defaultMessage": "Build: {state}",
+    "description": "Nhãn ngắn trạng thái build"
+  },
+  "shell.board.delivery.build-status": {
+    "defaultMessage": "Trạng thái Build",
+    "description": "Nhãn trạng thái Build"
+  },
+  "shell.board.delivery.cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Nút huỷ"
+  },
+  "shell.board.delivery.check-failing": {
+    "defaultMessage": "Lỗi",
+    "description": "Trạng thái CI lỗi"
+  },
+  "shell.board.delivery.check-failing-short": {
+    "defaultMessage": "lỗi",
+    "description": "Trạng thái CI lỗi viết thường"
+  },
+  "shell.board.delivery.check-passing": {
+    "defaultMessage": "Đạt",
+    "description": "Trạng thái CI đạt"
+  },
+  "shell.board.delivery.check-passing-short": {
+    "defaultMessage": "đạt",
+    "description": "Trạng thái CI đạt viết thường"
+  },
+  "shell.board.delivery.check-pending": {
+    "defaultMessage": "Đang chạy",
+    "description": "Trạng thái CI đang chạy"
+  },
+  "shell.board.delivery.check-pending-short": {
+    "defaultMessage": "đang chạy",
+    "description": "Trạng thái CI đang chạy viết thường"
+  },
+  "shell.board.delivery.check-unknown": {
+    "defaultMessage": "Chưa rõ",
+    "description": "Trạng thái CI chưa rõ"
+  },
+  "shell.board.delivery.check-unknown-short": {
+    "defaultMessage": "chưa rõ",
+    "description": "Trạng thái CI chưa rõ viết thường"
+  },
+  "shell.board.delivery.ci-link": {
+    "defaultMessage": "CI Log ↗",
+    "description": "Liên kết mở CI log"
+  },
+  "shell.board.delivery.ci-url": {
+    "defaultMessage": "Đường dẫn CI/CD log",
+    "description": "Nhãn URL CI log"
+  },
+  "shell.board.delivery.ci-url-ph": {
+    "defaultMessage": "https://github.com/org/repo/actions/runs/…",
+    "description": "Placeholder URL CI"
+  },
+  "shell.board.delivery.err-ci-url": {
+    "defaultMessage": "Đường dẫn CI/CD phải bắt đầu bằng http:// hoặc https://",
+    "description": "Lỗi URL CI không hợp lệ"
+  },
+  "shell.board.delivery.err-pr-url": {
+    "defaultMessage": "Đường dẫn PR/MR phải bắt đầu bằng http:// hoặc https://",
+    "description": "Lỗi URL PR không hợp lệ"
+  },
+  "shell.board.delivery.err-tests": {
+    "defaultMessage": "Số test đạt không được lớn hơn tổng số test.",
+    "description": "Lỗi số test không hợp lệ"
+  },
+  "shell.board.delivery.modal-title": {
+    "defaultMessage": "Cập nhật PR/MR & CI/CD — {id}",
+    "description": "Tiêu đề modal cập nhật PR và CI trên ticket"
+  },
+  "shell.board.delivery.no-info": {
+    "defaultMessage": "Chưa gắn PR / CI",
+    "description": "Trạng thái chưa có thông tin PR hoặc CI"
+  },
+  "shell.board.delivery.pr-closed": {
+    "defaultMessage": "Đã đóng (Closed)",
+    "description": "PR closed"
+  },
+  "shell.board.delivery.pr-closed-short": {
+    "defaultMessage": "đã đóng",
+    "description": "Trạng thái PR closed"
+  },
+  "shell.board.delivery.pr-draft": {
+    "defaultMessage": "Bản nháp (Draft)",
+    "description": "PR draft"
+  },
+  "shell.board.delivery.pr-draft-short": {
+    "defaultMessage": "nháp",
+    "description": "Trạng thái PR draft"
+  },
+  "shell.board.delivery.pr-label": {
+    "defaultMessage": "PR #{n}",
+    "description": "Nhãn ngắn số PR"
+  },
+  "shell.board.delivery.pr-merged": {
+    "defaultMessage": "Đã gộp (Merged)",
+    "description": "PR merged"
+  },
+  "shell.board.delivery.pr-merged-short": {
+    "defaultMessage": "đã gộp",
+    "description": "Trạng thái PR merged"
+  },
+  "shell.board.delivery.pr-none": {
+    "defaultMessage": "Chưa gắn PR",
+    "description": "Chưa gắn PR"
+  },
+  "shell.board.delivery.pr-number": {
+    "defaultMessage": "Số PR / MR",
+    "description": "Nhãn số PR/MR"
+  },
+  "shell.board.delivery.pr-open": {
+    "defaultMessage": "Đang mở (Open)",
+    "description": "PR open"
+  },
+  "shell.board.delivery.pr-open-short": {
+    "defaultMessage": "mở",
+    "description": "Trạng thái PR open"
+  },
+  "shell.board.delivery.pr-state": {
+    "defaultMessage": "Trạng thái PR / MR",
+    "description": "Nhãn trạng thái PR/MR"
+  },
+  "shell.board.delivery.pr-url": {
+    "defaultMessage": "Đường dẫn PR / MR",
+    "description": "Nhãn đường dẫn PR"
+  },
+  "shell.board.delivery.pr-url-ph": {
+    "defaultMessage": "https://github.com/org/repo/pull/142",
+    "description": "Placeholder URL PR"
+  },
+  "shell.board.delivery.save": {
+    "defaultMessage": "Lưu cập nhật",
+    "description": "Nút lưu thông tin PR/CI"
+  },
+  "shell.board.delivery.saving": {
+    "defaultMessage": "Đang lưu…",
+    "description": "Đang lưu"
+  },
+  "shell.board.delivery.summary": {
+    "defaultMessage": "Tóm tắt ngắn (tuỳ chọn)",
+    "description": "Nhãn tóm tắt lỗi hoặc kết quả"
+  },
+  "shell.board.delivery.summary-ph": {
+    "defaultMessage": "Vd: 2 test tích hợp auth bị timeout…",
+    "description": "Placeholder tóm tắt"
+  },
+  "shell.board.delivery.test-count-label": {
+    "defaultMessage": "Test: {passed}/{total} ({state})",
+    "description": "Nhãn ngắn số lượng và trạng thái test"
+  },
+  "shell.board.delivery.test-label": {
+    "defaultMessage": "Test: {state}",
+    "description": "Nhãn ngắn trạng thái test"
+  },
+  "shell.board.delivery.test-status": {
+    "defaultMessage": "Trạng thái Test",
+    "description": "Nhãn trạng thái Test"
+  },
+  "shell.board.delivery.tests-passed": {
+    "defaultMessage": "Test đạt",
+    "description": "Số lượng test đạt"
+  },
+  "shell.board.delivery.tests-total": {
+    "defaultMessage": "Tổng số test",
+    "description": "Tổng số test"
+  },
   "shell.board.domain-all": {
     "defaultMessage": "Mọi chuyên môn",
     "description": "Lọc tất cả chuyên môn kỹ thuật"
+  },
+  "shell.board.edit-delivery-btn": {
+    "defaultMessage": "Gắn PR / Cập nhật CI",
+    "description": "Nút mở modal cập nhật thông tin PR và CI"
   },
   "shell.board.empty": {
     "defaultMessage": "Chưa có ticket nào khớp bộ lọc.",
@@ -454,6 +638,34 @@
   "shell.board.gate.waiting-count": {
     "defaultMessage": "{n} gate chờ",
     "description": "Số gate chờ trên hàng ticket"
+  },
+  "shell.board.health.all": {
+    "defaultMessage": "Mọi CI/PR",
+    "description": "Lọc tất cả trạng thái CI và PR"
+  },
+  "shell.board.health.ci-failing": {
+    "defaultMessage": "CI lỗi",
+    "description": "Lọc ticket có build hoặc test lỗi"
+  },
+  "shell.board.health.pr-open": {
+    "defaultMessage": "PR đang mở",
+    "description": "Lọc ticket có PR đang mở hoặc nháp"
+  },
+  "shell.board.health.ready-merge": {
+    "defaultMessage": "Sẵn sàng Merge",
+    "description": "Lọc ticket có MR mở và CI đạt"
+  },
+  "shell.board.jira-sync-btn": {
+    "defaultMessage": "Đồng bộ Jira",
+    "description": "Nút đồng bộ trạng thái ticket sang Jira"
+  },
+  "shell.board.jira-sync-err": {
+    "defaultMessage": "Lỗi đồng bộ Jira: {err}",
+    "description": "Thông báo lỗi đồng bộ Jira"
+  },
+  "shell.board.jira-synced-toast": {
+    "defaultMessage": "Đã cập nhật trạng thái Jira ({status})",
+    "description": "Thông báo cập nhật Jira thành công"
   },
   "shell.board.load-err": {
     "defaultMessage": "Không tải được danh sách ticket",
@@ -558,6 +770,10 @@
   "shell.board.retry": {
     "defaultMessage": "Thử lại",
     "description": "Nút thử lại khi lỗi"
+  },
+  "shell.board.review-diff-btn": {
+    "defaultMessage": "Review Diff →",
+    "description": "Nút mở trực tiếp tab Diff trong Desk OS"
   },
   "shell.board.route-all": {
     "defaultMessage": "Mọi route",
@@ -1118,6 +1334,14 @@
   "shell.cmdk.act-new-ticket": {
     "defaultMessage": "Tạo ticket mới",
     "description": "Lệnh mở form tạo ticket"
+  },
+  "shell.cmdk.act-quick-mr": {
+    "defaultMessage": "Mở nhanh Review GitLab MR",
+    "description": "Lệnh mở Review Workbench trực tiếp không cần ticket"
+  },
+  "shell.cmdk.act-quick-mr-direct": {
+    "defaultMessage": "Mở nhanh GitLab MR: {ref}",
+    "description": "Lệnh mở thẳng MR từ URL hoặc !IID gõ trong Command Palette"
   },
   "shell.cmdk.act-self-heal": {
     "defaultMessage": "Mở Watchdog & Self-Heal",
@@ -2387,9 +2611,117 @@
     "defaultMessage": "Đã cập nhật widget “{title}”.",
     "description": "Toast after updating custom widget"
   },
+  "shell.deskos.diff.add-comment-aria": {
+    "defaultMessage": "Thêm nhận xét dòng {line}",
+    "description": "Aria label for adding inline comment on diff line"
+  },
+  "shell.deskos.diff.ahead-badge": {
+    "defaultMessage": "↑{n}",
+    "description": "Commits ahead of origin"
+  },
+  "shell.deskos.diff.behind-badge": {
+    "defaultMessage": "↓{n}",
+    "description": "Commits behind origin"
+  },
+  "shell.deskos.diff.check-duration": {
+    "defaultMessage": "{ms}ms",
+    "description": "Check execution duration"
+  },
+  "shell.deskos.diff.check-failed": {
+    "defaultMessage": "Thất bại (mã {code})",
+    "description": "Check status failed"
+  },
+  "shell.deskos.diff.check-no-checks": {
+    "defaultMessage": "Không tìm thấy script kiểm tra cho phép (lint/test/build).",
+    "description": "Empty state for local checks"
+  },
+  "shell.deskos.diff.check-passed": {
+    "defaultMessage": "Đạt",
+    "description": "Check status passed"
+  },
+  "shell.deskos.diff.check-select-ph": {
+    "defaultMessage": "Chọn script kiểm tra…",
+    "description": "Placeholder for check selection"
+  },
+  "shell.deskos.diff.check-send-ai": {
+    "defaultMessage": "Gửi lỗi -> Bot AI",
+    "description": "Button to forward check error output to AI Bot"
+  },
+  "shell.deskos.diff.check-send-ai-prompt": {
+    "defaultMessage": "Hãy phân tích log lỗi kiểm tra trên và đề xuất code sửa chữa tương ứng trong worktree.",
+    "description": "Prompt for bot AI to diagnose check failure"
+  },
+  "shell.deskos.diff.check-sent-ai-toast": {
+    "defaultMessage": "Đã gửi log lỗi kiểm tra sang tab AI Bot.",
+    "description": "Toast after sending check log to AI"
+  },
+  "shell.deskos.diff.checks-heading": {
+    "defaultMessage": "Kiểm tra cục bộ (Verify)",
+    "description": "Heading for local check runner"
+  },
+  "shell.deskos.diff.clear-sent": {
+    "defaultMessage": "Dọn đã gửi",
+    "description": "Clear sent review comments button"
+  },
+  "shell.deskos.diff.comment-cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Cancel inline diff comment button"
+  },
+  "shell.deskos.diff.comment-ph": {
+    "defaultMessage": "Mô tả ngắn điều cần sửa, câu hỏi hoặc gợi ý tối ưu…",
+    "description": "Placeholder for inline diff comment textarea"
+  },
+  "shell.deskos.diff.comment-save": {
+    "defaultMessage": "Lưu nháp",
+    "description": "Save inline diff comment draft button"
+  },
+  "shell.deskos.diff.commit-also-push": {
+    "defaultMessage": "Push lên origin ngay",
+    "description": "Checkbox label to push branch to origin after commit"
+  },
+  "shell.deskos.diff.commit-branch-ph": {
+    "defaultMessage": "Nhánh Git (vd: agentos/TKT-12)",
+    "description": "Target git branch placeholder"
+  },
+  "shell.deskos.diff.commit-create-branch": {
+    "defaultMessage": "Tạo / chuyển sang nhánh này trước khi commit",
+    "description": "Checkbox label to checkout or create branch before commit"
+  },
+  "shell.deskos.diff.commit-msg-ph": {
+    "defaultMessage": "Mô tả commit (vd: feat: xử lý xong task)...",
+    "description": "Commit message placeholder"
+  },
+  "shell.deskos.diff.commit-push-btn": {
+    "defaultMessage": "Commit & Push",
+    "description": "Button to toggle inline commit and push form"
+  },
+  "shell.deskos.diff.commit-push-submit": {
+    "defaultMessage": "Commit & Push",
+    "description": "Submit button when committing and pushing"
+  },
+  "shell.deskos.diff.commit-pushing": {
+    "defaultMessage": "Đang xử lý Git…",
+    "description": "Busy text while git commit/push runs"
+  },
+  "shell.deskos.diff.commit-submit": {
+    "defaultMessage": "Xác nhận Commit",
+    "description": "Submit button when only committing locally"
+  },
+  "shell.deskos.diff.commit-success-toast": {
+    "defaultMessage": "Đã commit {hash} trên nhánh {branch}{pushed}.",
+    "description": "Toast after local commit and optional push succeeds"
+  },
   "shell.deskos.diff.commits-heading": {
     "defaultMessage": "Commit gần đây",
     "description": "Recent commits section heading"
+  },
+  "shell.deskos.diff.conflict-badge": {
+    "defaultMessage": "Conflict ({n})",
+    "description": "Conflict indicator"
+  },
+  "shell.deskos.diff.delete-comment": {
+    "defaultMessage": "Xoá",
+    "description": "Delete review comment button"
   },
   "shell.deskos.diff.empty": {
     "defaultMessage": "Chưa có diff hay commit nào khớp repo/ticket này.",
@@ -2399,17 +2731,149 @@
     "defaultMessage": "Thay đổi chờ duyệt (Gate)",
     "description": "Gate diff section heading"
   },
+  "shell.deskos.diff.jira-synced-toast": {
+    "defaultMessage": "Đã cập nhật trạng thái Jira qua RAI MCP.",
+    "description": "Toast after syncing Jira issue"
+  },
+  "shell.deskos.diff.kind-fix": {
+    "defaultMessage": "Cần sửa",
+    "description": "Diff comment kind: fix required"
+  },
+  "shell.deskos.diff.kind-question": {
+    "defaultMessage": "Hỏi lại",
+    "description": "Diff comment kind: question"
+  },
+  "shell.deskos.diff.kind-suggestion": {
+    "defaultMessage": "Gợi ý tối ưu",
+    "description": "Diff comment kind: suggestion"
+  },
   "shell.deskos.diff.loading": {
     "defaultMessage": "Đang tải dữ liệu diff và commit thật…",
     "description": "Loading state in Diff & Log tab"
+  },
+  "shell.deskos.diff.mode-split": {
+    "defaultMessage": "Split",
+    "description": "Side-by-side split diff view mode button"
+  },
+  "shell.deskos.diff.mode-unified": {
+    "defaultMessage": "Unified",
+    "description": "Unified diff view mode button"
+  },
+  "shell.deskos.diff.no-comment-hint": {
+    "defaultMessage": "Bấm + cạnh dòng code để ghi chú và gửi cho Bot AI sửa tiếp.",
+    "description": "Hint explaining inline diff review workflow"
   },
   "shell.deskos.diff.no-patch": {
     "defaultMessage": "Không có nội dung diff chi tiết cho commit này.",
     "description": "Empty diff patch message"
   },
+  "shell.deskos.diff.open-workbench": {
+    "defaultMessage": "Mở Review Workbench",
+    "description": "Button to launch full-screen MR/code review workbench"
+  },
+  "shell.deskos.diff.prompt-file": {
+    "defaultMessage": "File: `{path}`",
+    "description": "File heading in batched diff review prompt"
+  },
+  "shell.deskos.diff.prompt-footer": {
+    "defaultMessage": "Sau khi sửa xong, hãy tóm tắt ngắn gọn thay đổi và kết quả kiểm tra/test.",
+    "description": "Footer instruction for batched diff review prompt"
+  },
+  "shell.deskos.diff.prompt-header": {
+    "defaultMessage": "Vui lòng xem và xử lý {n} nhận xét review diff sau:",
+    "description": "Header sentence for batched diff review prompt"
+  },
+  "shell.deskos.diff.prompt-kind-fix": {
+    "defaultMessage": "Cần sửa",
+    "description": "Diff prompt kind label: fix"
+  },
+  "shell.deskos.diff.prompt-kind-question": {
+    "defaultMessage": "Hỏi lại",
+    "description": "Diff prompt kind label: question"
+  },
+  "shell.deskos.diff.prompt-kind-suggestion": {
+    "defaultMessage": "Gợi ý tối ưu",
+    "description": "Diff prompt kind label: suggestion"
+  },
+  "shell.deskos.diff.prompt-line-loc": {
+    "defaultMessage": "dòng {line} ({side})",
+    "description": "Line number and side label in prompt"
+  },
+  "shell.deskos.diff.prompt-side-loc-new": {
+    "defaultMessage": "dòng mới",
+    "description": "Fallback new line location label"
+  },
+  "shell.deskos.diff.prompt-side-loc-old": {
+    "defaultMessage": "dòng cũ",
+    "description": "Fallback old line location label"
+  },
+  "shell.deskos.diff.prompt-side-new": {
+    "defaultMessage": "mới",
+    "description": "New diff side label"
+  },
+  "shell.deskos.diff.prompt-side-old": {
+    "defaultMessage": "cũ",
+    "description": "Old diff side label"
+  },
+  "shell.deskos.diff.pushed-suffix": {
+    "defaultMessage": " và push lên origin",
+    "description": "Suffix added to commit toast when pushed"
+  },
   "shell.deskos.diff.refresh": {
     "defaultMessage": "Làm mới",
     "description": "Refresh button in Diff & Log tab"
+  },
+  "shell.deskos.diff.reopen-comment": {
+    "defaultMessage": "Mở lại",
+    "description": "Reopen sent comment as draft"
+  },
+  "shell.deskos.diff.repo-select-aria": {
+    "defaultMessage": "Chọn repository hoặc Orca worktree",
+    "description": "Aria label for repo/worktree selector"
+  },
+  "shell.deskos.diff.run-check-btn": {
+    "defaultMessage": "Chạy kiểm tra",
+    "description": "Button to execute local check"
+  },
+  "shell.deskos.diff.running-check": {
+    "defaultMessage": "Đang chạy…",
+    "description": "Busy label while local check executes"
+  },
+  "shell.deskos.diff.send-to-ai": {
+    "defaultMessage": "Gửi cho Bot AI",
+    "description": "Send batched review comments to AI Bot tab"
+  },
+  "shell.deskos.diff.sent-tag": {
+    "defaultMessage": "Đã gửi",
+    "description": "Label for already sent inline comment"
+  },
+  "shell.deskos.diff.sent-to-ai-toast": {
+    "defaultMessage": "Đã chuyển {n} nhận xét review sang tab AI Bot.",
+    "description": "Toast after sending review comments to AI Bot tab"
+  },
+  "shell.deskos.diff.stage-clear": {
+    "defaultMessage": "Bỏ chọn",
+    "description": "Deselect all files"
+  },
+  "shell.deskos.diff.stage-count": {
+    "defaultMessage": "Đã chọn {selected}/{total} file",
+    "description": "Selected files count"
+  },
+  "shell.deskos.diff.stage-heading": {
+    "defaultMessage": "Chọn file để commit",
+    "description": "File selection header for staging"
+  },
+  "shell.deskos.diff.stage-select-all": {
+    "defaultMessage": "Chọn tất cả",
+    "description": "Select all files to commit"
+  },
+  "shell.deskos.diff.sync-btn": {
+    "defaultMessage": "Sync origin",
+    "description": "Button to pull and rebase origin branch"
+  },
+  "shell.deskos.diff.syncing": {
+    "defaultMessage": "Đang sync…",
+    "description": "Busy label while git sync is running"
   },
   "shell.deskos.diff.task-cancel": {
     "defaultMessage": "Huỷ task",
@@ -2418,6 +2882,30 @@
   "shell.deskos.diff.task-heading": {
     "defaultMessage": "Trạng thái task",
     "description": "Task status section heading"
+  },
+  "shell.deskos.diff.tray-draft-count": {
+    "defaultMessage": "{n} nháp",
+    "description": "Draft comment count text"
+  },
+  "shell.deskos.diff.tray-sent-count": {
+    "defaultMessage": "{n} đã gửi",
+    "description": "Sent comment count text"
+  },
+  "shell.deskos.diff.tray-title": {
+    "defaultMessage": "Khay nhận xét review",
+    "description": "Draft review comments tray title"
+  },
+  "shell.deskos.diff.working-tree-clean": {
+    "defaultMessage": "Working tree sạch — chưa có file nào thay đổi.",
+    "description": "Empty working tree status text"
+  },
+  "shell.deskos.diff.working-tree-heading": {
+    "defaultMessage": "Thay đổi chưa commit (Working Tree)",
+    "description": "Uncommitted local git changes section heading"
+  },
+  "shell.deskos.diff.worktree-badge": {
+    "defaultMessage": "Worktree",
+    "description": "Orca isolated worktree badge"
   },
   "shell.deskos.dock.gates-label": {
     "defaultMessage": "Duyệt lệnh",
@@ -3522,6 +4010,10 @@
   "shell.deskos.vp.act-prompts": {
     "defaultMessage": "Mở Thư viện lệnh mẫu cá nhân",
     "description": "Command palette open prompt library"
+  },
+  "shell.deskos.vp.act-quick-mr": {
+    "defaultMessage": "Mở nhanh Review GitLab MR",
+    "description": "Command palette open standalone MR review workbench"
   },
   "shell.deskos.vp.act-self-heal": {
     "defaultMessage": "Mở Self-Heal watchdog",
@@ -5151,6 +5643,146 @@
     "defaultMessage": "Cần bạn — gate chưa gán bot",
     "description": "Fallback bar cho gate chưa gán bot (tk_9dee3b2bac)"
   },
+  "shell.gitlab.copied": {
+    "defaultMessage": "Đã sao chép",
+    "description": "Trạng thái đã copy"
+  },
+  "shell.gitlab.copy-url": {
+    "defaultMessage": "Sao chép URL",
+    "description": "Nút copy webhook URL"
+  },
+  "shell.gitlab.env-base-url": {
+    "defaultMessage": "GITLAB_BASE_URL",
+    "description": "Nhãn biến URL GitLab"
+  },
+  "shell.gitlab.env-heading": {
+    "defaultMessage": "Trạng thái biến môi trường máy chủ",
+    "description": "Tiêu đề mục biến môi trường"
+  },
+  "shell.gitlab.env-note": {
+    "defaultMessage": "Token và webhook secret chỉ lưu ở phía máy chủ (.env), không bao giờ hiển thị hay lưu trên trình duyệt.",
+    "description": "Ghi chú bảo mật biến môi trường"
+  },
+  "shell.gitlab.env-project": {
+    "defaultMessage": "GITLAB_DEFAULT_PROJECT",
+    "description": "Nhãn biến project mặc định"
+  },
+  "shell.gitlab.env-token": {
+    "defaultMessage": "GITLAB_TOKEN",
+    "description": "Nhãn biến token GitLab"
+  },
+  "shell.gitlab.env-webhook-secret": {
+    "defaultMessage": "GITLAB_WEBHOOK_SECRET",
+    "description": "Nhãn biến webhook secret"
+  },
+  "shell.gitlab.events-empty": {
+    "defaultMessage": "Chưa nhận được sự kiện webhook nào từ GitLab.",
+    "description": "Lịch sử webhook rỗng"
+  },
+  "shell.gitlab.events-heading": {
+    "defaultMessage": "Sự kiện Webhook gần đây",
+    "description": "Tiêu đề lịch sử webhook"
+  },
+  "shell.gitlab.last-webhook": {
+    "defaultMessage": "Webhook gần nhất: {time}",
+    "description": "Thời gian nhận webhook cuối"
+  },
+  "shell.gitlab.load-err": {
+    "defaultMessage": "Không tải được trạng thái GitLab",
+    "description": "Lỗi tải trạng thái GitLab"
+  },
+  "shell.gitlab.loading": {
+    "defaultMessage": "Đang tải trạng thái GitLab…",
+    "description": "Trạng thái đang tải"
+  },
+  "shell.gitlab.matched-tickets": {
+    "defaultMessage": "Khớp ticket: {ids}",
+    "description": "Danh sách ticket khớp webhook"
+  },
+  "shell.gitlab.mr-heading": {
+    "defaultMessage": "Merge Requests gần đây",
+    "description": "Tiêu đề danh sách MR"
+  },
+  "shell.gitlab.never-received": {
+    "defaultMessage": "Chưa có",
+    "description": "Chưa nhận webhook"
+  },
+  "shell.gitlab.no-items": {
+    "defaultMessage": "Chưa có dữ liệu.",
+    "description": "Trạng thái danh sách rỗng"
+  },
+  "shell.gitlab.pipe-heading": {
+    "defaultMessage": "Pipelines gần đây",
+    "description": "Tiêu đề danh sách Pipeline"
+  },
+  "shell.gitlab.project-ph": {
+    "defaultMessage": "group/repo (vd: acme/agentos)",
+    "description": "Placeholder đường dẫn project GitLab"
+  },
+  "shell.gitlab.retry": {
+    "defaultMessage": "Thử lại",
+    "description": "Nút thử lại"
+  },
+  "shell.gitlab.state-missing": {
+    "defaultMessage": "Chưa cấu hình",
+    "description": "Trạng thái biến chưa thiết lập"
+  },
+  "shell.gitlab.state-set": {
+    "defaultMessage": "Đã cấu hình (ẩn bí mật)",
+    "description": "Trạng thái biến đã thiết lập"
+  },
+  "shell.gitlab.subtitle": {
+    "defaultMessage": "Nhận tự động trạng thái Merge Request, Pipeline và Job qua Webhook, hoặc đồng bộ trực tiếp từ GitLab API phía máy chủ.",
+    "description": "Mô tả ngắn tích hợp GitLab"
+  },
+  "shell.gitlab.sync-btn": {
+    "defaultMessage": "Đồng bộ ngay",
+    "description": "Nút đồng bộ GitLab"
+  },
+  "shell.gitlab.sync-done": {
+    "defaultMessage": "Đã đồng bộ {mr} MR và {pipe} pipeline ({updated} ticket được cập nhật).",
+    "description": "Thông báo đồng bộ thành công"
+  },
+  "shell.gitlab.sync-heading": {
+    "defaultMessage": "Đồng bộ MR & Pipeline từ GitLab",
+    "description": "Tiêu đề đồng bộ GitLab"
+  },
+  "shell.gitlab.syncing-btn": {
+    "defaultMessage": "Đang đồng bộ…",
+    "description": "Trạng thái đang đồng bộ"
+  },
+  "shell.gitlab.title": {
+    "defaultMessage": "Tích hợp GitLab (MR & CI/CD)",
+    "description": "Tiêu đề màn cấu hình GitLab"
+  },
+  "shell.gitlab.token-required": {
+    "defaultMessage": "Cần đặt GITLAB_TOKEN trên máy chủ để gọi GitLab REST API.",
+    "description": "Nhắc thiếu token khi bấm sync"
+  },
+  "shell.gitlab.triage-fix": {
+    "defaultMessage": "Cần sửa",
+    "description": "Nhóm MR cần sửa (CI lỗi/conflict)"
+  },
+  "shell.gitlab.triage-ready": {
+    "defaultMessage": "Sẵn sàng Merge",
+    "description": "Nhóm MR sẵn sàng merge"
+  },
+  "shell.gitlab.triage-review": {
+    "defaultMessage": "Cần review",
+    "description": "Nhóm MR cần review"
+  },
+  "shell.gitlab.unmatched-ticket": {
+    "defaultMessage": "Chưa khớp ticket",
+    "description": "Webhook không khớp ticket nào"
+  },
+  "shell.gitlab.webhook-heading": {
+    "defaultMessage": "Cấu hình Webhook trên GitLab",
+    "description": "Tiêu đề hướng dẫn webhook"
+  },
+  "shell.gitlab.webhook-hint": {
+    "defaultMessage": "Dán URL này vào Settings → Webhooks của project GitLab, nhập cùng Secret Token với GITLAB_WEBHOOK_SECRET, và bật: Merge request events, Pipeline events, Job events.",
+    "description": "Hướng dẫn thiết lập webhook"
+  },
   "shell.heal.btn": {
     "defaultMessage": "Phục hồi & Chạy lại",
     "description": "Button"
@@ -5590,6 +6222,10 @@
   "shell.ops.nav": {
     "defaultMessage": "Vận hành",
     "description": "Menu nhóm công cụ vận hành (Bản đồ, Văn phòng 3D, Analytics, Self-Heal, Telemetry)"
+  },
+  "shell.ops.quick-mr": {
+    "defaultMessage": "Review MR nhanh",
+    "description": "Mở Review Workbench trực tiếp cho bất kỳ GitLab MR nào"
   },
   "shell.orca-guide.available": {
     "defaultMessage": "Bạn vẫn có thể tạo và duyệt Ticket, dùng Checklist, Ghi chú, Snippet và xem Analytics từ dữ liệu cục bộ.",
@@ -6443,6 +7079,10 @@
     "defaultMessage": "Bàn làm việc",
     "description": "Nav: cấu hình Bàn làm việc Dev"
   },
+  "shell.settings.nav.gitlab": {
+    "defaultMessage": "GitLab",
+    "description": "Nav: tích hợp GitLab MR & CI/CD"
+  },
   "shell.settings.nav.orgs": {
     "defaultMessage": "Dự án",
     "description": "Nav: quản dự án (org)"
@@ -7087,6 +7727,22 @@
     "defaultMessage": "Chờ / Gate:",
     "description": "Telemetry waiting gates label"
   },
+  "shell.ticket.branch": {
+    "defaultMessage": "Nhánh Git",
+    "description": "Nhãn nhập nhánh git dự kiến"
+  },
+  "shell.ticket.branch-hint": {
+    "defaultMessage": "Tự điền vào Desk OS & tạo MR · để trống sẽ dùng {prefix}[mã-ticket]",
+    "description": "Gợi ý nhánh git mặc định từ Orca"
+  },
+  "shell.ticket.branch-invalid": {
+    "defaultMessage": "Tên nhánh chỉ được dùng chữ, số, ., _, /, - và không chứa '..'.",
+    "description": "Lỗi validate tên nhánh Git"
+  },
+  "shell.ticket.branch-ph": {
+    "defaultMessage": "agentos/ten-viec (để trống dùng mã ticket)",
+    "description": "Placeholder nhánh git khi tạo ticket"
+  },
   "shell.ticket.cancel": {
     "defaultMessage": "Bỏ",
     "description": "Nút đóng modal"
@@ -7094,6 +7750,10 @@
   "shell.ticket.done": {
     "defaultMessage": "Đã tạo ticket {id} — {n} phase",
     "description": "Thông báo tạo ticket thành công"
+  },
+  "shell.ticket.done-meta": {
+    "defaultMessage": "Repo: {repo} · Nhánh: {branch}",
+    "description": "Thông tin repo và nhánh sau khi tạo ticket"
   },
   "shell.ticket.name": {
     "defaultMessage": "Tên việc",
@@ -7294,6 +7954,578 @@
   "shell.wh.title": {
     "defaultMessage": "Webhook Integrations & CI/CD Pipelines",
     "description": "Title"
+  },
+  "shell.workbench.acting-as": {
+    "defaultMessage": "Thao tác với PAT: @{user}",
+    "description": "Thông báo danh tính PAT đang thực hiện"
+  },
+  "shell.workbench.add-comment": {
+    "defaultMessage": "Ghi chú review dòng {line}",
+    "description": "Aria thêm comment"
+  },
+  "shell.workbench.ahead-badge": {
+    "defaultMessage": "↑{n}",
+    "description": "Số commit vượt origin"
+  },
+  "shell.workbench.all-files": {
+    "defaultMessage": "Tất cả",
+    "description": "Hiển thị toàn bộ file"
+  },
+  "shell.workbench.approve-btn": {
+    "defaultMessage": "Approve",
+    "description": "Nút approve MR"
+  },
+  "shell.workbench.ask-ai": {
+    "defaultMessage": "Hỏi riêng Bot AI về dòng {line}",
+    "description": "Aria hỏi nhanh AI về dòng code"
+  },
+  "shell.workbench.ask-ai-ph": {
+    "defaultMessage": "Hỏi nhanh Bot AI (riêng tư, không đăng lên GitLab)…",
+    "description": "Placeholder hỏi nhanh AI"
+  },
+  "shell.workbench.ask-ai-send": {
+    "defaultMessage": "Hỏi Bot AI",
+    "description": "Nút gửi câu hỏi AI"
+  },
+  "shell.workbench.auto-refresh-off": {
+    "defaultMessage": "Tạm dừng",
+    "description": "Tạm dừng tự động làm mới CI/MR"
+  },
+  "shell.workbench.auto-refresh-on": {
+    "defaultMessage": "Tự làm mới",
+    "description": "Bật tự động làm mới CI/MR trên localhost"
+  },
+  "shell.workbench.behind-badge": {
+    "defaultMessage": "↓{n}",
+    "description": "Số commit chậm hơn origin"
+  },
+  "shell.workbench.cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Nút huỷ"
+  },
+  "shell.workbench.check-duration": {
+    "defaultMessage": "{ms}ms",
+    "description": "Thời lượng kiểm tra"
+  },
+  "shell.workbench.check-failed": {
+    "defaultMessage": "Thất bại (mã {code})",
+    "description": "Kiểm tra thất bại"
+  },
+  "shell.workbench.check-passed": {
+    "defaultMessage": "Đạt",
+    "description": "Kiểm tra thành công"
+  },
+  "shell.workbench.check-select-ph": {
+    "defaultMessage": "Chọn script kiểm tra…",
+    "description": "Placeholder chọn script kiểm tra"
+  },
+  "shell.workbench.check-send-ai": {
+    "defaultMessage": "Gửi lỗi -> Bot AI",
+    "description": "Gửi lỗi kiểm tra cho bot AI"
+  },
+  "shell.workbench.check-send-ai-prompt": {
+    "defaultMessage": "Hãy phân tích log lỗi kiểm tra trên và đề xuất code sửa chữa tương ứng trong worktree.",
+    "description": "Prompt gợi ý bot AI fix lỗi"
+  },
+  "shell.workbench.check-sent-ai-toast": {
+    "defaultMessage": "Đã gửi log lỗi kiểm tra sang tab AI Bot.",
+    "description": "Thông báo gửi log lỗi cho bot AI"
+  },
+  "shell.workbench.checks-heading": {
+    "defaultMessage": "Kiểm tra cục bộ (Verify)",
+    "description": "Tiêu đề kiểm tra cục bộ"
+  },
+  "shell.workbench.clean": {
+    "defaultMessage": "Sạch",
+    "description": "Không conflict"
+  },
+  "shell.workbench.clear-sent": {
+    "defaultMessage": "Dọn đã gửi",
+    "description": "Xoá toàn bộ nhận xét đã gửi"
+  },
+  "shell.workbench.close": {
+    "defaultMessage": "Đóng",
+    "description": "Nút đóng workbench"
+  },
+  "shell.workbench.comment-ph": {
+    "defaultMessage": "Mô tả ngắn điều cần sửa, câu hỏi hoặc góp ý…",
+    "description": "Placeholder nhận xét inline"
+  },
+  "shell.workbench.commit-also-push": {
+    "defaultMessage": "Push lên origin ngay",
+    "description": "Checkbox push lên origin"
+  },
+  "shell.workbench.commit-branch-ph": {
+    "defaultMessage": "Nhánh Git (vd: agentos/TKT-12)",
+    "description": "Placeholder nhánh git khi commit"
+  },
+  "shell.workbench.commit-create-branch": {
+    "defaultMessage": "Tạo / chuyển nhánh trước khi commit",
+    "description": "Checkbox tạo hoặc checkout nhánh"
+  },
+  "shell.workbench.commit-msg-ph": {
+    "defaultMessage": "Thông điệp commit (vd: feat: hoàn thành task)…",
+    "description": "Placeholder thông điệp commit"
+  },
+  "shell.workbench.commit-push-btn": {
+    "defaultMessage": "Commit & Push",
+    "description": "Nút mở form Commit & Push thay đổi cục bộ"
+  },
+  "shell.workbench.commit-push-title": {
+    "defaultMessage": "Commit & Push thay đổi cục bộ trước khi tạo MR",
+    "description": "Tiêu đề form Commit & Push"
+  },
+  "shell.workbench.commit-pushed-suffix": {
+    "defaultMessage": " và push lên origin",
+    "description": "Hậu tố thông báo đã push"
+  },
+  "shell.workbench.commit-submit-local": {
+    "defaultMessage": "Xác nhận Commit",
+    "description": "Nút xác nhận commit cục bộ"
+  },
+  "shell.workbench.commit-submit-push": {
+    "defaultMessage": "Commit & Push",
+    "description": "Nút xác nhận commit và push"
+  },
+  "shell.workbench.commit-success": {
+    "defaultMessage": "Đã commit {hash} trên nhánh {branch}{pushed}.",
+    "description": "Thông báo commit thành công"
+  },
+  "shell.workbench.conflict-badge": {
+    "defaultMessage": "Conflict ({n})",
+    "description": "Nhãn phát sinh conflict"
+  },
+  "shell.workbench.create-mr-btn": {
+    "defaultMessage": "Tạo MR",
+    "description": "Nút mở form tạo MR"
+  },
+  "shell.workbench.create-mr-desc-ph": {
+    "defaultMessage": "Mô tả ngắn gọn thay đổi và tiêu chí nghiệm thu…",
+    "description": "Placeholder mô tả MR"
+  },
+  "shell.workbench.create-mr-dirty-warn": {
+    "defaultMessage": "Còn {n} thay đổi chưa commit trên {branch}. Nên Commit & Push trước khi tạo MR.",
+    "description": "Cảnh báo working tree còn thay đổi chưa commit"
+  },
+  "shell.workbench.create-mr-draft": {
+    "defaultMessage": "Tạo dạng Draft",
+    "description": "Checkbox tạo MR nháp"
+  },
+  "shell.workbench.create-mr-source-ph": {
+    "defaultMessage": "Nhánh nguồn (vd: feat/ABC-12)",
+    "description": "Placeholder nhánh nguồn"
+  },
+  "shell.workbench.create-mr-subject-ph": {
+    "defaultMessage": "Tiêu đề MR",
+    "description": "Placeholder tiêu đề MR"
+  },
+  "shell.workbench.create-mr-submit": {
+    "defaultMessage": "Xác nhận tạo MR",
+    "description": "Nút gửi tạo MR"
+  },
+  "shell.workbench.create-mr-target-ph": {
+    "defaultMessage": "Nhánh đích (main)",
+    "description": "Placeholder nhánh đích"
+  },
+  "shell.workbench.create-mr-title": {
+    "defaultMessage": "Tạo Merge Request từ Ticket",
+    "description": "Tiêu đề form tạo MR"
+  },
+  "shell.workbench.create-mr-unpushed-warn": {
+    "defaultMessage": "Nhánh {branch} chưa có trên origin — hãy push trước để GitLab tìm thấy nhánh.",
+    "description": "Cảnh báo nhánh chưa được push lên origin"
+  },
+  "shell.workbench.delete": {
+    "defaultMessage": "Xoá",
+    "description": "Nút xoá nháp"
+  },
+  "shell.workbench.done-approve": {
+    "defaultMessage": "Đã cập nhật trạng thái Approve.",
+    "description": "Thông báo approve xong"
+  },
+  "shell.workbench.done-create": {
+    "defaultMessage": "Đã tạo MR !{iid}.",
+    "description": "Thông báo tạo MR xong"
+  },
+  "shell.workbench.done-merge": {
+    "defaultMessage": "Đã merge MR !{iid}.",
+    "description": "Thông báo merge xong"
+  },
+  "shell.workbench.done-retry": {
+    "defaultMessage": "Đã yêu cầu chạy lại job #{id}.",
+    "description": "Thông báo retry job xong"
+  },
+  "shell.workbench.draft-empty": {
+    "defaultMessage": "Bấm + cạnh dòng code để gom nhận xét nháp trước khi gửi.",
+    "description": "Hướng dẫn khay nháp rỗng"
+  },
+  "shell.workbench.edit": {
+    "defaultMessage": "Sửa",
+    "description": "Nút sửa nháp nhận xét"
+  },
+  "shell.workbench.empty-diff": {
+    "defaultMessage": "Không có thay đổi diff để hiển thị.",
+    "description": "Không có file diff"
+  },
+  "shell.workbench.fail": {
+    "defaultMessage": "Lỗi",
+    "description": "Trạng thái đỏ"
+  },
+  "shell.workbench.filter-ph": {
+    "defaultMessage": "Lọc theo đường dẫn file…",
+    "description": "Placeholder lọc file"
+  },
+  "shell.workbench.focused-file": {
+    "defaultMessage": "Đang chọn",
+    "description": "Chỉ hiển thị file đang chọn"
+  },
+  "shell.workbench.general-comment-ok": {
+    "defaultMessage": "Đã đăng bình luận chung lên MR !{iid}.",
+    "description": "Thông báo đã đăng bình luận chung"
+  },
+  "shell.workbench.general-comment-ph": {
+    "defaultMessage": "Bình luận chung về MR…",
+    "description": "Placeholder bình luận chung trên MR"
+  },
+  "shell.workbench.general-comment-send": {
+    "defaultMessage": "Gửi bình luận",
+    "description": "Nút gửi bình luận chung trên MR"
+  },
+  "shell.workbench.group-core": {
+    "defaultMessage": "Logic chính",
+    "description": "Nhóm file logic chính"
+  },
+  "shell.workbench.group-noise": {
+    "defaultMessage": "Lock / Generated / Noise",
+    "description": "Nhóm file ít quan trọng"
+  },
+  "shell.workbench.group-test": {
+    "defaultMessage": "Kiểm thử",
+    "description": "Nhóm file test"
+  },
+  "shell.workbench.has-conflict": {
+    "defaultMessage": "Có",
+    "description": "Có conflict"
+  },
+  "shell.workbench.ignore-ws": {
+    "defaultMessage": "Ẩn khoảng trắng",
+    "description": "Toggle bỏ qua thay đổi khoảng trắng"
+  },
+  "shell.workbench.jira-synced-toast": {
+    "defaultMessage": "Đã đồng bộ trạng thái Jira qua RAI MCP.",
+    "description": "Thông báo đồng bộ Jira"
+  },
+  "shell.workbench.kind-fix": {
+    "defaultMessage": "Blocker",
+    "description": "Mức độ nhận xét bắt buộc sửa"
+  },
+  "shell.workbench.kind-question": {
+    "defaultMessage": "Hỏi lại",
+    "description": "Mức độ nhận xét hỏi lại"
+  },
+  "shell.workbench.kind-suggestion": {
+    "defaultMessage": "Nit",
+    "description": "Mức độ nhận xét góp ý nhỏ"
+  },
+  "shell.workbench.last-synced": {
+    "defaultMessage": "Cập nhật {time}",
+    "description": "Thời điểm đồng bộ MR gần nhất"
+  },
+  "shell.workbench.left-files": {
+    "defaultMessage": "Files ({n})",
+    "description": "Tab danh sách file"
+  },
+  "shell.workbench.left-ticket": {
+    "defaultMessage": "Ticket",
+    "description": "Tab bối cảnh ticket"
+  },
+  "shell.workbench.light-approval": {
+    "defaultMessage": "Approve",
+    "description": "Đèn trạng thái phê duyệt"
+  },
+  "shell.workbench.light-ci": {
+    "defaultMessage": "CI",
+    "description": "Đèn trạng thái CI"
+  },
+  "shell.workbench.light-conflict": {
+    "defaultMessage": "Conflict",
+    "description": "Đèn trạng thái conflict"
+  },
+  "shell.workbench.light-threads": {
+    "defaultMessage": "Threads",
+    "description": "Đèn số thread chưa resolve"
+  },
+  "shell.workbench.loading": {
+    "defaultMessage": "Đang tải dữ liệu review…",
+    "description": "Trạng thái đang tải"
+  },
+  "shell.workbench.local-commits": {
+    "defaultMessage": "Commits & Gate",
+    "description": "Tab xem commits và gate trong workbench"
+  },
+  "shell.workbench.local-working": {
+    "defaultMessage": "Working Tree ({n})",
+    "description": "Tab xem thay đổi chưa commit trong workbench"
+  },
+  "shell.workbench.merge-btn": {
+    "defaultMessage": "Merge MR",
+    "description": "Nút merge MR"
+  },
+  "shell.workbench.merge-confirm": {
+    "defaultMessage": "Xác nhận Merge",
+    "description": "Nút xác nhận merge"
+  },
+  "shell.workbench.merge-confirm-title": {
+    "defaultMessage": "Xác nhận Merge MR !{iid}",
+    "description": "Tiêu đề xác nhận merge"
+  },
+  "shell.workbench.merge-remove-branch": {
+    "defaultMessage": "Xoá nhánh nguồn",
+    "description": "Checkbox xoá nhánh nguồn"
+  },
+  "shell.workbench.merge-squash": {
+    "defaultMessage": "Squash commits",
+    "description": "Checkbox squash commits"
+  },
+  "shell.workbench.merge-warn-blocked": {
+    "defaultMessage": "Vẫn còn mục chưa xanh (CI/conflict/thread). Hãy cân nhắc kỹ trước khi merge.",
+    "description": "Cảnh báo merge khi chưa đủ điều kiện"
+  },
+  "shell.workbench.mode-split": {
+    "defaultMessage": "Split",
+    "description": "Chế độ diff split"
+  },
+  "shell.workbench.mode-unified": {
+    "defaultMessage": "Unified",
+    "description": "Chế độ diff unified"
+  },
+  "shell.workbench.mr-iid-ph": {
+    "defaultMessage": "!123 hoặc URL GitLab MR",
+    "description": "Placeholder nhập IID hoặc URL GitLab MR"
+  },
+  "shell.workbench.mr-load-btn": {
+    "defaultMessage": "Mở",
+    "description": "Nút mở MR theo IID"
+  },
+  "shell.workbench.mr-load-invalid": {
+    "defaultMessage": "Nhập số IID (vd: !42) hoặc URL GitLab Merge Request hợp lệ.",
+    "description": "Lỗi khi nhập IID hoặc URL MR không hợp lệ"
+  },
+  "shell.workbench.mr-picker-ph": {
+    "defaultMessage": "Chọn Merge Request…",
+    "description": "Placeholder chọn MR"
+  },
+  "shell.workbench.no-ci-fail": {
+    "defaultMessage": "Không có job CI nào bị lỗi.",
+    "description": "Trạng thái không có job lỗi"
+  },
+  "shell.workbench.no-threads": {
+    "defaultMessage": "Chưa có thread nào trên MR này.",
+    "description": "Trạng thái không có thread"
+  },
+  "shell.workbench.no-token": {
+    "defaultMessage": "Chưa cấu hình GITLAB_TOKEN trên máy chủ. Bạn vẫn có thể review Local / Gate hoặc thiết lập biến môi trường để làm việc trực tiếp với GitLab MR.",
+    "description": "Thông báo thiếu GitLab token"
+  },
+  "shell.workbench.ok": {
+    "defaultMessage": "OK",
+    "description": "Trạng thái xanh"
+  },
+  "shell.workbench.open-gitlab": {
+    "defaultMessage": "Mở GitLab",
+    "description": "Nút mở MR trên GitLab"
+  },
+  "shell.workbench.open-tag": {
+    "defaultMessage": "Đang mở",
+    "description": "Nhãn thread đang mở"
+  },
+  "shell.workbench.overflow-warn": {
+    "defaultMessage": "MR có quá nhiều file nên GitLab cắt bớt qua API. Mở GitLab để xem toàn bộ.",
+    "description": "Cảnh báo MR overflow"
+  },
+  "shell.workbench.pending": {
+    "defaultMessage": "Chờ",
+    "description": "Trạng thái chờ"
+  },
+  "shell.workbench.posted-fallback": {
+    "defaultMessage": "Đã đăng {ok} nhận xét ({fb} ngoài vùng hunk được gắn file:line).",
+    "description": "Thông báo đăng GitLab kèm fallback"
+  },
+  "shell.workbench.posted-ok": {
+    "defaultMessage": "Đã đăng {ok} nhận xét lên GitLab MR !{iid}.",
+    "description": "Thông báo đăng GitLab thành công"
+  },
+  "shell.workbench.refresh": {
+    "defaultMessage": "Làm mới",
+    "description": "Nút làm mới dữ liệu"
+  },
+  "shell.workbench.reopen-draft": {
+    "defaultMessage": "Mở lại nháp",
+    "description": "Chuyển nhận xét đã gửi về nháp"
+  },
+  "shell.workbench.reply-ph": {
+    "defaultMessage": "Trả lời thread…",
+    "description": "Placeholder trả lời thread"
+  },
+  "shell.workbench.reply-send": {
+    "defaultMessage": "Trả lời",
+    "description": "Nút gửi reply"
+  },
+  "shell.workbench.repo-select-aria": {
+    "defaultMessage": "Chọn repo hoặc Orca worktree",
+    "description": "Aria label chọn repo trong workbench"
+  },
+  "shell.workbench.resolve": {
+    "defaultMessage": "Resolve",
+    "description": "Nút resolve thread"
+  },
+  "shell.workbench.resolved-tag": {
+    "defaultMessage": "Đã resolve",
+    "description": "Nhãn thread đã resolve"
+  },
+  "shell.workbench.retry-job": {
+    "defaultMessage": "Retry Job",
+    "description": "Nút retry job lỗi"
+  },
+  "shell.workbench.right-ci": {
+    "defaultMessage": "Lỗi CI ({n})",
+    "description": "Tab lỗi CI"
+  },
+  "shell.workbench.right-drafts": {
+    "defaultMessage": "Nháp ({n})",
+    "description": "Tab khay nháp"
+  },
+  "shell.workbench.right-threads": {
+    "defaultMessage": "Threads ({n})",
+    "description": "Tab threads"
+  },
+  "shell.workbench.run-check-btn": {
+    "defaultMessage": "Chạy kiểm tra",
+    "description": "Nút chạy kiểm tra cục bộ"
+  },
+  "shell.workbench.running-check": {
+    "defaultMessage": "Đang chạy…",
+    "description": "Đang chạy kiểm tra"
+  },
+  "shell.workbench.save": {
+    "defaultMessage": "Lưu",
+    "description": "Nút lưu chỉnh sửa nháp"
+  },
+  "shell.workbench.save-draft": {
+    "defaultMessage": "Lưu nháp",
+    "description": "Nút lưu nháp nhận xét"
+  },
+  "shell.workbench.send-ai": {
+    "defaultMessage": "Gửi Bot AI",
+    "description": "Đích gửi 1: AI Bot"
+  },
+  "shell.workbench.send-both": {
+    "defaultMessage": "Cả hai",
+    "description": "Đích gửi 3: GitLab + AI Bot"
+  },
+  "shell.workbench.send-ci-ai": {
+    "defaultMessage": "Gửi lỗi CI → Bot AI",
+    "description": "Nút gửi log lỗi CI cho bot sửa"
+  },
+  "shell.workbench.send-gitlab": {
+    "defaultMessage": "Đăng GitLab",
+    "description": "Đích gửi 2: GitLab MR"
+  },
+  "shell.workbench.send-open-ai": {
+    "defaultMessage": "Gom thread Open → Bot AI",
+    "description": "Nút gom thread chưa resolve gửi bot sửa"
+  },
+  "shell.workbench.sent-section": {
+    "defaultMessage": "Đã gửi ({n})",
+    "description": "Tiêu đề danh sách nhận xét đã gửi"
+  },
+  "shell.workbench.shortcuts": {
+    "defaultMessage": "Phím tắt: j/k chuyển file · Esc đóng",
+    "description": "Gợi ý phím tắt"
+  },
+  "shell.workbench.source-gitlab": {
+    "defaultMessage": "GitLab MR",
+    "description": "Nguồn diff: GitLab Merge Request"
+  },
+  "shell.workbench.source-local": {
+    "defaultMessage": "Local / Gate",
+    "description": "Nguồn diff: commit local hoặc gate"
+  },
+  "shell.workbench.stage-clear": {
+    "defaultMessage": "Bỏ chọn",
+    "description": "Bỏ chọn tất cả file"
+  },
+  "shell.workbench.stage-count": {
+    "defaultMessage": "Đã chọn {selected}/{total} file",
+    "description": "Đếm file được chọn"
+  },
+  "shell.workbench.stage-heading": {
+    "defaultMessage": "Chọn file để commit",
+    "description": "Chọn file cần stage"
+  },
+  "shell.workbench.stage-select-all": {
+    "defaultMessage": "Chọn tất cả",
+    "description": "Chọn toàn bộ file"
+  },
+  "shell.workbench.switch-to-commit": {
+    "defaultMessage": "Commit & Push ngay",
+    "description": "Nút chuyển sang form Commit & Push"
+  },
+  "shell.workbench.sync-btn": {
+    "defaultMessage": "Sync origin",
+    "description": "Nút đồng bộ Git từ origin"
+  },
+  "shell.workbench.syncing": {
+    "defaultMessage": "Đang sync…",
+    "description": "Đang đồng bộ git"
+  },
+  "shell.workbench.threads-all": {
+    "defaultMessage": "Tất cả",
+    "description": "Lọc tất cả thread"
+  },
+  "shell.workbench.threads-open": {
+    "defaultMessage": "Đang mở",
+    "description": "Lọc thread đang mở"
+  },
+  "shell.workbench.ticket-branch": {
+    "defaultMessage": "Nhánh",
+    "description": "Nhãn nhánh ticket"
+  },
+  "shell.workbench.ticket-repo": {
+    "defaultMessage": "Repo",
+    "description": "Nhãn repo ticket"
+  },
+  "shell.workbench.ticket-tasks": {
+    "defaultMessage": "Task liên quan",
+    "description": "Nhãn task liên quan"
+  },
+  "shell.workbench.title": {
+    "defaultMessage": "Review Workbench",
+    "description": "Tiêu đề cửa sổ review code toàn màn hình"
+  },
+  "shell.workbench.unapprove-btn": {
+    "defaultMessage": "Bỏ Approve",
+    "description": "Nút bỏ approve MR"
+  },
+  "shell.workbench.unresolve": {
+    "defaultMessage": "Mở lại",
+    "description": "Nút mở lại thread"
+  },
+  "shell.workbench.unviewed-only": {
+    "defaultMessage": "Chưa xem",
+    "description": "Bộ lọc chỉ hiện file chưa xem"
+  },
+  "shell.workbench.viewed": {
+    "defaultMessage": "Đã xem",
+    "description": "Nhãn checkbox file đã xem"
+  },
+  "shell.workbench.viewed-progress": {
+    "defaultMessage": "Đã xem {done}/{total} file",
+    "description": "Tiến độ review file"
+  },
+  "shell.workbench.worktree-badge": {
+    "defaultMessage": "Worktree",
+    "description": "Nhãn Orca worktree"
   },
   "shell.workload.aria": {
     "defaultMessage": "Biểu đồ tải bot và chuyên môn thủ công",

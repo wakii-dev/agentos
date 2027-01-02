@@ -60,6 +60,10 @@ vi.mock("@/lib/session", () => ({
   fetchGateDiffSummary: fetchGateDiffSummaryMock,
   fetchGitCommitFeed: fetchGitCommitFeedMock,
   fetchGitCommitDiff: fetchGitCommitDiffMock,
+  commitAndPushGitChanges: vi.fn().mockResolvedValue({ ok: true, commitHash: "c1", pushed: true, branch: "main" }),
+  syncGitBranch: vi.fn().mockResolvedValue({ ok: true, branch: "main", remoteBranch: "origin/main", synced: true, aheadCount: 0, behindCount: 0 }),
+  fetchLocalRepoChecks: vi.fn().mockResolvedValue({ ok: true, repoPath: "/repo", availableOptions: [], packageManager: "npm" }),
+  runLocalRepoCheck: vi.fn().mockResolvedValue({ ok: true, success: true, exitCode: 0, checkKey: "lint", label: "npm run lint", durationMs: 120, outputTruncated: "all good" }),
 }));
 
 vi.mock("./VRBaDevChatWidgetBody", () => ({

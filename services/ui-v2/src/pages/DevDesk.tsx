@@ -14,6 +14,7 @@ import type { BotBubble, BotTask, PendingGate } from "@/lib/companyTypes";
 import type { GateDeliveryState } from "@/components/company/GatesBar";
 import { VRDeskViewport } from "@/components/desk/VRDeskViewport";
 import type { DeskUserPreferences } from "@/components/desk/vrDeskTools";
+import type { TaskChatPanelItem } from "@/components/desk/vrTaskChatGrid";
 import { jumpToDeskPanel, toggleDeskPin, type DeskState } from "@/lib/devDesk";
 
 export function DevDesk({
@@ -36,7 +37,9 @@ export function DevDesk({
   onJumpMap,
   onOpenSelfHeal,
   onOpenDeskSettings,
+  onOpenQuickMrReview,
   onNavigateView,
+  incomingOpenRequest,
 }: {
   me: Me;
   orgId?: string;
@@ -60,7 +63,14 @@ export function DevDesk({
   onJumpMap: (botId: string) => void;
   onOpenSelfHeal: () => void;
   onOpenDeskSettings?: () => void;
+  onOpenQuickMrReview?: (mrRef?: string) => void;
   onNavigateView?: (view: "map" | "office" | "desk" | "tickets" | "settings" | "analytics") => void;
+  incomingOpenRequest?: {
+    panel: Omit<TaskChatPanelItem, "minimized" | "lastActiveAt">;
+    prefill?: string;
+    autoOpenWorkbench?: boolean;
+    version: number;
+  } | null;
 }) {
   const [companyTasks, setCompanyTasks] = useState<BotTask[]>([]);
   const [tickets, setTickets] = useState<TicketBoardRow[]>([]);
@@ -144,7 +154,9 @@ export function DevDesk({
         onJumpMap={onJumpMap}
         onOpenSelfHeal={onOpenSelfHeal}
         onOpenDeskSettings={onOpenDeskSettings}
+        onOpenQuickMrReview={onOpenQuickMrReview}
         onNavigateView={onNavigateView}
+        incomingOpenRequest={incomingOpenRequest}
       />
     </div>
   );

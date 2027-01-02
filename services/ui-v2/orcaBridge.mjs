@@ -2257,25 +2257,52 @@ export function createOrcaBridge(opts = {}) {
   }
 
   async function resolveAllowedGitRepo(requestedRepoPath = "") {
-    const repos = await listAllRepos().catch(() => []);
+    const [repos, agents] = await Promise.all([
+      listAllRepos().catch(() => []),
+      listAllAgents().catch(() => []),
+    ]);
     const allowedRoots = [];
     const repoOptions = [];
-    const addRoot = (candidate, label) => {
+    const localEntries = [];
+    const remoteNames = new Map();
+
+    const addRoot = (candidate, label, kind = "repo", extra = {}) => {
       if (!candidate || typeof candidate !== "string") return;
       try {
         const real = fs.realpathSync(candidate);
         if (!allowedRoots.includes(real)) {
           allowedRoots.push(real);
-          repoOptions.push({ name: label || path.basename(real), path: real });
+          const name = label || path.basename(real);
+          const entry = { name, path: real, kind, ...extra };
+          repoOptions.push(entry);
+          localEntries.push(entry);
         }
       } catch {
         // ignore missing paths
       }
     };
-    addRoot(REPO_ROOT, path.basename(REPO_ROOT));
+
+    addRoot(REPO_ROOT, path.basename(REPO_ROOT), "repo");
     for (const r of repos) {
-      if (r && r.path) addRoot(r.path, r.name || path.basename(r.path));
+      if (!r) continue;
+      const base = r.displayName || (r.path ? path.basename(r.path) : "");
+      if (r._env) {
+        if (base) remoteNames.set(base.toLowerCase(), r._env);
+        if (base) remoteNames.set(`${r._env} · ${base}`.toLowerCase(), r._env);
+        if (r.path) remoteNames.set(String(r.path).trim().toLowerCase(), r._env);
+        continue;
+      }
+      if (r.path) addRoot(r.path, base || path.basename(r.path), "repo");
     }
+    for (const a of agents) {
+      if (!a || a._env) continue;
+      const wt = a.worktreePath || a.cwd;
+      if (wt) {
+        const label = a.title ? `${a.title} (worktree)` : a.repo ? `${a.repo} (worktree)` : path.basename(wt);
+        addRoot(wt, label, "worktree", { botId: a.orcaSessionId || undefined });
+      }
+    }
+
     const isAllowed = (cand) => {
       if (!cand || typeof cand !== "string") return null;
       try {
@@ -2285,8 +2312,31 @@ export function createOrcaBridge(opts = {}) {
         return null;
       }
     };
-    const targetDir = isAllowed(requestedRepoPath) || isAllowed(REPO_ROOT) || allowedRoots[0] || "";
-    return { targetDir, repoOptions };
+
+    const rawHint = String(requestedRepoPath || "").trim();
+    let targetDir = isAllowed(rawHint);
+    let remoteEnvironment = null;
+
+    if (!targetDir && rawHint) {
+      const lowerHint = rawHint.toLowerCase();
+      const bareHint = rawHint.includes(" · ") ? rawHint.split(" · ").pop().trim().toLowerCase() : lowerHint;
+      const nameHit = localEntries.find(
+        (e) =>
+          e.name.toLowerCase() === lowerHint ||
+          e.name.toLowerCase() === bareHint ||
+          path.basename(e.path).toLowerCase() === bareHint,
+      );
+      if (nameHit) {
+        targetDir = nameHit.path;
+      } else if (remoteNames.has(lowerHint)) {
+        remoteEnvironment = remoteNames.get(lowerHint) || null;
+      }
+    }
+
+    if (!targetDir && !remoteEnvironment) {
+      targetDir = isAllowed(REPO_ROOT) || allowedRoots[0] || "";
+    }
+    return { targetDir, repoOptions, remoteEnvironment };
   }
 
   async function getGitCommitFeed({ repoPath: requestedRepoPath = "", limit = 15 } = {}) {
@@ -2392,6 +2442,799 @@ export function createOrcaBridge(opts = {}) {
         reason: err instanceof Error ? err.message : "Could not read commit diff.",
       };
     }
+  }
+
+  function validateGitBranchName(rawBranch) {
+    const branch = String(rawBranch || "").trim();
+    if (!branch || branch.length > 120) return null;
+    if (
+      branch.startsWith("-") ||
+      branch.endsWith(".lock") ||
+      branch.endsWith(".") ||
+      branch.endsWith("/") ||
+      branch.includes("..") ||
+      branch.includes("@{") ||
+      branch.includes("//") ||
+      branch.includes("\\")
+    ) {
+      return null;
+    }
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,119}$/.test(branch)) return null;
+    return branch;
+  }
+
+  async function getGitWorkingTree({ repoPath: requestedRepoPath = "", filePath: requestedFilePath = "" } = {}) {
+    const { targetDir, repoOptions, remoteEnvironment } = await resolveAllowedGitRepo(requestedRepoPath);
+    if (!targetDir) {
+      return {
+        available: false,
+        repoPath: "",
+        repoName: "",
+        branch: "",
+        detached: false,
+        isWorktree: false,
+        isDefaultBranch: false,
+        hasRemoteOrigin: false,
+        remoteOriginBranchExists: false,
+        aheadCount: 0,
+        behindCount: 0,
+        hasConflicts: false,
+        conflictFiles: [],
+        remoteEnvironment: remoteEnvironment || null,
+        repos: repoOptions,
+        totalFiles: 0,
+        insertions: 0,
+        deletions: 0,
+        files: [],
+        patchExcerpt: "",
+        truncated: false,
+        selectedFile: null,
+        reason: remoteEnvironment
+          ? `Repo thuộc Orca environment từ xa (${remoteEnvironment}) — thao tác git working tree chỉ hỗ trợ repo/worktree cục bộ.`
+          : "No valid local git repository found.",
+      };
+    }
+
+    const gitExec = async (args, timeout = 6000) => {
+      const { stdout } = await execFileAsync("git", ["-C", targetDir, ...args], {
+        timeout,
+        maxBuffer: 2 * 1024 * 1024,
+      });
+      return String(stdout || "");
+    };
+
+    let topLevel = targetDir;
+    try {
+      topLevel = (await gitExec(["rev-parse", "--show-toplevel"])).trim() || targetDir;
+    } catch {
+      return {
+        available: false,
+        repoPath: targetDir,
+        repoName: path.basename(targetDir),
+        branch: "",
+        detached: false,
+        isWorktree: false,
+        isDefaultBranch: false,
+        hasRemoteOrigin: false,
+        remoteOriginBranchExists: false,
+        aheadCount: 0,
+        behindCount: 0,
+        hasConflicts: false,
+        conflictFiles: [],
+        repos: repoOptions,
+        totalFiles: 0,
+        insertions: 0,
+        deletions: 0,
+        files: [],
+        patchExcerpt: "",
+        truncated: false,
+        selectedFile: null,
+        reason: "Selected directory is not a git repository.",
+      };
+    }
+
+    const [branchRaw, statusRaw, originUrlRaw, gitDirRaw, gitCommonRaw] = await Promise.all([
+      gitExec(["rev-parse", "--abbrev-ref", "HEAD"]).catch(() => "HEAD"),
+      gitExec(["status", "--porcelain=v1"]).catch(() => ""),
+      gitExec(["remote", "get-url", "origin"]).catch(() => ""),
+      gitExec(["rev-parse", "--git-dir"]).catch(() => ".git"),
+      gitExec(["rev-parse", "--git-common-dir"]).catch(() => ".git"),
+    ]);
+
+    const branch = branchRaw.trim() || "HEAD";
+    const detached = branch === "HEAD";
+    const isWorktree =
+      Boolean(gitDirRaw.trim() && gitCommonRaw.trim()) &&
+      path.resolve(topLevel, gitDirRaw.trim()) !== path.resolve(topLevel, gitCommonRaw.trim());
+    const hasRemoteOrigin = Boolean(originUrlRaw.trim());
+    const safeBranch = !detached ? validateGitBranchName(branch) : null;
+    let remoteOriginBranchExists = false;
+    let aheadCount = 0;
+    let behindCount = 0;
+    if (safeBranch && hasRemoteOrigin) {
+      try {
+        await execFileAsync("git", ["-C", topLevel, "show-ref", "--verify", "--quiet", `refs/remotes/origin/${safeBranch}`], {
+          timeout: 4000,
+        });
+        remoteOriginBranchExists = true;
+        const countsRaw = await gitExec(["rev-list", "--left-right", "--count", `HEAD...origin/${safeBranch}`]).catch(() => "");
+        const parts = countsRaw.trim().split(/\s+/);
+        if (parts.length >= 2) {
+          aheadCount = Math.max(0, Number.parseInt(parts[0], 10) || 0);
+          behindCount = Math.max(0, Number.parseInt(parts[1], 10) || 0);
+        }
+      } catch {
+        remoteOriginBranchExists = false;
+      }
+    }
+
+    let numstatRaw = "";
+    let diffRaw = "";
+    try {
+      [numstatRaw, diffRaw] = await Promise.all([
+        gitExec(["diff", "--numstat", "HEAD"]),
+        gitExec(["diff", "--no-color", "-U3", "HEAD"]),
+      ]);
+    } catch {
+      [numstatRaw, diffRaw] = await Promise.all([
+        gitExec(["diff", "--numstat"]).catch(() => ""),
+        gitExec(["diff", "--no-color", "-U3"]).catch(() => ""),
+      ]);
+    }
+
+    const statsByPath = parseGitDiffNumstat(numstatRaw);
+    const binaryPaths = new Set();
+    for (const line of numstatRaw.split(/\r?\n/)) {
+      if (!line) continue;
+      const parts = line.split("\t");
+      if (parts.length >= 3 && parts[0] === "-" && parts[1] === "-") {
+        binaryPaths.add(parts.slice(2).join("\t").trim());
+      }
+    }
+
+    const files = [];
+    const conflictFiles = [];
+    const seen = new Set();
+    let totalIns = 0;
+    let totalDel = 0;
+    const CONFLICT_CODES = new Set(["UU", "AA", "DD", "AU", "UA", "DU", "UD"]);
+
+    for (const line of statusRaw.split(/\r?\n/)) {
+      if (!line || line.length < 4) continue;
+      const xy = line.slice(0, 2);
+      const rawFile = line.slice(3).trim();
+      const fp = rawFile.includes(" -> ") ? rawFile.split(" -> ").pop().trim() : rawFile;
+      if (!fp || seen.has(fp)) continue;
+      seen.add(fp);
+      const st = statsByPath.get(fp) || { insertions: 0, deletions: 0 };
+      const conflicted = CONFLICT_CODES.has(xy);
+      if (conflicted) conflictFiles.push(fp);
+      const status = xy === "??" ? "U" : xy.includes("D") ? "D" : xy.includes("A") ? "A" : xy.includes("R") ? "R" : "M";
+      const staged = xy[0] !== " " && xy[0] !== "?";
+      const unstaged = xy[1] !== " ";
+      totalIns += st.insertions;
+      totalDel += st.deletions;
+      files.push({
+        path: fp,
+        status,
+        staged,
+        unstaged,
+        conflicted,
+        insertions: st.insertions,
+        deletions: st.deletions,
+        binary: binaryPaths.has(fp),
+      });
+    }
+
+    for (const [fp, st] of statsByPath.entries()) {
+      if (seen.has(fp)) continue;
+      seen.add(fp);
+      totalIns += st.insertions;
+      totalDel += st.deletions;
+      files.push({
+        path: fp,
+        status: "M",
+        staged: false,
+        unstaged: true,
+        insertions: st.insertions,
+        deletions: st.deletions,
+        binary: binaryPaths.has(fp),
+      });
+    }
+
+    const untrackedDiffFor = async (relPath) => {
+      try {
+        const absTarget = path.resolve(topLevel, relPath);
+        const rel = path.relative(topLevel, absTarget);
+        if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return "";
+        const { stdout } = await execFileAsync(
+          "git",
+          ["-C", topLevel, "diff", "--no-color", "--no-index", "-U3", "--", "/dev/null", rel],
+          { timeout: 4000, maxBuffer: 512 * 1024 },
+        );
+        return String(stdout || "");
+      } catch (err) {
+        return err && typeof err.stdout === "string" ? err.stdout : "";
+      }
+    };
+
+    const safeFilePath =
+      typeof requestedFilePath === "string" && requestedFilePath && !requestedFilePath.startsWith("-")
+        ? requestedFilePath
+        : "";
+    let selectedFile = null;
+    let targetDiffRaw = diffRaw;
+
+    if (safeFilePath) {
+      const matched = files.find((f) => f.path === safeFilePath);
+      if (matched) {
+        selectedFile = matched.path;
+        if (matched.status === "U") {
+          targetDiffRaw = await untrackedDiffFor(matched.path);
+        } else {
+          try {
+            targetDiffRaw = await gitExec(["diff", "--no-color", "-U3", "HEAD", "--", matched.path]);
+          } catch {
+            targetDiffRaw = await gitExec(["diff", "--no-color", "-U3", "--", matched.path]).catch(() => "");
+          }
+        }
+      }
+    } else {
+      const untracked = files.filter((f) => f.status === "U").slice(0, 6);
+      for (const uf of untracked) {
+        if (targetDiffRaw.length > 70_000) break;
+        const patch = await untrackedDiffFor(uf.path);
+        if (patch) targetDiffRaw = targetDiffRaw ? `${targetDiffRaw}\n${patch}` : patch;
+      }
+    }
+
+    const MAX_LINES = safeFilePath ? 1200 : 1000;
+    const MAX_CHARS = safeFilePath ? 96_000 : 90_000;
+    const MAX_FILES = 120;
+    const diffLines = targetDiffRaw ? targetDiffRaw.split(/\r?\n/) : [];
+    let truncated = diffLines.length > MAX_LINES || targetDiffRaw.length > MAX_CHARS;
+    let patchExcerpt = diffLines.slice(0, MAX_LINES).join("\n");
+    if (patchExcerpt.length > MAX_CHARS) {
+      patchExcerpt = patchExcerpt.slice(0, MAX_CHARS);
+      truncated = true;
+    }
+
+    return {
+      available: true,
+      repoPath: topLevel,
+      repoName: path.basename(topLevel),
+      branch,
+      detached,
+      isWorktree,
+      isDefaultBranch: branch === "main" || branch === "master",
+      hasRemoteOrigin,
+      remoteOriginBranchExists,
+      aheadCount,
+      behindCount,
+      hasConflicts: conflictFiles.length > 0,
+      conflictFiles,
+      remoteEnvironment: null,
+      repos: repoOptions,
+      totalFiles: files.length,
+      insertions: totalIns,
+      deletions: totalDel,
+      files: files.slice(0, MAX_FILES),
+      patchExcerpt,
+      truncated: truncated || files.length > MAX_FILES,
+      selectedFile,
+    };
+  }
+
+  async function syncGitBranch({ repoPath: requestedRepoPath = "", rebase = true } = {}) {
+    const { targetDir, remoteEnvironment } = await resolveAllowedGitRepo(requestedRepoPath);
+    if (!targetDir) {
+      throw new Error(
+        remoteEnvironment
+          ? `Repo thuộc Orca environment từ xa (${remoteEnvironment}) — không thể đồng bộ Git từ host cục bộ.`
+          : "Không tìm thấy repository Git hợp lệ.",
+      );
+    }
+
+    const gitExec = async (args, timeout = 15_000) => {
+      const { stdout } = await execFileAsync("git", ["-C", targetDir, ...args], {
+        timeout,
+        maxBuffer: 2 * 1024 * 1024,
+      });
+      return String(stdout || "");
+    };
+
+    const topLevel = (await gitExec(["rev-parse", "--show-toplevel"])).trim() || targetDir;
+    const branchRaw = (await gitExec(["rev-parse", "--abbrev-ref", "HEAD"])).trim() || "HEAD";
+    const safeBranch = branchRaw !== "HEAD" ? validateGitBranchName(branchRaw) : null;
+    if (!safeBranch) {
+      throw new Error("HEAD đang detached hoặc tên nhánh không hợp lệ — không thể pull/sync.");
+    }
+
+    const originUrl = (await gitExec(["remote", "get-url", "origin"]).catch(() => "")).trim();
+    if (!originUrl) {
+      throw new Error("Repo chưa cấu hình remote 'origin' để đồng bộ.");
+    }
+
+    const statusBefore = await gitExec(["status", "--porcelain=v1"]).catch(() => "");
+    const statusLines = statusBefore.split(/\r?\n/).filter((l) => l.length >= 4);
+    const conflictCodes = new Set(["UU", "AA", "DD", "AU", "UA", "DU", "UD"]);
+    const existingConflicts = statusLines
+      .filter((l) => conflictCodes.has(l.slice(0, 2)))
+      .map((l) => l.slice(3).trim());
+    if (existingConflicts.length > 0) {
+      return {
+        ok: false,
+        conflicted: true,
+        conflictFiles: existingConflicts,
+        repoPath: topLevel,
+        branch: safeBranch,
+        aheadCount: 0,
+        behindCount: 0,
+        pulled: false,
+        detail: `Repo đang có ${existingConflicts.length} file conflict chưa xử lý.`,
+      };
+    }
+
+    const dirtyTracked = statusLines.filter((l) => l.slice(0, 2) !== "??");
+    if (dirtyTracked.length > 0) {
+      throw new Error("Working tree có thay đổi chưa commit — vui lòng commit trước khi pull/sync từ origin.");
+    }
+
+    await gitExec(["fetch", "--prune", "origin"], 25_000);
+
+    let remoteExists = false;
+    try {
+      await execFileAsync("git", ["-C", topLevel, "show-ref", "--verify", "--quiet", `refs/remotes/origin/${safeBranch}`], {
+        timeout: 4000,
+      });
+      remoteExists = true;
+    } catch {
+      remoteExists = false;
+    }
+
+    if (!remoteExists) {
+      return {
+        ok: true,
+        conflicted: false,
+        conflictFiles: [],
+        repoPath: topLevel,
+        branch: safeBranch,
+        aheadCount: 0,
+        behindCount: 0,
+        pulled: false,
+        detail: `Đã fetch origin. Nhánh '${safeBranch}' chưa có trên origin.`,
+      };
+    }
+
+    let pulled = false;
+    try {
+      const pullArgs = rebase ? ["pull", "--rebase", "origin", safeBranch] : ["pull", "--ff-only", "origin", safeBranch];
+      await gitExec(pullArgs, 30_000);
+      pulled = true;
+    } catch (err) {
+      const afterErrStatus = await gitExec(["status", "--porcelain=v1"]).catch(() => "");
+      const conflictFiles = afterErrStatus
+        .split(/\r?\n/)
+        .filter((l) => l.length >= 4 && conflictCodes.has(l.slice(0, 2)))
+        .map((l) => l.slice(3).trim());
+      if (rebase) {
+        await gitExec(["rebase", "--abort"]).catch(() => "");
+      }
+      if (conflictFiles.length > 0) {
+        return {
+          ok: false,
+          conflicted: true,
+          conflictFiles,
+          repoPath: topLevel,
+          branch: safeBranch,
+          aheadCount: 0,
+          behindCount: 0,
+          pulled: false,
+          detail: `Phát sinh conflict khi sync với origin/${safeBranch} (${conflictFiles.join(", ")}). Đã tự động hủy rebase để giữ repo sạch.`,
+        };
+      }
+      const errMsg = err instanceof Error ? err.message : "Pull từ origin thất bại.";
+      throw new Error(errMsg);
+    }
+
+    const countsRaw = await gitExec(["rev-list", "--left-right", "--count", `HEAD...origin/${safeBranch}`]).catch(() => "");
+    const parts = countsRaw.trim().split(/\s+/);
+    const aheadCount = parts.length >= 2 ? Math.max(0, Number.parseInt(parts[0], 10) || 0) : 0;
+    const behindCount = parts.length >= 2 ? Math.max(0, Number.parseInt(parts[1], 10) || 0) : 0;
+
+    return {
+      ok: true,
+      conflicted: false,
+      conflictFiles: [],
+      repoPath: topLevel,
+      branch: safeBranch,
+      aheadCount,
+      behindCount,
+      pulled,
+      detail: `Đã đồng bộ nhánh '${safeBranch}' với origin/${safeBranch}.`,
+    };
+  }
+
+  const ALLOWED_LOCAL_SCRIPT_NAMES = [
+    { name: "lint", category: "lint" },
+    { name: "check:ts", category: "typecheck" },
+    { name: "typecheck", category: "typecheck" },
+    { name: "check:tokens", category: "lint" },
+    { name: "check:i18n", category: "lint" },
+    { name: "check:conformance", category: "lint" },
+    { name: "check:fe", category: "verify" },
+    { name: "test", category: "test" },
+    { name: "test:unit", category: "test" },
+    { name: "build", category: "build" },
+  ];
+
+  async function resolveLocalCheckEntries(requestedRepoPath = "") {
+    const { targetDir, remoteEnvironment } = await resolveAllowedGitRepo(requestedRepoPath);
+    if (!targetDir) {
+      return {
+        available: false,
+        repoPath: "",
+        repoName: "",
+        entries: [],
+        reason: remoteEnvironment
+          ? `Repo thuộc Orca environment từ xa (${remoteEnvironment}) — chỉ hỗ trợ chạy kiểm tra cục bộ.`
+          : "Không tìm thấy repository Git hợp lệ.",
+      };
+    }
+
+    let topLevel = targetDir;
+    try {
+      const { stdout } = await execFileAsync("git", ["-C", targetDir, "rev-parse", "--show-toplevel"], {
+        timeout: 4000,
+      });
+      topLevel = String(stdout || "").trim() || targetDir;
+    } catch {
+      topLevel = targetDir;
+    }
+
+    let realTop = "";
+    try {
+      realTop = fs.realpathSync(topLevel);
+    } catch {
+      return {
+        available: false,
+        repoPath: targetDir,
+        repoName: path.basename(targetDir),
+        entries: [],
+        reason: "Thư mục repository không tồn tại.",
+      };
+    }
+
+    const pkgDirs = [];
+    const seenDirs = new Set();
+    const addPkgDir = (candidateDir) => {
+      try {
+        const realCand = fs.realpathSync(candidateDir);
+        if (realCand !== realTop && !realCand.startsWith(realTop + path.sep)) return;
+        if (seenDirs.has(realCand)) return;
+        if (!fs.existsSync(path.join(realCand, "package.json"))) return;
+        seenDirs.add(realCand);
+        pkgDirs.push(realCand);
+      } catch {
+        /* ignore invalid dir */
+      }
+    };
+
+    addPkgDir(realTop);
+
+    try {
+      const rootPkgPath = path.join(realTop, "package.json");
+      if (fs.existsSync(rootPkgPath)) {
+        const rootPkg = JSON.parse(fs.readFileSync(rootPkgPath, "utf8"));
+        const rawWorkspaces = Array.isArray(rootPkg?.workspaces)
+          ? rootPkg.workspaces
+          : Array.isArray(rootPkg?.workspaces?.packages)
+            ? rootPkg.workspaces.packages
+            : [];
+        for (const rawPattern of rawWorkspaces.slice(0, 12)) {
+          const pattern = String(rawPattern || "").trim().replace(/\/+$/, "");
+          if (!pattern || pattern.startsWith("!") || pattern.includes("..") || path.isAbsolute(pattern)) continue;
+          if (pattern.endsWith("/*")) {
+            const baseRel = pattern.slice(0, -2);
+            const baseAbs = path.resolve(realTop, baseRel);
+            try {
+              const realBase = fs.realpathSync(baseAbs);
+              if (realBase !== realTop && !realBase.startsWith(realTop + path.sep)) continue;
+              const children = fs.readdirSync(realBase, { withFileTypes: true });
+              for (const child of children.slice(0, 12)) {
+                if (child.isDirectory() && !child.name.startsWith(".")) {
+                  addPkgDir(path.join(realBase, child.name));
+                }
+              }
+            } catch {
+              /* ignore missing workspace root */
+            }
+          } else if (!pattern.includes("*")) {
+            addPkgDir(path.resolve(realTop, pattern));
+          }
+        }
+      }
+    } catch {
+      /* ignore malformed package.json */
+    }
+
+    const entries = [];
+    for (const pkgDir of pkgDirs) {
+      let pkgJson = null;
+      try {
+        pkgJson = JSON.parse(fs.readFileSync(path.join(pkgDir, "package.json"), "utf8"));
+      } catch {
+        continue;
+      }
+      const scripts = pkgJson?.scripts;
+      if (!scripts || typeof scripts !== "object") continue;
+      const relScope = path.relative(realTop, pkgDir).replace(/\\/g, "/") || ".";
+      const scopeLabel = relScope === "." ? path.basename(realTop) : path.basename(pkgDir);
+
+      for (const spec of ALLOWED_LOCAL_SCRIPT_NAMES) {
+        const scriptBody = scripts[spec.name];
+        if (typeof scriptBody !== "string" || !scriptBody.trim()) continue;
+        const id = relScope === "." ? `root:${spec.name}` : `ws:${relScope}:${spec.name}`;
+        entries.push({
+          id,
+          label: relScope === "." ? spec.name : `${scopeLabel} · ${spec.name}`,
+          scriptName: spec.name,
+          scope: relScope,
+          category: spec.category,
+          cmd: "npm",
+          args: ["run", spec.name],
+          cwd: pkgDir,
+        });
+      }
+    }
+
+    const pyCandidates = [realTop, path.join(realTop, "services", "api")];
+    for (const pyDir of pyCandidates) {
+      try {
+        const realPyDir = fs.realpathSync(pyDir);
+        if (realPyDir !== realTop && !realPyDir.startsWith(realTop + path.sep)) continue;
+        const hasPyConfig =
+          fs.existsSync(path.join(realPyDir, "pytest.ini")) ||
+          fs.existsSync(path.join(realPyDir, "pyproject.toml"));
+        if (!hasPyConfig) continue;
+        const relScope = path.relative(realTop, realPyDir).replace(/\\/g, "/") || ".";
+        entries.push({
+          id: relScope === "." ? "root:pytest" : `ws:${relScope}:pytest`,
+          label: relScope === "." ? "pytest" : `${path.basename(realPyDir)} · pytest`,
+          scriptName: "pytest",
+          scope: relScope,
+          category: "test",
+          cmd: "pytest",
+          args: ["-q"],
+          cwd: realPyDir,
+        });
+      } catch {
+        /* ignore */
+      }
+    }
+
+    return {
+      available: true,
+      repoPath: realTop,
+      repoName: path.basename(realTop),
+      entries,
+    };
+  }
+
+  async function discoverLocalChecks({ repoPath: requestedRepoPath = "" } = {}) {
+    const resolved = await resolveLocalCheckEntries(requestedRepoPath);
+    return {
+      available: resolved.available,
+      repoPath: resolved.repoPath,
+      repoName: resolved.repoName,
+      reason: resolved.reason,
+      checks: resolved.entries.map(({ id, label, scriptName, scope, category }) => ({
+        id,
+        label,
+        scriptName,
+        scope,
+        category,
+      })),
+    };
+  }
+
+  async function runLocalRepoCheck({ repoPath: requestedRepoPath = "", checkId = "" } = {}) {
+    const cleanId = String(checkId || "").trim();
+    if (!cleanId) {
+      throw new Error("Vui lòng chọn lệnh kiểm tra hợp lệ.");
+    }
+    const resolved = await resolveLocalCheckEntries(requestedRepoPath);
+    if (!resolved.available) {
+      throw new Error(resolved.reason || "Không tìm thấy repository Git hợp lệ.");
+    }
+    const entry = resolved.entries.find((e) => e.id === cleanId);
+    if (!entry) {
+      throw new Error("Lệnh kiểm tra không nằm trong danh sách cho phép của repository.");
+    }
+
+    const startedAt = Date.now();
+    let passed = true;
+    let exitCode = 0;
+    let combinedOutput = "";
+
+    try {
+      const { stdout, stderr } = await execFileAsync(entry.cmd, entry.args, {
+        cwd: entry.cwd,
+        timeout: 90_000,
+        maxBuffer: 2 * 1024 * 1024,
+        env: { ...process.env, CI: "true", FORCE_COLOR: "0" },
+      });
+      combinedOutput = [stdout, stderr].filter(Boolean).join("\n").trim();
+    } catch (err) {
+      passed = false;
+      exitCode = typeof err?.code === "number" ? err.code : 1;
+      const out = err && typeof err.stdout === "string" ? err.stdout : "";
+      const errOut = err && typeof err.stderr === "string" ? err.stderr : "";
+      const fallbackMsg = err instanceof Error ? err.message : "Check execution failed";
+      combinedOutput = [out, errOut].filter(Boolean).join("\n").trim() || fallbackMsg;
+    }
+
+    const MAX_LINES = 240;
+    const MAX_CHARS = 18_000;
+    const allLines = combinedOutput ? combinedOutput.split(/\r?\n/) : [];
+    let truncated = false;
+    let excerptLines = allLines;
+    if (allLines.length > MAX_LINES) {
+      excerptLines = allLines.slice(allLines.length - MAX_LINES);
+      truncated = true;
+    }
+    let output = excerptLines.join("\n");
+    if (output.length > MAX_CHARS) {
+      output = output.slice(output.length - MAX_CHARS);
+      truncated = true;
+    }
+
+    return {
+      ok: true,
+      passed,
+      exitCode,
+      durationMs: Math.max(1, Date.now() - startedAt),
+      checkId: entry.id,
+      label: entry.label,
+      scope: entry.scope,
+      repoPath: resolved.repoPath,
+      output,
+      truncated,
+    };
+  }
+
+  async function commitAndPushGitChanges({
+    repoPath: requestedRepoPath = "",
+    message = "",
+    branch: requestedBranch = "",
+    createBranch = false,
+    push = true,
+    files: requestedFiles = [],
+  } = {}) {
+    const { targetDir, remoteEnvironment } = await resolveAllowedGitRepo(requestedRepoPath);
+    if (!targetDir) {
+      throw new Error(
+        remoteEnvironment
+          ? `Repo thuộc Orca environment từ xa (${remoteEnvironment}) — không thể commit/push trực tiếp từ host cục bộ.`
+          : "Không tìm thấy repository Git hợp lệ.",
+      );
+    }
+
+    const gitExec = async (args, timeout = 15_000) => {
+      const { stdout } = await execFileAsync("git", ["-C", targetDir, ...args], {
+        timeout,
+        maxBuffer: 2 * 1024 * 1024,
+      });
+      return String(stdout || "");
+    };
+
+    const topLevel = (await gitExec(["rev-parse", "--show-toplevel"])).trim() || targetDir;
+
+    const cleanMessage = String(message || "")
+      .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "")
+      .trim()
+      .slice(0, 500);
+
+    let currentBranch = (await gitExec(["rev-parse", "--abbrev-ref", "HEAD"])).trim() || "HEAD";
+    const rawReqBranch = String(requestedBranch || "").trim();
+    if (rawReqBranch) {
+      const validBranch = validateGitBranchName(rawReqBranch);
+      if (!validBranch) {
+        throw new Error("Tên nhánh Git không hợp lệ (chỉ dùng chữ, số, ., _, /, -).");
+      }
+      if (validBranch !== currentBranch) {
+        let localExists = false;
+        try {
+          await execFileAsync("git", ["-C", topLevel, "show-ref", "--verify", "--quiet", `refs/heads/${validBranch}`], {
+            timeout: 4000,
+          });
+          localExists = true;
+        } catch {
+          localExists = false;
+        }
+        if (localExists) {
+          await gitExec(["checkout", validBranch]);
+        } else if (createBranch) {
+          await gitExec(["checkout", "-b", validBranch]);
+        } else {
+          throw new Error(`Nhánh '${validBranch}' chưa tồn tại cục bộ.`);
+        }
+        currentBranch = validBranch;
+      }
+    }
+
+    if (currentBranch === "HEAD") {
+      throw new Error("HEAD đang detached — vui lòng nhập tên nhánh mới để commit và push.");
+    }
+
+    const validatedFiles = [];
+    if (Array.isArray(requestedFiles) && requestedFiles.length > 0) {
+      for (const rawF of requestedFiles.slice(0, 200)) {
+        const fp = String(rawF || "").trim();
+        if (!fp || fp.startsWith("-")) {
+          throw new Error("Đường dẫn file stage không hợp lệ.");
+        }
+        const abs = path.resolve(topLevel, fp);
+        const rel = path.relative(topLevel, abs);
+        if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) {
+          throw new Error("Đường dẫn file vượt ra ngoài phạm vi repo.");
+        }
+        validatedFiles.push(rel);
+      }
+    }
+
+    const statusBefore = (await gitExec(["status", "--porcelain=v1"])).trim();
+    if (statusBefore) {
+      if (validatedFiles.length > 0) {
+        await gitExec(["add", "--", ...validatedFiles]);
+      } else {
+        await gitExec(["add", "-A"]);
+      }
+    }
+
+    let hasStaged = false;
+    try {
+      await execFileAsync("git", ["-C", topLevel, "diff", "--cached", "--quiet"], { timeout: 5000 });
+      hasStaged = false;
+    } catch {
+      hasStaged = true;
+    }
+
+    let committed = false;
+    if (hasStaged) {
+      if (!cleanMessage) {
+        throw new Error("Vui lòng nhập commit message trước khi commit.");
+      }
+      await gitExec(["commit", "-m", cleanMessage]);
+      committed = true;
+    } else if (!push) {
+      throw new Error("Working tree sạch — không có thay đổi mới để commit.");
+    }
+
+    const commitHash = (await gitExec(["rev-parse", "--short", "HEAD"])).trim();
+    let pushed = false;
+    if (push) {
+      const originUrl = (await gitExec(["remote", "get-url", "origin"]).catch(() => "")).trim();
+      if (!originUrl) {
+        throw new Error("Repo chưa cấu hình remote 'origin' để push.");
+      }
+      const validPushBranch = validateGitBranchName(currentBranch);
+      if (!validPushBranch) {
+        throw new Error("Tên nhánh hiện tại không hợp lệ để push.");
+      }
+      await gitExec(["push", "-u", "origin", validPushBranch], 30_000);
+      pushed = true;
+    }
+
+    return {
+      ok: true,
+      repoPath: topLevel,
+      branch: currentBranch,
+      commitHash,
+      committed,
+      pushed,
+      remoteOriginBranchExists: pushed,
+    };
   }
 
   async function ensureWritableRun(envName, preferredRunId, objective) {
@@ -2904,6 +3747,11 @@ export function createOrcaBridge(opts = {}) {
     getGateDiffSummary,
     getGitCommitFeed,
     getGitCommitDiff,
+    getGitWorkingTree,
+    syncGitBranch,
+    discoverLocalChecks,
+    runLocalRepoCheck,
+    commitAndPushGitChanges,
     createAndDispatchTask,
     dispatchTask,
     cancelTask,

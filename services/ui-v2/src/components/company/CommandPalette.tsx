@@ -37,6 +37,8 @@ const msgs = defineMessages({
   actTelemetry: { id: "shell.cmdk.act-telemetry", defaultMessage: "Bật / Tắt Telemetry Live", description: "Lệnh bật tắt thẻ thông số hệ thống" },
   actSimulation: { id: "shell.cmdk.act-simulation", defaultMessage: "Điều phối / Chạy thử DAG", description: "Lệnh mở trình giao task kiểm thử DAG" },
   actNewTicket: { id: "shell.cmdk.act-new-ticket", defaultMessage: "Tạo ticket mới", description: "Lệnh mở form tạo ticket" },
+  actQuickMr: { id: "shell.cmdk.act-quick-mr", defaultMessage: "Mở nhanh Review GitLab MR", description: "Lệnh mở Review Workbench trực tiếp không cần ticket" },
+  actQuickMrDirect: { id: "shell.cmdk.act-quick-mr-direct", defaultMessage: "Mở nhanh GitLab MR: {ref}", description: "Lệnh mở thẳng MR từ URL hoặc !IID gõ trong Command Palette" },
   actMyTasks: { id: "shell.cmdk.act-my-tasks", defaultMessage: "Xem Việc của tôi", description: "Lệnh mở drawer Việc của tôi" },
   actInbox: { id: "shell.cmdk.act-inbox", defaultMessage: "Mở Hộp cảnh báo & Lịch sử", description: "Lệnh mở hộp thông báo" },
   actMuteSound: { id: "shell.cmdk.act-mute-sound", defaultMessage: "Tắt âm cảnh báo", description: "Lệnh tắt âm báo Gate/Watchdog" },
@@ -120,6 +122,7 @@ export function CommandPalette({
   onToggleTelemetry,
   onOpenSimulation,
   onOpenNewTicket,
+  onOpenQuickMrReview,
   onOpenMyTasks,
   onOpenInbox,
   soundMuted = false,
@@ -145,6 +148,7 @@ export function CommandPalette({
   onToggleTelemetry?: () => void;
   onOpenSimulation?: () => void;
   onOpenNewTicket?: () => void;
+  onOpenQuickMrReview?: (mrRef?: string) => void;
   onOpenMyTasks?: () => void;
   onOpenInbox?: () => void;
   soundMuted?: boolean;
@@ -467,6 +471,19 @@ export function CommandPalette({
         },
       });
     }
+    if (onOpenQuickMrReview) {
+      out.push({
+        id: "act:quick-mr",
+        badge: t(msgs.kindView),
+        tone: "view",
+        title: t(msgs.actQuickMr),
+        searchText: normalize(`mr merge request gitlab review workbench diff pr ${t(msgs.actQuickMr)}`),
+        onSelect: () => {
+          onClose();
+          onOpenQuickMrReview();
+        },
+      });
+    }
     if (onOpenMyTasks) {
       out.push({
         id: "act:my-tasks",
@@ -495,6 +512,7 @@ export function CommandPalette({
     onOpenInbox,
     onOpenMyTasks,
     onOpenNewTicket,
+    onOpenQuickMrReview,
     onOpenSelfHeal,
     onOpenSimulation,
     onOpenWebhooks,
@@ -509,15 +527,36 @@ export function CommandPalette({
   ]);
 
   const filtered = useMemo(() => {
-    const q = normalize(query.trim());
+    const trimmed = query.trim();
+    const q = normalize(trimmed);
+    const directMrMatch =
+      onOpenQuickMrReview && (/^!\d+$/.test(trimmed) || /\/-\/merge_requests\/\d+/i.test(trimmed))
+        ? trimmed
+        : null;
+    const directMrItems: PaletteItem[] = directMrMatch
+      ? [
+          {
+            id: "act:quick-mr-direct",
+            badge: t(msgs.kindView),
+            tone: "view",
+            title: t(msgs.actQuickMrDirect, { ref: directMrMatch }),
+            searchText: q,
+            onSelect: () => {
+              onClose();
+              onOpenQuickMrReview?.(directMrMatch);
+            },
+          },
+        ]
+      : [];
+
     const base = !q
       ? allItems.slice(0, 18)
       : allItems
           .filter((item) => q.split(/\s+/).filter(Boolean).every((term) => item.searchText.includes(term)))
           .slice(0, 20);
 
-    const parsedNl = parseNaturalPrompt(query, bots, selectedBotId);
-    if (!parsedNl) return base;
+    const parsedNl = directMrMatch ? null : parseNaturalPrompt(query, bots, selectedBotId);
+    if (!parsedNl) return [...directMrItems, ...base];
 
     const { targetBot, promptText } = parsedNl;
     const nlItems: PaletteItem[] = [
@@ -572,8 +611,8 @@ export function CommandPalette({
       },
     ];
 
-    return [...base, ...nlItems];
-  }, [allItems, bots, nlBusy, onClose, onSelectBot, orgId, query, selectedBotId]);
+    return [...directMrItems, ...base, ...nlItems];
+  }, [allItems, bots, nlBusy, onClose, onOpenQuickMrReview, onSelectBot, orgId, query, selectedBotId]);
 
   useEffect(() => {
     setCursor((c) => (filtered.length === 0 ? 0 : Math.min(c, filtered.length - 1)));

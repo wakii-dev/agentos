@@ -593,6 +593,8 @@ export async function fetchGateDiffSummary(
 export type GitCommitRepoOption = {
   name: string;
   path: string;
+  kind?: "repo" | "worktree";
+  botId?: string;
 };
 
 export type GitCommitItem = {
@@ -661,6 +663,174 @@ export async function fetchGitCommitDiff(
     throw new Error(body?.detail ?? `commit diff ${res.status}`);
   }
   return (await res.json()) as GitCommitDiff;
+}
+
+export type GitWorkingTreeFile = {
+  path: string;
+  status: "M" | "A" | "D" | "R" | "U";
+  staged: boolean;
+  unstaged: boolean;
+  conflicted?: boolean;
+  insertions: number;
+  deletions: number;
+  binary: boolean;
+};
+
+export type GitWorkingTree = {
+  available: boolean;
+  repoPath: string;
+  repoName: string;
+  branch: string;
+  detached: boolean;
+  isWorktree: boolean;
+  isDefaultBranch: boolean;
+  hasRemoteOrigin: boolean;
+  remoteOriginBranchExists: boolean;
+  aheadCount?: number;
+  behindCount?: number;
+  hasConflicts?: boolean;
+  conflictFiles?: string[];
+  remoteEnvironment?: string | null;
+  repos: GitCommitRepoOption[];
+  totalFiles: number;
+  insertions: number;
+  deletions: number;
+  files: GitWorkingTreeFile[];
+  patchExcerpt: string;
+  truncated: boolean;
+  selectedFile: string | null;
+  reason?: string;
+};
+
+export type GitCommitPushResult = {
+  ok: boolean;
+  repoPath: string;
+  branch: string;
+  commitHash: string;
+  committed: boolean;
+  pushed: boolean;
+  remoteOriginBranchExists: boolean;
+};
+
+export type GitSyncResult = {
+  ok: boolean;
+  conflicted: boolean;
+  conflictFiles: string[];
+  repoPath: string;
+  branch: string;
+  aheadCount: number;
+  behindCount: number;
+  pulled: boolean;
+  detail: string;
+};
+
+export type LocalCheckOption = {
+  id: string;
+  label: string;
+  scriptName: string;
+  scope: string;
+  category: string;
+};
+
+export type LocalCheckDiscovery = {
+  available: boolean;
+  repoPath: string;
+  repoName: string;
+  checks: LocalCheckOption[];
+  reason?: string;
+};
+
+export type LocalCheckRunResult = {
+  ok: boolean;
+  passed: boolean;
+  exitCode: number;
+  durationMs: number;
+  checkId: string;
+  label: string;
+  scope: string;
+  repoPath: string;
+  output: string;
+  truncated: boolean;
+};
+
+export async function fetchGitWorkingTree(opts?: {
+  repoPath?: string;
+  filePath?: string;
+}): Promise<GitWorkingTree> {
+  const params = new URLSearchParams();
+  if (opts?.repoPath) params.set("repoPath", opts.repoPath);
+  if (opts?.filePath) params.set("filePath", opts.filePath);
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  const res = await fetch(`${API_BASE}/company/git/working-tree${qs}`, {
+    credentials: "include",
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `working-tree ${res.status}`));
+  }
+  return (await res.json()) as GitWorkingTree;
+}
+
+export async function commitAndPushGitChanges(input: {
+  repoPath?: string;
+  message: string;
+  branch?: string;
+  createBranch?: boolean;
+  push?: boolean;
+  files?: string[];
+}): Promise<GitCommitPushResult> {
+  const res = await fetch(`${API_BASE}/company/git/commit-push`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `commit-push ${res.status}`));
+  }
+  return (await res.json()) as GitCommitPushResult;
+}
+
+export async function syncGitBranch(input: {
+  repoPath?: string;
+  rebase?: boolean;
+}): Promise<GitSyncResult> {
+  const res = await fetch(`${API_BASE}/company/git/sync`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `git sync ${res.status}`));
+  }
+  return (await res.json()) as GitSyncResult;
+}
+
+export async function fetchLocalRepoChecks(repoPath?: string): Promise<LocalCheckDiscovery> {
+  const qs = repoPath ? `?repoPath=${encodeURIComponent(repoPath)}` : "";
+  const res = await fetch(`${API_BASE}/company/git/checks${qs}`, {
+    credentials: "include",
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `checks ${res.status}`));
+  }
+  return (await res.json()) as LocalCheckDiscovery;
+}
+
+export async function runLocalRepoCheck(input: {
+  repoPath?: string;
+  checkId: string;
+}): Promise<LocalCheckRunResult> {
+  const res = await fetch(`${API_BASE}/company/git/checks/run`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `run check ${res.status}`));
+  }
+  return (await res.json()) as LocalCheckRunResult;
 }
 
 export async function fetchBotTasks(botId: string): Promise<BotTask[]> {
@@ -796,6 +966,8 @@ export type TicketPhase = { phase: string; taskId: string | null; kind: string }
 export type TicketCreated = {
   ticketId: string;
   route: HarnessRoute;
+  branch?: string;
+  repos?: string[];
   worktreeId: string;
   rootTaskId: string | null;
   phases: TicketPhase[];
@@ -808,6 +980,7 @@ export async function createTicket(input: {
   title: string;
   spec: string;
   repos: string[];
+  branch?: string;
   phases?: { key: string; title: string; kind: string; checkpoint: boolean }[];
 }): Promise<TicketCreated> {
   const res = await fetch(`${API_BASE}/harness/tickets`, {
@@ -946,6 +1119,24 @@ export async function approveCheckpoint(ticketId: string): Promise<void> {
 
 export type BoardStatus = "all" | "waiting_gate" | "escalated" | "running" | "done";
 
+export type TicketPrState = "draft" | "open" | "merged" | "closed";
+export type TicketCheckStatus = "unknown" | "pending" | "passing" | "failing";
+
+export type TicketDeliveryInfo = {
+  branch?: string | null;
+  prNumber?: number | null;
+  prTitle?: string | null;
+  prUrl?: string | null;
+  prState?: TicketPrState | null;
+  buildStatus?: TicketCheckStatus;
+  testStatus?: TicketCheckStatus;
+  testsPassed?: number | null;
+  testsTotal?: number | null;
+  ciUrl?: string | null;
+  summary?: string | null;
+  updatedAtMs?: number;
+};
+
 export type TicketBoardRow = {
   id: string;
   orgId: string;
@@ -960,6 +1151,8 @@ export type TicketBoardRow = {
   botName?: string | null;
   raiStatus: "none" | "ok" | "fallback" | "escalated" | "skipped";
   escalated: boolean;
+  repos?: string[];
+  delivery?: TicketDeliveryInfo | null;
   createdBy: string;
   createdAt: string;
   updatedAtMs: number;
@@ -1048,6 +1241,7 @@ export type TicketTimelinePayload = {
     root_task_id?: string;
     created_by: string;
     repos: string[];
+    delivery?: TicketDeliveryInfo | null;
   };
   phases: TimelinePhase[];
   pendingGate: PendingTicketGate | null;
@@ -1099,6 +1293,23 @@ export async function fetchTicketTimeline(
     throw new Error(await readApiError(res, `timeline ${res.status}`));
   }
   return (await res.json()) as TicketTimelinePayload;
+}
+
+export async function updateTicketDelivery(
+  ticketId: string,
+  patch: Partial<TicketDeliveryInfo>,
+): Promise<TicketDeliveryInfo> {
+  const res = await fetch(`${API_BASE}/harness/tickets/${encodeURIComponent(ticketId)}/delivery`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `delivery ${res.status}`));
+  }
+  const body = (await res.json()) as { delivery: TicketDeliveryInfo };
+  return body.delivery;
 }
 
 export async function decideTicketGate(
@@ -1437,6 +1648,442 @@ export async function testWebhook(
   }
   return (await res.json()) as { ok: boolean; status: number; webhook: WebhookEndpoint };
 }
+
+export type GitLabWebhookEventItem = {
+  id: string;
+  event: string;
+  title: string;
+  project: string | null;
+  matchedTicketIds: string[];
+  candidateKeys: string[];
+  status: string;
+  tsMs: number;
+};
+
+export type GitLabStatus = {
+  configured: boolean;
+  baseUrl: string;
+  defaultProject: string | null;
+  projectSource?: "env" | "git_remote" | null;
+  tokenSet: boolean;
+  webhookSecretSet: boolean;
+  webhookPath: string;
+  lastWebhookAtMs: number | null;
+  lastWebhookEvent: string | null;
+  recentEvents: GitLabWebhookEventItem[];
+};
+
+export type GitLabMergeRequest = {
+  iid: number;
+  title: string;
+  state: "draft" | "open" | "merged" | "closed";
+  sourceBranch: string;
+  webUrl: string | null;
+  updatedAt: string | null;
+};
+
+export type GitLabPipeline = {
+  id: number;
+  status: "unknown" | "pending" | "passing" | "failing";
+  rawStatus: string;
+  ref: string;
+  webUrl: string | null;
+  updatedAt: string | null;
+};
+
+export type GitLabSyncResult = {
+  ok: boolean;
+  project: string;
+  mergeRequests: GitLabMergeRequest[];
+  pipelines: GitLabPipeline[];
+  updatedTicketIds: string[];
+};
+
+export async function fetchGitLabStatus(signal?: AbortSignal, repoPath?: string): Promise<GitLabStatus> {
+  const qs = repoPath ? `?repoPath=${encodeURIComponent(repoPath)}` : "";
+  const res = await fetch(`${API_BASE}/integrations/gitlab/status${qs}`, {
+    credentials: "include",
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `gitlab status ${res.status}`));
+  }
+  return (await res.json()) as GitLabStatus;
+}
+
+export async function syncGitLabProject(project?: string): Promise<GitLabSyncResult> {
+  const res = await fetch(`${API_BASE}/integrations/gitlab/sync`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(project ? { project } : {}),
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `gitlab sync ${res.status}`));
+  }
+  return (await res.json()) as GitLabSyncResult;
+}
+
+export type ServerReviewState = {
+  scope: string;
+  viewedFiles: string[];
+  drafts: unknown[];
+  updatedAtMs: number | null;
+};
+
+export async function fetchReviewState(
+  scope: string,
+  signal?: AbortSignal,
+): Promise<ServerReviewState> {
+  const res = await fetch(`${API_BASE}/integrations/gitlab/review-state?scope=${encodeURIComponent(scope)}`, {
+    credentials: "include",
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `review state ${res.status}`));
+  }
+  return (await res.json()) as ServerReviewState;
+}
+
+export async function saveReviewState(
+  scope: string,
+  payload: { viewedFiles: string[]; drafts: unknown[] },
+): Promise<ServerReviewState> {
+  const res = await fetch(`${API_BASE}/integrations/gitlab/review-state`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ scope, ...payload }),
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `review state save ${res.status}`));
+  }
+  return (await res.json()) as ServerReviewState;
+}
+
+export type GitLabCurrentUser = {
+  username: string;
+  name: string;
+  webUrl: string | null;
+};
+
+export type GitLabMrListItem = {
+  iid: number;
+  title: string;
+  state: "draft" | "open" | "merged" | "closed";
+  draft: boolean;
+  sourceBranch: string;
+  targetBranch: string;
+  authorName: string;
+  hasConflicts: boolean;
+  webUrl: string | null;
+  updatedAt: string | null;
+};
+
+export type GitLabMrDiscussionNote = {
+  id: number;
+  body: string;
+  authorName: string;
+  authorUsername: string;
+  createdAt: string | null;
+  resolvable: boolean;
+  resolved: boolean;
+  position: {
+    oldPath: string;
+    newPath: string;
+    oldLine: number | null;
+    newLine: number | null;
+  } | null;
+};
+
+export type GitLabMrDiscussion = {
+  id: string;
+  resolvable: boolean;
+  resolved: boolean;
+  position: {
+    oldPath: string;
+    newPath: string;
+    oldLine: number | null;
+    newLine: number | null;
+  } | null;
+  notes: GitLabMrDiscussionNote[];
+};
+
+export type GitLabFailedJob = {
+  id: number;
+  name: string;
+  stage: string;
+  status: string;
+  webUrl: string | null;
+  logExcerpt: string;
+};
+
+export type GitLabMrFileChange = {
+  oldPath: string;
+  newPath: string;
+  newFile: boolean;
+  deletedFile: boolean;
+  renamedFile: boolean;
+  diff: string;
+};
+
+export type GitLabMrDetail = {
+  project: string;
+  iid: number;
+  title: string;
+  description: string;
+  state: "draft" | "open" | "merged" | "closed";
+  draft: boolean;
+  sourceBranch: string;
+  targetBranch: string;
+  authorName: string;
+  webUrl: string | null;
+  hasConflicts: boolean;
+  mergeStatus: string;
+  overflow: boolean;
+  diffRefs: { baseSha: string; startSha: string; headSha: string } | null;
+  approvals: {
+    approved: boolean;
+    approvalsRequired: number;
+    approvalsLeft: number;
+    approvedBy: string[];
+  } | null;
+  pipeline: {
+    id: number;
+    status: "unknown" | "pending" | "passing" | "failing";
+    rawStatus: string;
+    webUrl: string | null;
+    failedJobs: GitLabFailedJob[];
+  } | null;
+  files: GitLabMrFileChange[];
+  discussions: GitLabMrDiscussion[];
+};
+
+export async function fetchGitLabCurrentUser(signal?: AbortSignal): Promise<GitLabCurrentUser> {
+  const res = await fetch(`${API_BASE}/integrations/gitlab/user`, {
+    credentials: "include",
+    signal,
+  });
+  if (!res.ok) throw new Error(await readApiError(res, `gitlab user ${res.status}`));
+  return (await res.json()) as GitLabCurrentUser;
+}
+
+export async function fetchGitLabMergeRequests(opts?: {
+  project?: string;
+  repoPath?: string;
+  state?: "opened" | "closed" | "merged" | "all";
+  search?: string;
+  signal?: AbortSignal;
+}): Promise<{ project: string; mergeRequests: GitLabMrListItem[] }> {
+  const params = new URLSearchParams();
+  if (opts?.project) params.set("project", opts.project);
+  if (opts?.repoPath) params.set("repoPath", opts.repoPath);
+  if (opts?.state) params.set("state", opts.state);
+  if (opts?.search) params.set("search", opts.search);
+  const res = await fetch(`${API_BASE}/integrations/gitlab/mrs?${params.toString()}`, {
+    credentials: "include",
+    signal: opts?.signal,
+  });
+  if (!res.ok) throw new Error(await readApiError(res, `gitlab mrs ${res.status}`));
+  return (await res.json()) as { project: string; mergeRequests: GitLabMrListItem[] };
+}
+
+export async function fetchGitLabMrDetail(
+  iid: number,
+  project?: string,
+  signal?: AbortSignal,
+): Promise<GitLabMrDetail> {
+  const params = new URLSearchParams();
+  if (project) params.set("project", project);
+  const qs = params.toString();
+  const res = await fetch(`${API_BASE}/integrations/gitlab/mrs/${iid}${qs ? `?${qs}` : ""}`, {
+    credentials: "include",
+    signal,
+  });
+  if (!res.ok) throw new Error(await readApiError(res, `gitlab mr ${iid} ${res.status}`));
+  return (await res.json()) as GitLabMrDetail;
+}
+
+export async function postGitLabMrComment(
+  iid: number,
+  input: {
+    project?: string;
+    body: string;
+    filePath?: string;
+    oldPath?: string;
+    side?: "old" | "new";
+    lineNo?: number | null;
+    diffRefs?: { baseSha: string; startSha: string; headSha: string } | null;
+  },
+): Promise<{ ok: boolean; fallbackNote: boolean; discussion: GitLabMrDiscussion | null }> {
+  const res = await fetch(`${API_BASE}/integrations/gitlab/mrs/${iid}/comments`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw new Error(await readApiError(res, `gitlab comment ${res.status}`));
+  return (await res.json()) as { ok: boolean; fallbackNote: boolean; discussion: GitLabMrDiscussion | null };
+}
+
+export async function replyGitLabMrDiscussion(
+  iid: number,
+  discussionId: string,
+  body: string,
+  project?: string,
+): Promise<{ ok: boolean }> {
+  const res = await fetch(
+    `${API_BASE}/integrations/gitlab/mrs/${iid}/discussions/${encodeURIComponent(discussionId)}/reply`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ body, project }),
+    },
+  );
+  if (!res.ok) throw new Error(await readApiError(res, `gitlab reply ${res.status}`));
+  return (await res.json()) as { ok: boolean };
+}
+
+export async function resolveGitLabMrDiscussion(
+  iid: number,
+  discussionId: string,
+  resolved: boolean,
+  project?: string,
+): Promise<{ ok: boolean; resolved: boolean }> {
+  const res = await fetch(
+    `${API_BASE}/integrations/gitlab/mrs/${iid}/discussions/${encodeURIComponent(discussionId)}/resolve`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ resolved, project }),
+    },
+  );
+  if (!res.ok) throw new Error(await readApiError(res, `gitlab resolve ${res.status}`));
+  return (await res.json()) as { ok: boolean; resolved: boolean };
+}
+
+export async function setGitLabMrApproval(
+  iid: number,
+  approved: boolean,
+  project?: string,
+): Promise<{ ok: boolean; approved: boolean }> {
+  const res = await fetch(`${API_BASE}/integrations/gitlab/mrs/${iid}/approve`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ approved, project }),
+  });
+  if (!res.ok) throw new Error(await readApiError(res, `gitlab approve ${res.status}`));
+  return (await res.json()) as { ok: boolean; approved: boolean };
+}
+
+export type JiraSyncOutcome = {
+  attempted: boolean;
+  ok: boolean;
+  statusLabel: string;
+  detail: string;
+};
+
+export type GitLabInboxEvent = {
+  id: string;
+  event: string;
+  title: string;
+  detail?: string;
+  project?: string | null;
+  mrIid?: number | null;
+  branch?: string | null;
+  webUrl?: string | null;
+  matchedTicketIds?: string[];
+  status?: string;
+  tsMs: number;
+};
+
+export async function fetchGitLabNotifications(): Promise<GitLabInboxEvent[]> {
+  const res = await fetch(`${API_BASE}/integrations/gitlab/notifications`, { credentials: "include" });
+  if (!res.ok) throw new Error(await readApiError(res, `gitlab notifications ${res.status}`));
+  const body = (await res.json()) as { notifications?: GitLabInboxEvent[] };
+  return body.notifications ?? [];
+}
+
+export async function syncTicketJiraStatus(
+  ticketId: string,
+  opts?: { status?: "In Progress" | "In Review" | "Done"; note?: string },
+): Promise<{ ok: boolean; jiraSync: JiraSyncOutcome }> {
+  const res = await fetch(`${API_BASE}/rai/jira/tickets/${encodeURIComponent(ticketId)}/sync-status`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(opts ?? {}),
+  });
+  if (!res.ok) throw new Error(await readApiError(res, `jira sync status ${res.status}`));
+  return (await res.json()) as { ok: boolean; jiraSync: JiraSyncOutcome };
+}
+
+export async function mergeGitLabMr(
+  iid: number,
+  options: { project?: string; squash?: boolean; removeSourceBranch?: boolean; ticketId?: string; sourceBranch?: string },
+): Promise<{ ok: boolean; state: string; webUrl: string | null; jiraSync?: JiraSyncOutcome }> {
+  const res = await fetch(`${API_BASE}/integrations/gitlab/mrs/${iid}/merge`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(options),
+  });
+  if (!res.ok) throw new Error(await readApiError(res, `gitlab merge ${res.status}`));
+  return (await res.json()) as { ok: boolean; state: string; webUrl: string | null; jiraSync?: JiraSyncOutcome };
+}
+
+export async function createGitLabMr(input: {
+  project?: string;
+  sourceBranch: string;
+  targetBranch?: string;
+  title: string;
+  description?: string;
+  draft?: boolean;
+  ticketId?: string;
+}): Promise<{
+  ok: boolean;
+  iid: number;
+  title: string;
+  state: string;
+  sourceBranch: string;
+  webUrl: string | null;
+  jiraSync?: JiraSyncOutcome;
+}> {
+  const res = await fetch(`${API_BASE}/integrations/gitlab/mrs`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw new Error(await readApiError(res, `gitlab create mr ${res.status}`));
+  return (await res.json()) as {
+    ok: boolean;
+    iid: number;
+    title: string;
+    state: string;
+    sourceBranch: string;
+    webUrl: string | null;
+    jiraSync?: JiraSyncOutcome;
+  };
+}
+
+export async function retryGitLabPipelineJob(
+  jobId: number,
+  project?: string,
+): Promise<{ ok: boolean; id: number; status: string; webUrl: string | null }> {
+  const res = await fetch(`${API_BASE}/integrations/gitlab/jobs/${jobId}/retry`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ project }),
+  });
+  if (!res.ok) throw new Error(await readApiError(res, `gitlab retry job ${res.status}`));
+  return (await res.json()) as { ok: boolean; id: number; status: string; webUrl: string | null };
+}
+
 
 export type BotDefinition = {
   id: string;

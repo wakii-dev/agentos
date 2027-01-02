@@ -7,7 +7,20 @@ import {
   hydrateWorkspaceFromFirestore,
   syncActiveWorkspaceSnapshot,
 } from "@/lib/workspaceFirestoreSync";
-import { createOrg, fetchGates, fetchMe, fetchOrgs, fetchWatchdog, logout, resolveGate, type Me, type OrgRow, type WatchFinding } from "@/lib/session";
+import {
+  createOrg,
+  fetchGates,
+  fetchGitLabNotifications,
+  fetchMe,
+  fetchOrgs,
+  fetchWatchdog,
+  logout,
+  resolveGate,
+  type GitLabInboxEvent,
+  type Me,
+  type OrgRow,
+  type WatchFinding,
+} from "@/lib/session";
 import { subscribeLiveEvents } from "@/lib/liveEvents";
 import { useCompanySnapshot } from "@/lib/useCompanySnapshot";
 import { ActivityInboxModal, loadActivityInbox, saveActivityInbox, type ActivityItem } from "@/components/company/ActivityInboxModal";
@@ -20,6 +33,7 @@ import { MyTasksDrawer } from "@/components/company/MyTasksDrawer";
 import { SessionPanel } from "@/components/company/SessionPanel";
 import { TicketForm } from "@/components/company/TicketForm";
 import { OnboardingWizardModal } from "@/components/desk/OnboardingWizardModal";
+import type { TaskChatPanelItem } from "@/components/desk/vrTaskChatGrid";
 import type { OrcaStatus, PendingGate } from "@/lib/companyTypes";
 import { isSoundMuted, setSoundMuted } from "@/lib/soundAlerts";
 import { Login } from "@/pages/Login";
@@ -41,6 +55,9 @@ const AnalyticsDashboard = lazy(() =>
 );
 const SelfHealingWatchdogPanel = lazy(() =>
   import("@/components/company/SelfHealingWatchdogPanel").then((m) => ({ default: m.SelfHealingWatchdogPanel })),
+);
+const VRReviewWorkbenchModal = lazy(() =>
+  import("@/components/desk/VRReviewWorkbenchModal").then((m) => ({ default: m.VRReviewWorkbenchModal })),
 );
 import { DevDesk } from "@/pages/DevDesk";
 import {
@@ -93,6 +110,7 @@ const msgs = defineMessages({
   orcaModalSettings: { id: "shell.orca-guide.open-settings", defaultMessage: "Mở Cài đặt", description: "Nút chuyển sang Cài đặt từ modal hướng dẫn Orca" },
   orcaModalClose: { id: "shell.orca-guide.close", defaultMessage: "Đóng", description: "Nút đóng modal hướng dẫn Orca" },
   opsNav: { id: "shell.ops.nav", defaultMessage: "Vận hành", description: "Menu nhóm công cụ vận hành (Bản đồ, Văn phòng 3D, Analytics, Self-Heal, Telemetry)" },
+  quickMrNav: { id: "shell.ops.quick-mr", defaultMessage: "Review MR nhanh", description: "Mở Review Workbench trực tiếp cho bất kỳ GitLab MR nào" },
   onboardingNav: { id: "shell.onboarding.nav", defaultMessage: "Thiết lập nhanh", description: "Nút mở trình hướng dẫn khởi tạo workspace" },
 });
 
@@ -149,10 +167,18 @@ export default function App() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [showOrcaGuideModal, setShowOrcaGuideModal] = useState(false);
   const [showOnboardingModal, setShowOnboardingModal] = useState(false);
+  const [quickMrModal, setQuickMrModal] = useState<{ open: boolean; initialRef?: string }>({ open: false });
   const [deskState, setDeskState] = useState<DeskState>(DEFAULT_DESK_STATE);
+  const [deskOpenRequest, setDeskOpenRequest] = useState<{
+    panel: Omit<TaskChatPanelItem, "minimized" | "lastActiveAt">;
+    prefill?: string;
+    autoOpenWorkbench?: boolean;
+    version: number;
+  } | null>(null);
   const [cameFromDesk, setCameFromDesk] = useState(false);
   const [gates, setGates] = useState<PendingGate[]>([]);
   const [findings, setFindings] = useState<WatchFinding[]>([]);
+  const [gitLabNotifs, setGitLabNotifs] = useState<GitLabInboxEvent[]>([]);
   const [sentGateIds, setSentGateIds] = useState<Set<string>>(new Set());
   const [gateDeliveries, setGateDeliveries] = useState<Record<string, GateDeliveryState>>({});
   const [orgs, setOrgs] = useState<OrgRow[]>([]);
@@ -280,6 +306,36 @@ export default function App() {
     });
   }, []);
 
+  const openTicketDiffInDesk = useCallback(
+    (ticket: {
+      id: string;
+      title: string;
+      botId?: string | null;
+      branch?: string | null;
+      repo?: string | null;
+      prUrl?: string | null;
+    }) => {
+      const panel: Omit<TaskChatPanelItem, "minimized" | "lastActiveAt"> = {
+        id: `jira_${ticket.id}`,
+        source: "jira",
+        title: ticket.title,
+        jiraKey: ticket.id,
+        panelTab: "diff",
+        ...(ticket.botId ? { botId: ticket.botId } : {}),
+        ...(ticket.branch ? { branch: ticket.branch } : {}),
+        ...(ticket.repo ? { repo: ticket.repo } : {}),
+        ...(ticket.prUrl ? { prUrl: ticket.prUrl } : {}),
+      };
+      setDeskOpenRequest((prev) => ({
+        panel,
+        autoOpenWorkbench: true,
+        version: (prev?.version ?? 0) + 1,
+      }));
+      navigateView("desk");
+    },
+    [navigateView],
+  );
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
@@ -329,10 +385,12 @@ export default function App() {
         setShowWatchdogModal(false);
         setInboxOpen(false);
         setShowTelemetry(false);
+        setQuickMrModal({ open: false });
         return;
       }
       const hasOpenOverlay =
         inboxOpen ||
+        quickMrModal.open ||
         showSimulation ||
         showWatchdogModal ||
         showTicketForm ||
@@ -369,7 +427,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [cmdPaletteOpen, inboxOpen, mobileNavOpen, navMenuOpen, opsMenuOpen, selectedId, showMyTasks, showOnboardingModal, showOrcaGuideModal, showSimulation, showTicketForm, showWatchdogModal, view]);
+  }, [cmdPaletteOpen, inboxOpen, mobileNavOpen, navMenuOpen, opsMenuOpen, quickMrModal.open, selectedId, showMyTasks, showOnboardingModal, showOrcaGuideModal, showSimulation, showTicketForm, showWatchdogModal, view]);
 
   useEffect(() => {
     fetchMe().then(setMe).catch(() => setMe(null));
@@ -410,6 +468,9 @@ export default function App() {
     const tick = () => {
       fetchGates().then((g) => setGates(g.gates ?? [])).catch(() => setGates([]));
       fetchWatchdog().then(setFindings).catch(() => setFindings([]));
+      fetchGitLabNotifications().then((list) => {
+        if (Array.isArray(list)) setGitLabNotifs(list);
+      }).catch(() => undefined);
     };
     tick();
     const unsub = subscribeLiveEvents(
@@ -559,7 +620,10 @@ export default function App() {
         return next;
       });
       setInboxOpen(false);
-      if (item.botId) {
+      if (item.actionUrl?.startsWith("mr:")) {
+        const mrRef = item.actionUrl.replace(/^mr:/, "");
+        setQuickMrModal({ open: true, initialRef: mrRef });
+      } else if (item.botId) {
         openBotChat(item.botId, { focusTaskId: item.taskId ?? null });
       } else if (item.ticketId) {
         openTicket(item.ticketId);
@@ -826,6 +890,17 @@ export default function App() {
                 >
                   {t(msgs.telemetryNav)}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpsMenuOpen(false);
+                    setQuickMrModal({ open: true });
+                  }}
+                  className="rounded-lg px-2.5 py-1.5 text-left text-xs bbgo-text whitespace-nowrap hover:bg-white/8"
+                  data-testid="ops-quick-mr-btn"
+                >
+                  {t(msgs.quickMrNav)}
+                </button>
               </div>
             )}
           </div>
@@ -1088,7 +1163,9 @@ export default function App() {
             onJumpMap={(botId) => jumpFromDeskTo("map", botId)}
             onOpenSelfHeal={() => setShowWatchdogModal(true)}
             onOpenDeskSettings={openDeskSettings}
+            onOpenQuickMrReview={(mrRef) => setQuickMrModal({ open: true, initialRef: mrRef })}
             onNavigateView={navigateView}
+            incomingOpenRequest={deskOpenRequest}
           />
         </div>
       ) : view === "tickets" ? (
@@ -1106,6 +1183,7 @@ export default function App() {
               findings={scopedFindings}
               initialTicketId={focusedTicketId}
               onOpenBotChat={(botId, opts) => openBotChat(botId, { focusTaskId: opts?.focusTaskId ?? null })}
+              onOpenDiffReview={openTicketDiffInDesk}
               onCreateTicket={activeOrg ? () => setShowTicketForm(true) : undefined}
               onOpenSimulation={() => setShowSimulation(true)}
               onOpenOnboarding={() => setShowOnboardingModal(true)}
@@ -1217,6 +1295,7 @@ export default function App() {
         onNavigateView={navigateView}
         onOpenWebhooks={openWebhookSettings}
         onOpenNewTicket={activeOrg ? () => setShowTicketForm(true) : undefined}
+        onOpenQuickMrReview={(mrRef) => setQuickMrModal({ open: true, initialRef: mrRef })}
         onOpenMyTasks={() => setShowMyTasks(true)}
         onOpenInbox={() => setInboxOpen(true)}
         onOpenSimulation={() => setShowSimulation(true)}
@@ -1229,14 +1308,54 @@ export default function App() {
         onApplyDeskPreset={handleApplyDeskPreset}
       />
 
+      {quickMrModal.open && (
+        <Suspense fallback={null}>
+          <VRReviewWorkbenchModal
+            open={quickMrModal.open}
+            onClose={() => setQuickMrModal({ open: false })}
+            userKey={me.email}
+            standaloneMode
+            initialMrRef={quickMrModal.initialRef}
+            panel={{
+              id: "quick_mr_review",
+              source: "jira",
+              title: t(msgs.quickMrNav),
+              minimized: false,
+              lastActiveAt: Date.now(),
+            }}
+            onSendToAi={
+              data?.bots?.[0]
+                ? (prompt) => {
+                    const targetBot = data.bots[0];
+                    setQuickMrModal({ open: false });
+                    setDeskOpenRequest((prev) => ({
+                      panel: {
+                        id: `ai_${targetBot.id}`,
+                        source: "ai",
+                        title: targetBot.name,
+                        botId: targetBot.id,
+                      },
+                      prefill: prompt,
+                      version: (prev?.version ?? 0) + 1,
+                    }));
+                    navigateView("desk");
+                  }
+                : undefined
+            }
+          />
+        </Suspense>
+      )}
+
       <ActivityToastFeed
         bots={data?.bots ?? []}
         gates={scopedGates}
         findings={scopedFindings}
+        notifications={gitLabNotifs}
         enabled={Boolean(me)}
         sessionToBotId={sessionToBotId}
         onSelectBot={(botId, opts) => openBotChat(botId, opts)}
         onSelectTicket={openTicket}
+        onOpenQuickMrReview={(mrRef) => setQuickMrModal({ open: true, initialRef: mrRef })}
         onCaptureItem={handleCaptureActivityItem}
       />
 
@@ -1252,6 +1371,7 @@ export default function App() {
         onSelectItem={handleSelectInboxItem}
         onSelectBot={(botId, opts) => openBotChat(botId, opts)}
         onSelectTicket={openTicket}
+        onOpenQuickMrReview={(mrRef) => setQuickMrModal({ open: true, initialRef: mrRef })}
       />
 
       <TelemetryPiP

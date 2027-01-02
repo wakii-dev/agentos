@@ -125,6 +125,7 @@ export interface VRDeskOSWorkspaceProps {
   externalOpenRequest?: {
     panel: Omit<TaskChatPanelItem, "minimized" | "lastActiveAt">;
     prefill?: string;
+    autoOpenWorkbench?: boolean;
     version: number;
   } | null;
   // Quick modal triggers
@@ -319,6 +320,7 @@ export function VRDeskOSWorkspace({
     repoPath?: string;
   } | null>(null);
   const [aiPrefills, setAiPrefills] = useState<Record<string, { text: string; version: number }>>({});
+  const [workbenchTriggers, setWorkbenchTriggers] = useState<Record<string, number>>({});
   const [teamPrefills, setTeamPrefills] = useState<Record<string, ExternalTeamPrefill>>({});
   const [refreshTicks, setRefreshTicks] = useState<Record<string, number>>({});
   const [sessionTasksByBot, setSessionTasksByBot] = useState<Record<string, BotTask[]>>({});
@@ -656,6 +658,13 @@ export function VRDeskOSWorkspace({
           text: prefillText,
           version: (prev[targetId]?.version ?? 0) + 1,
         },
+      }));
+    }
+    if (externalOpenRequest.autoOpenWorkbench) {
+      const targetId = externalOpenRequest.panel.id;
+      setWorkbenchTriggers((prev) => ({
+        ...prev,
+        [targetId]: (prev[targetId] ?? 0) + 1,
       }));
     }
   }, [externalOpenRequest, openPanelWithNotice]);
@@ -2837,11 +2846,32 @@ export function VRDeskOSWorkspace({
                         </div>
                       ) : (
                         <VRTaskPanelDiffBody
+                          userKey={userKey}
                           panel={panel}
                           linkedGate={linkedGate ?? botGates[0] ?? null}
                           linkedTasks={panelTasks}
+                          autoOpenWorkbenchVersion={workbenchTriggers[panel.id] ?? 0}
                           onResolveGate={onResolveGate}
                           onTaskAction={onTaskAction}
+                          onSendReviewToAi={(prompt, count) => {
+                            const targetBot = (panel.botId ? botMap.get(panel.botId) : undefined) ?? bots[0];
+                            setPanels((prev) => {
+                              let next = updateTaskPanelContext(prev, panel.id, { panelTab: "chat" });
+                              if (targetBot && panel.botId !== targetBot.id) {
+                                next = linkTaskPanelBot(next, panel.id, targetBot.id);
+                              }
+                              return setTaskPanelTab(next, panel.id, "ai", Date.now());
+                            });
+                            setAiPrefills((prev) => ({
+                              ...prev,
+                              [panel.id]: {
+                                text: prompt,
+                                version: (prev[panel.id]?.version ?? 0) + 1,
+                              },
+                            }));
+                            onNotify?.(t(deskOsMsgs.diffSentToAiToast, { n: count }));
+                          }}
+                          onNotify={onNotify}
                         />
                       )}
                     </div>

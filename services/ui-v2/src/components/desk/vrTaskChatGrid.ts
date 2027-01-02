@@ -649,8 +649,6 @@ export const HOME_WIDGET_CATALOG: Array<{
 export const DEFAULT_HOME_DESKTOP_CONFIG: HomeDesktopConfig = {
   wallpaper: "sonoma",
   widgets: [
-    { id: "hw_standup", kind: "builtin", builtInId: "standup", size: "M" },
-    { id: "hw_snippets", kind: "builtin", builtInId: "snippets", size: "M" },
     { id: "hw_jira", kind: "builtin", builtInId: "jira", size: "L" },
     { id: "hw_priority_queue", kind: "builtin", builtInId: "priority_queue", size: "M" },
     { id: "hw_git_commits", kind: "builtin", builtInId: "git_commits", size: "M" },

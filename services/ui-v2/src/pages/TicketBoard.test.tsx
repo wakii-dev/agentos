@@ -61,6 +61,11 @@ vi.mock("@/lib/session", () => ({
   retryTicket: (...args: unknown[]) => mockRetryTicket(...args),
   triggerPeerReview: (...args: unknown[]) => mockTriggerPeerReview(...args),
   updateTicketDag: (...args: unknown[]) => mockUpdateTicketDag(...args),
+  syncTicketJiraStatus: vi.fn().mockResolvedValue({
+    ok: true,
+    jiraSync: { attempted: true, ok: true, statusLabel: "In Review", detail: "synced" },
+  }),
+  updateTicketDelivery: vi.fn().mockResolvedValue({ ok: true }),
 }));
 
 const BOTS: BotBubble[] = [

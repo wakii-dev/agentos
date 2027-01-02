@@ -20,7 +20,6 @@ services/ui-v2/src/components/company/SessionPanel.tsx	112
 services/ui-v2/src/components/company/SimulationOrchestrator.tsx	18
 services/ui-v2/src/components/company/TaskProgressBar.tsx	8
 services/ui-v2/src/components/company/TelemetryPiP.tsx	14
-services/ui-v2/src/components/company/TicketForm.tsx	6
 services/ui-v2/src/components/company/WebhookSettingsPanel.tsx	12
 services/ui-v2/src/components/desk/DeskQuickNotesMarkdown.tsx	19
 services/ui-v2/src/components/desk/OnboardingWizardModal.tsx	20
@@ -41,7 +40,6 @@ services/ui-v2/src/components/desk/VRGitCommitFeedWidgetBody.tsx	57
 services/ui-v2/src/components/desk/VRJiraSyncWidgetBody.tsx	61
 services/ui-v2/src/components/desk/VRStandupWidgetBody.tsx	21
 services/ui-v2/src/components/desk/VRStickyMarkdownPad.tsx	38
-services/ui-v2/src/components/desk/VRTaskPanelDiffBody.tsx	47
 services/ui-v2/src/components/desk/VRWidgetGalleryModal.tsx	76
 services/ui-v2/src/components/desk/vrStickyPad.ts	18
 services/ui-v2/src/components/desk/vrTaskChatGrid.ts	12

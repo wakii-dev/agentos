@@ -75,6 +75,7 @@ export function ActivityInboxModal({
   onSelectItem,
   onSelectBot,
   onSelectTicket,
+  onOpenQuickMrReview,
 }: {
   open: boolean;
   onClose: () => void;
@@ -87,6 +88,7 @@ export function ActivityInboxModal({
   onSelectItem?: (item: ActivityItem) => void;
   onSelectBot?: (botId: string, opts?: { focusTaskId?: string | null }) => void;
   onSelectTicket?: (ticketId: string) => void;
+  onOpenQuickMrReview?: (mrRef: string) => void;
 }) {
   const [filter, setFilter] = useState<"all" | "gate" | "finding" | "task">(defaultFilter);
   const [priorityFilter, setPriorityFilter] = useState<GatePriorityFilter>("all");
@@ -186,6 +188,11 @@ export function ActivityInboxModal({
   const showPriorityFilter = (filter === "all" || filter === "gate") && totalGateCount > 0;
 
   const handleJump = (item: ActivityItem) => {
+    if (item.actionUrl?.startsWith("mr:") && onOpenQuickMrReview) {
+      onOpenQuickMrReview(item.actionUrl.replace(/^mr:/, ""));
+      onClose();
+      return;
+    }
     if (onSelectItem && !item.id.startsWith("live-")) {
       onSelectItem(item);
       return;
