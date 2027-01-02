@@ -283,6 +283,10 @@
     "defaultMessage": "Bận cao · {total} task",
     "description": "High load label"
   },
+  "shell.assign.load-draining": {
+    "defaultMessage": "Tạm nghỉ (Draining)",
+    "description": "Draining bot load label"
+  },
   "shell.assign.load-idle": {
     "defaultMessage": "Rảnh · 0 task",
     "description": "Idle bot load label"
@@ -306,6 +310,10 @@
   "shell.assign.reason-blocked": {
     "defaultMessage": "Bot đang bị chặn gate, ưu tiên xử lý gate trước.",
     "description": "Recommendation reason when bot is blocked"
+  },
+  "shell.assign.reason-draining": {
+    "defaultMessage": "Bot đang ở chế độ tạm nghỉ (draining), không ưu tiên giao task mới.",
+    "description": "Recommendation reason when bot is draining"
   },
   "shell.assign.reason-free": {
     "defaultMessage": "Đang rảnh sẵn sàng nhận việc ({summary}).",
@@ -607,6 +615,54 @@
     "defaultMessage": "Tải bot",
     "description": "Nút mở biểu đồ tải bot và gắn chuyên môn thủ công"
   },
+  "shell.botd.bp-autospawn": {
+    "defaultMessage": "Tự động spawn phiên khi nhận task",
+    "description": "Nhãn bật tự khởi chạy phiên"
+  },
+  "shell.botd.bp-cli": {
+    "defaultMessage": "CLI / Model",
+    "description": "Nhãn CLI và model trong tab Blueprint"
+  },
+  "shell.botd.bp-concurrency": {
+    "defaultMessage": "Song song tối đa",
+    "description": "Nhãn giới hạn tác vụ đồng thời"
+  },
+  "shell.botd.bp-domains": {
+    "defaultMessage": "Chuyên môn",
+    "description": "Nhãn chuyên môn trong tab Blueprint"
+  },
+  "shell.botd.bp-drain": {
+    "defaultMessage": "Drain (Tạm nghỉ)",
+    "description": "Nút tạm ngưng nhận task"
+  },
+  "shell.botd.bp-err": {
+    "defaultMessage": "Không thực hiện được thao tác blueprint.",
+    "description": "Thông báo lỗi khi thao tác blueprint"
+  },
+  "shell.botd.bp-prompt": {
+    "defaultMessage": "System Prompt",
+    "description": "Nhãn system prompt trong tab Blueprint"
+  },
+  "shell.botd.bp-resume": {
+    "defaultMessage": "Resume (Nhận việc)",
+    "description": "Nút khôi phục nhận task"
+  },
+  "shell.botd.bp-role": {
+    "defaultMessage": "Vai trò",
+    "description": "Nhãn vai trò trong tab Blueprint"
+  },
+  "shell.botd.bp-save": {
+    "defaultMessage": "Lưu Blueprint",
+    "description": "Nút lưu blueprint trong chi tiết bot"
+  },
+  "shell.botd.bp-saved": {
+    "defaultMessage": "Đã cập nhật blueprint.",
+    "description": "Thông báo lưu blueprint thành công"
+  },
+  "shell.botd.bp-spawn": {
+    "defaultMessage": "Spawn phiên",
+    "description": "Nút khởi chạy phiên trong chi tiết bot"
+  },
   "shell.botd.chat-note": {
     "defaultMessage": "Chat trực tiếp trong panel phiên (click bubble).",
     "description": "Ghi chú chat"
@@ -643,6 +699,30 @@
     "defaultMessage": "Thử lại",
     "description": "Nút thử lại task lỗi trong BotDetail"
   },
+  "shell.botd.sc-active": {
+    "defaultMessage": "Đang chạy / Chờ",
+    "description": "Nhãn số task đang chạy và chờ"
+  },
+  "shell.botd.sc-blocked": {
+    "defaultMessage": "Đang bị chặn",
+    "description": "Nhãn số task bị chặn"
+  },
+  "shell.botd.sc-completed": {
+    "defaultMessage": "Hoàn thành",
+    "description": "Nhãn số task hoàn thành"
+  },
+  "shell.botd.sc-cycle": {
+    "defaultMessage": "Chu kỳ trung bình",
+    "description": "Nhãn thời gian trung bình hoàn thành task"
+  },
+  "shell.botd.sc-failed": {
+    "defaultMessage": "Thất bại",
+    "description": "Nhãn số task thất bại"
+  },
+  "shell.botd.sc-passrate": {
+    "defaultMessage": "Tỷ lệ đạt Peer Review",
+    "description": "Nhãn tỷ lệ đạt thẩm định"
+  },
   "shell.botd.state": {
     "defaultMessage": "Trạng thái",
     "description": "Nhãn trạng thái"
@@ -663,6 +743,10 @@
     "defaultMessage": "Thêm",
     "description": "Nút lưu subtask"
   },
+  "shell.botd.tab-blueprint": {
+    "defaultMessage": "Blueprint",
+    "description": "Tab cấu hình blueprint bot"
+  },
   "shell.botd.tab-history": {
     "defaultMessage": "Lịch sử chat",
     "description": "Tab lịch sử chat"
@@ -670,6 +754,10 @@
   "shell.botd.tab-overview": {
     "defaultMessage": "Tổng quan",
     "description": "Tab tổng quan"
+  },
+  "shell.botd.tab-scorecard": {
+    "defaultMessage": "Scorecard",
+    "description": "Tab chỉ số hiệu suất bot"
   },
   "shell.botd.tab-tasks": {
     "defaultMessage": "Tasks",
@@ -722,6 +810,78 @@
   "shell.bots.agent": {
     "defaultMessage": "Agent CLI",
     "description": "Nhãn agent"
+  },
+  "shell.bots.bp-autospawn": {
+    "defaultMessage": "Tự động spawn phiên khi nhận task",
+    "description": "Checkbox tự khởi chạy phiên khi giao task"
+  },
+  "shell.bots.bp-cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Nút huỷ sửa blueprint"
+  },
+  "shell.bots.bp-concurrency": {
+    "defaultMessage": "Song song tối đa",
+    "description": "Nhãn số task tối đa đồng thời"
+  },
+  "shell.bots.bp-delete": {
+    "defaultMessage": "Xoá",
+    "description": "Nút xoá blueprint"
+  },
+  "shell.bots.bp-domains": {
+    "defaultMessage": "Chuyên môn mặc định",
+    "description": "Nhãn chọn chuyên môn bot"
+  },
+  "shell.bots.bp-drain": {
+    "defaultMessage": "Drain",
+    "description": "Nút tạm ngưng nhận task mới"
+  },
+  "shell.bots.bp-edit": {
+    "defaultMessage": "Sửa",
+    "description": "Nút sửa blueprint"
+  },
+  "shell.bots.bp-name": {
+    "defaultMessage": "Tên Bot",
+    "description": "Nhãn tên bot trong blueprint"
+  },
+  "shell.bots.bp-name-ph": {
+    "defaultMessage": "Ví dụ: Security Reviewer Bot",
+    "description": "Placeholder tên bot"
+  },
+  "shell.bots.bp-prompt": {
+    "defaultMessage": "System Prompt & Chỉ dẫn thực thi",
+    "description": "Nhãn system prompt của blueprint"
+  },
+  "shell.bots.bp-prompt-ph": {
+    "defaultMessage": "Chỉ dẫn vai trò, chuẩn code, hoặc tiêu chí thẩm định được chèn vào Context Packet…",
+    "description": "Placeholder system prompt"
+  },
+  "shell.bots.bp-resume": {
+    "defaultMessage": "Resume",
+    "description": "Nút cho bot tiếp tục nhận task"
+  },
+  "shell.bots.bp-role": {
+    "defaultMessage": "Vai trò",
+    "description": "Nhãn vai trò bot"
+  },
+  "shell.bots.bp-save": {
+    "defaultMessage": "Lưu Blueprint",
+    "description": "Nút lưu bot blueprint"
+  },
+  "shell.bots.bp-saved": {
+    "defaultMessage": "Đã lưu blueprint cho {name}.",
+    "description": "Thông báo lưu blueprint thành công"
+  },
+  "shell.bots.bp-seeded": {
+    "defaultMessage": "Đã khởi tạo {n} bot mẫu.",
+    "description": "Thông báo khởi tạo đội hình mẫu"
+  },
+  "shell.bots.bp-spawn": {
+    "defaultMessage": "Spawn",
+    "description": "Nút khởi chạy phiên cho bot"
+  },
+  "shell.bots.bp-spawned": {
+    "defaultMessage": "Đã spawn phiên cho {id} ({mode}).",
+    "description": "Thông báo spawn phiên thành công"
   },
   "shell.bots.confirm": {
     "defaultMessage": "Ghi THẲNG config app orca đang mở — chắc chứ?",
@@ -803,6 +963,10 @@
     "defaultMessage": "Model (đổi model = bot mới)",
     "description": "Nhãn model"
   },
+  "shell.bots.new-bot": {
+    "defaultMessage": "+ Tạo Blueprint",
+    "description": "Nút mở form tạo bot blueprint mới"
+  },
   "shell.bots.prompt": {
     "defaultMessage": "Prompt khởi đầu",
     "description": "Nhãn prompt"
@@ -810,6 +974,10 @@
   "shell.bots.refresh": {
     "defaultMessage": "Làm mới",
     "description": "Nút làm mới danh sách bot"
+  },
+  "shell.bots.registry-empty": {
+    "defaultMessage": "Chưa có bot blueprint nào trong sổ đăng ký. Nhấn “Khởi tạo đội hình mẫu” hoặc tự tạo bot mới.",
+    "description": "Empty state sổ đăng ký bot"
   },
   "shell.bots.runtime": {
     "defaultMessage": "Runtime",
@@ -823,13 +991,41 @@
     "defaultMessage": "Đã lưu",
     "description": "Lưu ok"
   },
+  "shell.bots.score-line": {
+    "defaultMessage": "Xong {done} · Lỗi {failed} · Chạy {active} · Đạt {passRate}",
+    "description": "Tóm tắt scorecard của bot"
+  },
+  "shell.bots.seed-all": {
+    "defaultMessage": "Khởi tạo đội hình mẫu",
+    "description": "Nút tạo 5 bot vai trò chuẩn"
+  },
   "shell.bots.select-worktree": {
     "defaultMessage": "-- Chọn Worktree / Repo --",
     "description": "Placeholder chọn worktree/repo"
   },
+  "shell.bots.status-draining": {
+    "defaultMessage": "Draining",
+    "description": "Trạng thái bot đang tạm nghỉ"
+  },
+  "shell.bots.status-online": {
+    "defaultMessage": "Online",
+    "description": "Trạng thái bot đang có phiên chạy"
+  },
+  "shell.bots.status-standby": {
+    "defaultMessage": "Standby",
+    "description": "Trạng thái bot chưa có phiên chạy"
+  },
+  "shell.bots.studio-title": {
+    "defaultMessage": "Bot Fleet Studio — Sổ đăng ký & Blueprints",
+    "description": "Tiêu đề studio quản lý bot AgentOS"
+  },
   "shell.bots.surface": {
     "defaultMessage": "Surface",
     "description": "Nhãn surface"
+  },
+  "shell.bots.templates-hint": {
+    "defaultMessage": "Mẫu nhanh theo vai trò:",
+    "description": "Gợi ý chọn mẫu vai trò nhanh"
   },
   "shell.bots.worktree": {
     "defaultMessage": "Worktree selector (path:… / branch:… / folder:…)",
@@ -5155,6 +5351,10 @@
     "defaultMessage": "Orca không với tới",
     "description": "Badge lỗi nguồn thật"
   },
+  "shell.map.draining": {
+    "defaultMessage": "DRAINING",
+    "description": "Nhãn bot đang tạm ngưng nhận task mới"
+  },
   "shell.map.empty": {
     "defaultMessage": "Chưa có digital worker nào",
     "description": "Empty state khi orca không có bot"
@@ -5175,6 +5375,10 @@
     "defaultMessage": "CHƯA NỐI",
     "description": "Nhãn bot chưa có binding orca"
   },
+  "shell.map.nav": {
+    "defaultMessage": "Bản đồ",
+    "description": "Nút mở bản đồ trên mobile"
+  },
   "shell.map.orca": {
     "defaultMessage": "ORCA LIVE",
     "description": "Badge nguồn thật từ orca"
@@ -5194,6 +5398,10 @@
   "shell.map.repo-label": {
     "defaultMessage": "repo",
     "description": "Nhãn phụ bubble: repo/workspace"
+  },
+  "shell.map.standby": {
+    "defaultMessage": "STANDBY",
+    "description": "Nhãn bot đang ở trạng thái chờ khởi chạy phiên"
   },
   "shell.meet.err-auth-expired": {
     "defaultMessage": "Phiên cấp quyền Google Meet đã hết hạn. Vui lòng kết nối lại.",
@@ -5750,6 +5958,10 @@
   "shell.session.dispatched-event": {
     "defaultMessage": "Đã giao task \"{title}\" tới phiên #{id}.",
     "description": "Thông báo hệ thống trong chat khi giao task ngay"
+  },
+  "shell.session.draining-badge": {
+    "defaultMessage": "Draining",
+    "description": "Nhãn báo bot đang tạm ngưng nhận task mới"
   },
   "shell.session.empty": {
     "defaultMessage": "Chưa có tin nhắn — nói chuyện với worker tại đây.",
@@ -7099,6 +7311,10 @@
     "defaultMessage": "Chuyên môn:",
     "description": "Label before domain toggle chips"
   },
+  "shell.workload.draining-badge": {
+    "defaultMessage": "Tạm nghỉ",
+    "description": "Badge indicating bot is draining new tasks"
+  },
   "shell.workload.empty": {
     "defaultMessage": "Chưa có AI bot nào trực tuyến.",
     "description": "Empty state when no bots available"
@@ -7134,6 +7350,10 @@
   "shell.workload.sort-name": {
     "defaultMessage": "Tên A–Z",
     "description": "Sort bots alphabetically"
+  },
+  "shell.workload.standby-badge": {
+    "defaultMessage": "Standby",
+    "description": "Badge indicating bot has not spawned a session yet"
   },
   "shell.workload.stat-blocked": {
     "defaultMessage": "{n} bị chặn",

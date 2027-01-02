@@ -25,6 +25,20 @@ export type OrcaStatusDot =
 
 export type BotKind = "terminal" | "chat";
 
+export type BotRole = "architect" | "implementer" | "reviewer" | "qa" | "devops" | "generalist";
+
+export type BotScorecard = {
+  completed: number;
+  failed: number;
+  active: number;
+  queued: number;
+  blockedCount: number;
+  reviewsTotal: number;
+  reviewsPassed: number;
+  passRate: number | null;
+  avgCycleSec: number | null;
+};
+
 export type BotSession = {
   sessionId: string;
   status: string;
@@ -59,6 +73,20 @@ export type BotBubble = {
   activeTask?: { taskId: string; title: string; status: string } | null;
   /** Host/environment Orca (null = local) */
   environment?: string | null;
+  /** AgentOS Bot System blueprint & runtime metadata */
+  role?: BotRole | (string & {});
+  domains?: string[];
+  agentCli?: string;
+  model?: string;
+  effort?: string;
+  systemPrompt?: string;
+  defaultWorktree?: string;
+  maxConcurrency?: number;
+  autoSpawn?: boolean;
+  draining?: boolean;
+  standby?: boolean;
+  registered?: boolean;
+  scorecard?: BotScorecard | null;
 };
 
 /** Nguồn dữ liệu: `orca` = agent.list thật; `db` = DB backend. */ // naming-ignore: tên field/key của orca

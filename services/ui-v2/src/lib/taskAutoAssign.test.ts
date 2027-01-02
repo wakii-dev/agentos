@@ -9,6 +9,7 @@ import {
   detectDomainsFromText,
   loadBotDomainOverrides,
   pickBestBotForTask,
+  pickIndependentReviewerBot,
   planBatchAutoAssignment,
   rankBotsForTask,
   toggleBotDomainOverride,
@@ -189,5 +190,108 @@ describe("taskAutoAssign", () => {
     clearBotDomainOverride(idleBackendBot.id);
     expect(loadBotDomainOverrides()[idleBackendBot.id]).toBeUndefined();
     expect(detectBotDomains(idleBackendBot)).toContain("backend");
+  });
+
+  it("prioritizes explicit blueprint bot.domains, penalizes draining bots, and scales load by maxConcurrency", () => {
+    window.localStorage.removeItem(BOT_DOMAIN_OVERRIDES_KEY);
+
+    const blueprintBot: BotBubble = {
+      id: "bot-sec",
+      name: "Helper Alpha",
+      kind: "chat",
+      repo: "agentos",
+      status: "idle",
+      role: "reviewer",
+      domains: ["security", "backend"],
+      maxConcurrency: 4,
+    };
+
+    expect(detectBotDomains(blueprintBot, {})).toEqual(["security", "backend"]);
+
+    const activeTasks: BotTask[] = [
+      { taskId: "t-c1", title: "A", spec: "A", status: "active", deps: [], result: null, runId: null, botId: "bot-sec" },
+      { taskId: "t-c2", title: "B", spec: "B", status: "active", deps: [], result: null, runId: null, botId: "bot-be" },
+    ];
+    const highConcLoad = calculateBotLoad(blueprintBot, activeTasks);
+    const defaultConcLoad = calculateBotLoad({ ...backendBot, maxConcurrency: 1 }, activeTasks);
+    expect(highConcLoad.loadScore).toBeGreaterThan(defaultConcLoad.loadScore);
+
+    const drainingBot: BotBubble = { ...frontendBot, draining: true };
+    const drainingLoad = calculateBotLoad(drainingBot, []);
+    expect(drainingLoad.loadScore).toBe(10);
+    expect(drainingLoad.loadLabel).toContain("Draining");
+
+    const uiTask: BotTask = {
+      taskId: "t-drain-ui",
+      title: "Fix React modal",
+      spec: "Tailwind UI fix",
+      status: "queued",
+      deps: [],
+      result: null,
+      runId: null,
+    };
+    const ranked = rankBotsForTask(uiTask, [drainingBot, backendBot]);
+    expect(ranked[0].bot.id).toBe("bot-be");
+    const drainingEntry = ranked.find((r) => r.bot.id === drainingBot.id);
+    expect(drainingEntry?.compositeScore).toBeLessThanOrEqual(20);
+    expect(drainingEntry?.reason.toLowerCase()).toContain("draining");
+  });
+
+  it("picks an independent reviewer bot avoiding author, draining, blocked, and terminal bots", () => {
+    const authorReviewer: BotBubble = {
+      id: "bot-rev-author",
+      name: "Author Reviewer",
+      kind: "chat",
+      repo: "agentos",
+      status: "idle",
+      role: "reviewer",
+    };
+    const drainingReviewer: BotBubble = {
+      id: "bot-rev-drain",
+      name: "Draining Reviewer",
+      kind: "chat",
+      repo: "agentos",
+      status: "idle",
+      role: "reviewer",
+      draining: true,
+    };
+    const terminalQa: BotBubble = {
+      id: "bot-qa-term",
+      name: "Terminal QA",
+      kind: "terminal",
+      repo: "agentos",
+      status: "idle",
+      role: "qa",
+    };
+    const activeReviewer: BotBubble = {
+      id: "bot-rev-active",
+      name: "Independent Reviewer",
+      kind: "chat",
+      repo: "agentos",
+      status: "idle",
+      role: "reviewer",
+    };
+    const qaBot: BotBubble = {
+      id: "bot-qa",
+      name: "QA Auditor",
+      kind: "chat",
+      repo: "agentos",
+      status: "idle",
+      role: "qa",
+    };
+
+    const chosen = pickIndependentReviewerBot(
+      [authorReviewer, drainingReviewer, terminalQa, qaBot, activeReviewer],
+      "bot-rev-author",
+    );
+    expect(chosen?.id).toBe("bot-rev-active");
+
+    const fallbackQa = pickIndependentReviewerBot(
+      [authorReviewer, drainingReviewer, terminalQa, qaBot],
+      "bot-rev-author",
+    );
+    expect(fallbackQa?.id).toBe("bot-qa");
+
+    expect(pickIndependentReviewerBot([authorReviewer, drainingReviewer, terminalQa], "bot-rev-author")).toBeNull();
   });
 });

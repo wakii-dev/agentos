@@ -37,6 +37,8 @@ const msgs = defineMessages({
   quickChat: { id: "shell.map.quick-chat", defaultMessage: "Chat", description: "Nút mở nhanh chat từ bubble bot" },
   quickTask: { id: "shell.map.quick-task", defaultMessage: "+ Task", description: "Nút giao nhanh task từ bubble bot" },
   quickGate: { id: "shell.map.quick-gate", defaultMessage: "Gate", description: "Nút mở nhanh gate chờ duyệt từ bubble bot" },
+  drainingLabel: { id: "shell.map.draining", defaultMessage: "DRAINING", description: "Nhãn bot đang tạm ngưng nhận task mới" },
+  standbyLabel: { id: "shell.map.standby", defaultMessage: "STANDBY", description: "Nhãn bot đang ở trạng thái chờ khởi chạy phiên" },
 });
 
 const BUBBLE_GAP = 26;
@@ -179,6 +181,25 @@ function BotCard({ bot, selected, glowId, onSelect }: {
       <h3 className="bbgo-title bbgo-team-title" title={bot.name}>
         {bot.kind === "terminal" ? "⌘" : "💬"} {bot.name}
       </h3>
+      {(bot.role || bot.draining || bot.standby) && (
+        <div className="flex flex-wrap items-center justify-center gap-1 text-[9px] font-bold uppercase tracking-wider">
+          {bot.role && (
+            <span className="bbgo-chip py-0 px-1.5 text-[9px]" data-testid={`bot-role-${bot.id}`}>
+              {bot.role}
+            </span>
+          )}
+          {bot.draining && (
+            <span className="bbgo-chip bbgo-chip-degraded py-0 px-1.5 text-[9px]" data-testid={`bot-draining-${bot.id}`}>
+              {t(msgs.drainingLabel)}
+            </span>
+          )}
+          {bot.standby && !bot.draining && (
+            <span className="bbgo-chip bbgo-chip-mock py-0 px-1.5 text-[9px]" data-testid={`bot-standby-${bot.id}`}>
+              {t(msgs.standbyLabel)}
+            </span>
+          )}
+        </div>
+      )}
       {bot.repo && <p className="bbgo-repo-url">{bot.repo}</p>}
       {bot.activeTask && (
         <p className="bbgo-bubble-active-task" data-testid={`active-task-${bot.id}`} title={bot.activeTask.title}>
@@ -247,6 +268,7 @@ function BotCard({ bot, selected, glowId, onSelect }: {
   a.size === b.size && a.accent === b.accent && a.selected === b.selected &&
   a.gates === b.gates && a.bot.id === b.bot.id && a.bot.name === b.bot.name &&
   a.bot.repo === b.bot.repo && a.bot.status === b.bot.status &&
+  a.bot.role === b.bot.role && a.bot.draining === b.bot.draining && a.bot.standby === b.bot.standby &&
   a.bot.activeTask?.taskId === b.bot.activeTask?.taskId &&
   a.bot.activeTask?.title === b.bot.activeTask?.title &&
   a.bot.activeTask?.status === b.bot.activeTask?.status &&

@@ -3,10 +3,12 @@
  * (agent.list thật từ Orca daemon cục bộ và các host đã ghép nối).
  * Không dùng mock data hay repo placeholder fallback. Poll 3s.
  */
-import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { BotBubble, CompanyMapData } from "@/lib/companyTypes";
+import { subscribeLiveEvents } from "@/lib/liveEvents";
 
-const POLL_MS = 3000;
+const POLL_MS = 10000;
 const POLL_BACKOFF_MS = 15000; // api chậm/lỗi → backoff, đỡ pile-up helper
 
 let backoff = false;
@@ -54,6 +56,14 @@ async function fetchMapData(): Promise<CompanyMapData> {
 }
 
 export function useCompanySnapshot() {
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    return subscribeLiveEvents(["bots:updated", "tasks:updated"], () => {
+      void queryClient.invalidateQueries({ queryKey: ["company-snapshot"] });
+    });
+  }, [queryClient]);
+
   return useQuery({
     queryKey: ["company-snapshot"],
     queryFn: async () => {

@@ -5,6 +5,7 @@ import { defineMessages, t } from "@/lib/i18n";
 const assignMsgs = defineMessages({
   loadIdle: { id: "shell.assign.load-idle", defaultMessage: "Rảnh · 0 task", description: "Idle bot load label" },
   loadBlocked: { id: "shell.assign.load-blocked", defaultMessage: "Bị chặn · Cần duyệt gate", description: "Blocked bot load label" },
+  loadDraining: { id: "shell.assign.load-draining", defaultMessage: "Tạm nghỉ (Draining)", description: "Draining bot load label" },
   loadReady: { id: "shell.assign.load-ready", defaultMessage: "Rảnh · Sẵn sàng", description: "Idle and ready bot load label" },
   loadLightActive: { id: "shell.assign.load-light-active", defaultMessage: "Tải nhẹ · 1 task đang chạy", description: "Light load active label" },
   loadLightQueued: { id: "shell.assign.load-light-queued", defaultMessage: "Tải nhẹ · 1 task chờ", description: "Light load queued label" },
@@ -12,6 +13,7 @@ const assignMsgs = defineMessages({
   loadBusy: { id: "shell.assign.load-busy", defaultMessage: "Bận cao · {total} task", description: "High load label" },
   expGeneral: { id: "shell.assign.exp-general", defaultMessage: "Kỹ thuật tổng hợp", description: "Fallback expertise summary" },
   reasonBlocked: { id: "shell.assign.reason-blocked", defaultMessage: "Bot đang bị chặn gate, ưu tiên xử lý gate trước.", description: "Recommendation reason when bot is blocked" },
+  reasonDraining: { id: "shell.assign.reason-draining", defaultMessage: "Bot đang ở chế độ tạm nghỉ (draining), không ưu tiên giao task mới.", description: "Recommendation reason when bot is draining" },
   reasonMatchFree: { id: "shell.assign.reason-match-free", defaultMessage: "Chuyên môn khớp ({summary}) và đang rảnh.", description: "Recommendation reason when expertise matches and bot is free" },
   reasonMatchLoad: { id: "shell.assign.reason-match-load", defaultMessage: "Chuyên môn khớp ({summary}), tải hiện tại: {total} task.", description: "Recommendation reason when expertise matches with load" },
   reasonFree: { id: "shell.assign.reason-free", defaultMessage: "Đang rảnh sẵn sàng nhận việc ({summary}).", description: "Recommendation reason when bot is free" },
@@ -343,6 +345,10 @@ export function detectBotDomains(
   if (manual && manual.length > 0) {
     return manual.filter((d) => VALID_DOMAINS.has(d));
   }
+  if (Array.isArray(bot.domains) && bot.domains.length > 0) {
+    const regDomains = bot.domains.filter((d): d is TechDomain => VALID_DOMAINS.has(d as TechDomain));
+    if (regDomains.length > 0) return regDomains;
+  }
   const haystack = `${bot.name} ${bot.repo || ""} ${bot.id}`.toLowerCase();
   const matched = new Set<TechDomain>();
 
@@ -394,15 +400,19 @@ export function calculateBotLoad(
 
   const totalPending = activeCount + queuedCount + simulatedExtraLoad;
   const isBlocked = bot.status === "blocked";
+  const isDraining = Boolean(bot.draining);
+  const maxConc = Math.max(1, bot.maxConcurrency ?? 2);
 
-  // Load Score calculation (100 = completely free, 0 = overloaded/blocked)
+  // Load Score calculation (100 = completely free, 0 = overloaded/blocked/draining)
   let loadScore = 100;
 
   if (isBlocked) {
     loadScore = 15;
+  } else if (isDraining) {
+    loadScore = 10;
   } else {
-    // Deduct for active tasks (25 pts each) and queued tasks (12 pts each)
-    const taskPenalty = activeCount * 25 + (queuedCount + simulatedExtraLoad) * 12;
+    const activePenaltyPerTask = Math.round(50 / maxConc);
+    const taskPenalty = activeCount * activePenaltyPerTask + (queuedCount + simulatedExtraLoad) * 12;
     loadScore = Math.max(10, 100 - taskPenalty);
 
     if (bot.status === "working" && activeCount === 0) {
@@ -415,6 +425,8 @@ export function calculateBotLoad(
   let loadLabel = t(assignMsgs.loadIdle);
   if (isBlocked) {
     loadLabel = t(assignMsgs.loadBlocked);
+  } else if (isDraining) {
+    loadLabel = t(assignMsgs.loadDraining);
   } else if (totalPending === 0) {
     loadLabel = bot.status === "idle" || bot.status === "done" ? t(assignMsgs.loadReady) : t(assignMsgs.loadIdle);
   } else if (totalPending === 1 && activeCount === 1) {
@@ -509,8 +521,20 @@ export function rankBotsForTask(
     // Composite formula: 60% Technical Expertise + 40% Current Load Availability
     let composite = exp.score * 0.6 + load.loadScore * 0.4;
 
+    const lowerText = `${task.title} ${task.spec ?? ""}`.toLowerCase();
+    if (bot.role === "reviewer" && /review|audit|gate|security|peer/i.test(lowerText)) {
+      composite = Math.min(100, composite + 8);
+    } else if (bot.role === "qa" && /test|qa|vitest|pytest|bug|reproduce/i.test(lowerText)) {
+      composite = Math.min(100, composite + 8);
+    } else if (bot.role === "architect" && /plan|architect|design|spec|schema/i.test(lowerText)) {
+      composite = Math.min(100, composite + 8);
+    }
+
     if (load.isBlocked) {
       composite = Math.min(composite, 25);
+    }
+    if (bot.draining) {
+      composite = Math.min(composite, 20);
     }
 
     const compositeScore = Math.round(composite);
@@ -518,6 +542,8 @@ export function rankBotsForTask(
     let reason = "";
     if (load.isBlocked) {
       reason = t(assignMsgs.reasonBlocked);
+    } else if (bot.draining) {
+      reason = t(assignMsgs.reasonDraining);
     } else if (exp.matchedDomains.length > 0 && load.totalPending === 0) {
       reason = t(assignMsgs.reasonMatchFree, { summary: exp.summary });
     } else if (exp.matchedDomains.length > 0) {
@@ -597,4 +623,17 @@ export function planBatchAutoAssignment(
   }
 
   return plan;
+}
+
+export function pickIndependentReviewerBot(
+  bots: BotBubble[],
+  authorBotId?: string | null,
+): BotBubble | null {
+  const candidates = bots.filter(
+    (b) => b.kind !== "terminal" && !b.draining && b.status !== "blocked" && (!authorBotId || b.id !== authorBotId),
+  );
+  const roleReviewer = candidates.find((b) => b.role === "reviewer");
+  if (roleReviewer) return roleReviewer;
+  const qaOrArchitect = candidates.find((b) => b.role === "qa" || b.role === "architect");
+  return qaOrArchitect ?? candidates[0] ?? null;
 }

@@ -1,11 +1,22 @@
 /* eslint-disable formatjs/no-literal-string-in-jsx */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { defineMessages, t, useLocale } from "@/lib/i18n";
+import { subscribeLiveEvents } from "@/lib/liveEvents";
 import {
+  deleteBotDefinition,
+  drainBot,
+  fetchBotRegistry,
   fetchOrcaBots,
   fetchOrcaEnvironments,
   fetchOrcaRepos,
-  fetchOrcaSettings, launchBot, patchOrcaSettings,
+  fetchOrcaSettings,
+  launchBot,
+  patchOrcaSettings,
+  seedBotTemplates,
+  spawnBotSession,
+  upsertBotDefinition,
+  type BotDefinition,
+  type BotRoleTemplate,
   type OrcaBotRow,
   type OrcaEnvironment,
   type OrcaRepo,
@@ -42,6 +53,33 @@ const msgs = defineMessages({
   defaultModelOpt: { id: "shell.bots.default-model", defaultMessage: "-- Model mặc định ({cli}) --", description: "Tùy chọn model mặc định" },
   customModelOpt: { id: "shell.bots.custom-model", defaultMessage: "Khác (tự nhập model ID)…", description: "Tùy chọn nhập model tùy chỉnh" },
   defaultEffortOpt: { id: "shell.bots.default-effort", defaultMessage: "Effort: mặc định", description: "Tùy chọn effort mặc định" },
+  studioTitle: { id: "shell.bots.studio-title", defaultMessage: "Bot Fleet Studio — Sổ đăng ký & Blueprints", description: "Tiêu đề studio quản lý bot AgentOS" },
+  studioSeedAll: { id: "shell.bots.seed-all", defaultMessage: "Khởi tạo đội hình mẫu", description: "Nút tạo 5 bot vai trò chuẩn" },
+  studioNewBot: { id: "shell.bots.new-bot", defaultMessage: "+ Tạo Blueprint", description: "Nút mở form tạo bot blueprint mới" },
+  studioEmpty: { id: "shell.bots.registry-empty", defaultMessage: "Chưa có bot blueprint nào trong sổ đăng ký. Nhấn “Khởi tạo đội hình mẫu” hoặc tự tạo bot mới.", description: "Empty state sổ đăng ký bot" },
+  studioTemplatesHint: { id: "shell.bots.templates-hint", defaultMessage: "Mẫu nhanh theo vai trò:", description: "Gợi ý chọn mẫu vai trò nhanh" },
+  studioNameLabel: { id: "shell.bots.bp-name", defaultMessage: "Tên Bot", description: "Nhãn tên bot trong blueprint" },
+  studioNamePh: { id: "shell.bots.bp-name-ph", defaultMessage: "Ví dụ: Security Reviewer Bot", description: "Placeholder tên bot" },
+  studioRoleLabel: { id: "shell.bots.bp-role", defaultMessage: "Vai trò", description: "Nhãn vai trò bot" },
+  studioConcurrencyLabel: { id: "shell.bots.bp-concurrency", defaultMessage: "Song song tối đa", description: "Nhãn số task tối đa đồng thời" },
+  studioAutoSpawn: { id: "shell.bots.bp-autospawn", defaultMessage: "Tự động spawn phiên khi nhận task", description: "Checkbox tự khởi chạy phiên khi giao task" },
+  studioDomainsLabel: { id: "shell.bots.bp-domains", defaultMessage: "Chuyên môn mặc định", description: "Nhãn chọn chuyên môn bot" },
+  studioPromptLabel: { id: "shell.bots.bp-prompt", defaultMessage: "System Prompt & Chỉ dẫn thực thi", description: "Nhãn system prompt của blueprint" },
+  studioPromptPh: { id: "shell.bots.bp-prompt-ph", defaultMessage: "Chỉ dẫn vai trò, chuẩn code, hoặc tiêu chí thẩm định được chèn vào Context Packet…", description: "Placeholder system prompt" },
+  studioSaveBp: { id: "shell.bots.bp-save", defaultMessage: "Lưu Blueprint", description: "Nút lưu bot blueprint" },
+  studioCancelBp: { id: "shell.bots.bp-cancel", defaultMessage: "Huỷ", description: "Nút huỷ sửa blueprint" },
+  studioSpawn: { id: "shell.bots.bp-spawn", defaultMessage: "Spawn", description: "Nút khởi chạy phiên cho bot" },
+  studioDrain: { id: "shell.bots.bp-drain", defaultMessage: "Drain", description: "Nút tạm ngưng nhận task mới" },
+  studioResume: { id: "shell.bots.bp-resume", defaultMessage: "Resume", description: "Nút cho bot tiếp tục nhận task" },
+  studioEdit: { id: "shell.bots.bp-edit", defaultMessage: "Sửa", description: "Nút sửa blueprint" },
+  studioDelete: { id: "shell.bots.bp-delete", defaultMessage: "Xoá", description: "Nút xoá blueprint" },
+  studioStandby: { id: "shell.bots.status-standby", defaultMessage: "Standby", description: "Trạng thái bot chưa có phiên chạy" },
+  studioOnline: { id: "shell.bots.status-online", defaultMessage: "Online", description: "Trạng thái bot đang có phiên chạy" },
+  studioDraining: { id: "shell.bots.status-draining", defaultMessage: "Draining", description: "Trạng thái bot đang tạm nghỉ" },
+  studioScoreLine: { id: "shell.bots.score-line", defaultMessage: "Xong {done} · Lỗi {failed} · Chạy {active} · Đạt {passRate}", description: "Tóm tắt scorecard của bot" },
+  studioSavedNote: { id: "shell.bots.bp-saved", defaultMessage: "Đã lưu blueprint cho {name}.", description: "Thông báo lưu blueprint thành công" },
+  studioSpawnedNote: { id: "shell.bots.bp-spawned", defaultMessage: "Đã spawn phiên cho {id} ({mode}).", description: "Thông báo spawn phiên thành công" },
+  studioSeededNote: { id: "shell.bots.bp-seeded", defaultMessage: "Đã khởi tạo {n} bot mẫu.", description: "Thông báo khởi tạo đội hình mẫu" },
 });
 
 type ModelOption = { value: string; label: string };
@@ -77,6 +115,17 @@ const EFFORT_OPTIONS: ModelOption[] = [
   { value: "high", label: "high" },
   { value: "max", label: "max" },
 ];
+
+const BOT_ROLES: BotDefinition["role"][] = [
+  "architect",
+  "implementer",
+  "reviewer",
+  "qa",
+  "devops",
+  "generalist",
+];
+
+const BOT_DOMAINS = ["frontend", "backend", "database", "devops", "qa", "security", "fullstack"];
 
 const CUSTOM_MODEL_VALUE = "__custom__";
 
@@ -145,7 +194,36 @@ function Field({ k, type, value, agents, onChange }: { // naming-ignore: tên fi
   );
 }
 
-/** Setting bot giống app orca: 3 tab — launch / per-agent defaults / runtime. */ // naming-ignore: tên field/key của orca
+type BlueprintFormState = {
+  id?: string;
+  name: string;
+  role: BotDefinition["role"];
+  domains: string[];
+  agentCli: string;
+  model: string;
+  effort: string;
+  kind: "chat" | "terminal";
+  maxConcurrency: number;
+  autoSpawn: boolean;
+  defaultWorktree: string;
+  systemPrompt: string;
+};
+
+const EMPTY_BP: BlueprintFormState = {
+  name: "",
+  role: "implementer",
+  domains: ["fullstack"],
+  agentCli: "claude",
+  model: "claude-sonnet-4-6",
+  effort: "medium",
+  kind: "chat",
+  maxConcurrency: 2,
+  autoSpawn: true,
+  defaultWorktree: "",
+  systemPrompt: "",
+};
+
+/** Setting bot giống app orca + Bot Fleet Studio (AgentOS Registry, Lifecycle, Scorecard). */
 export function BotSettings() {
   useLocale();
   const [tab, setTab] = useState<Tab>("launch");
@@ -158,11 +236,35 @@ export function BotSettings() {
   const [draft, setDraft] = useState<Record<string, unknown>>({});
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+
+  // Bot Registry & Blueprints state
+  const [registryBots, setRegistryBots] = useState<BotDefinition[]>([]);
+  const [templates, setTemplates] = useState<BotRoleTemplate[]>([]);
+  const [registryLoading, setRegistryLoading] = useState(false);
+  const [studioNote, setStudioNote] = useState("");
+  const [bpOpen, setBpOpen] = useState(false);
+  const [bpForm, setBpForm] = useState<BlueprintFormState>(EMPTY_BP);
+  const [studioBusyId, setStudioBusyId] = useState<string | null>(null);
+
   // launch form
   const [lf, setLf] = useState({ agent: "claude", worktree: "", model: "", effort: "", surface: "", prompt: "" }); // naming-ignore: tên field/key của orca
   const [customModel, setCustomModel] = useState(false);
 
-  const refreshBots = () => {
+  const refreshRegistry = useCallback(() => {
+    if (typeof fetchBotRegistry !== "function") return;
+    setRegistryLoading(true);
+    fetchBotRegistry()
+      .then((res) => {
+        setRegistryBots(res.bots);
+        setTemplates(res.templates);
+      })
+      .catch(() => {
+        setRegistryBots([]);
+      })
+      .finally(() => setRegistryLoading(false));
+  }, []);
+
+  const refreshBots = useCallback(() => {
     setBotsLoading(true);
     fetchOrcaBots()
       .then(setOrcaBots)
@@ -171,7 +273,7 @@ export function BotSettings() {
     fetchOrcaEnvironments()
       .then(setOrcaEnvs)
       .catch(() => setOrcaEnvs([]));
-  };
+  }, []);
 
   useEffect(() => {
     fetchOrcaSettings().then((d) => {
@@ -180,7 +282,16 @@ export function BotSettings() {
     }).catch((err) => setNote(err instanceof Error && err.message ? err.message : t(msgs.loadFail)));
     fetchOrcaRepos().then(setOrcaRepos).catch(() => setOrcaRepos([]));
     refreshBots();
-  }, []);
+    refreshRegistry();
+  }, [refreshBots, refreshRegistry]);
+
+  useEffect(() => {
+    if (typeof subscribeLiveEvents !== "function") return undefined;
+    return subscribeLiveEvents(["bots:updated"], () => {
+      refreshBots();
+      refreshRegistry();
+    });
+  }, [refreshBots, refreshRegistry]);
 
   async function save() {
     if (!window.confirm(t(msgs.confirmWrite))) return;
@@ -221,6 +332,114 @@ export function BotSettings() {
     }
   }
 
+  async function handleSeedTemplates(roles?: string[]) {
+    setStudioNote("");
+    setRegistryLoading(true);
+    try {
+      const res = await seedBotTemplates(roles);
+      setStudioNote(t(msgs.studioSeededNote, { n: res.created.length }));
+      refreshRegistry();
+      refreshBots();
+    } catch (err) {
+      setStudioNote(err instanceof Error ? err.message : t(msgs.loadFail));
+    } finally {
+      setRegistryLoading(false);
+    }
+  }
+
+  async function handleSaveBlueprint(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!bpForm.name.trim()) return;
+    setStudioBusyId(bpForm.id ?? "new");
+    setStudioNote("");
+    try {
+      const saved = await upsertBotDefinition({
+        ...(bpForm.id ? { id: bpForm.id } : {}),
+        name: bpForm.name.trim(),
+        role: bpForm.role,
+        domains: bpForm.domains.length > 0 ? bpForm.domains : ["fullstack"],
+        agentCli: bpForm.agentCli,
+        model: bpForm.model.trim(),
+        effort: bpForm.effort.trim(),
+        kind: bpForm.kind,
+        maxConcurrency: Math.max(1, Math.min(8, Number(bpForm.maxConcurrency) || 2)),
+        autoSpawn: bpForm.autoSpawn,
+        defaultWorktree: bpForm.defaultWorktree,
+        systemPrompt: bpForm.systemPrompt,
+      });
+      setStudioNote(t(msgs.studioSavedNote, { name: saved.name }));
+      setBpOpen(false);
+      setBpForm(EMPTY_BP);
+      refreshRegistry();
+      refreshBots();
+    } catch (err) {
+      setStudioNote(err instanceof Error ? err.message : t(msgs.loadFail));
+    } finally {
+      setStudioBusyId(null);
+    }
+  }
+
+  async function handleSpawn(botId: string) {
+    setStudioBusyId(botId);
+    setStudioNote("");
+    try {
+      const res = await spawnBotSession(botId);
+      setStudioNote(t(msgs.studioSpawnedNote, { id: res.botId, mode: res.mode }));
+      refreshRegistry();
+      refreshBots();
+    } catch (err) {
+      setStudioNote(err instanceof Error ? err.message : t(msgs.loadFail));
+    } finally {
+      setStudioBusyId(null);
+    }
+  }
+
+  async function handleToggleDrain(bot: BotDefinition) {
+    setStudioBusyId(bot.id);
+    setStudioNote("");
+    try {
+      await drainBot(bot.id, !bot.draining);
+      refreshRegistry();
+      refreshBots();
+    } catch (err) {
+      setStudioNote(err instanceof Error ? err.message : t(msgs.loadFail));
+    } finally {
+      setStudioBusyId(null);
+    }
+  }
+
+  async function handleDeleteBlueprint(botId: string) {
+    setStudioBusyId(botId);
+    setStudioNote("");
+    try {
+      await deleteBotDefinition(botId);
+      refreshRegistry();
+      refreshBots();
+    } catch (err) {
+      setStudioNote(err instanceof Error ? err.message : t(msgs.loadFail));
+    } finally {
+      setStudioBusyId(null);
+    }
+  }
+
+  function openEditBlueprint(bot: BotDefinition) {
+    setBpForm({
+      id: bot.id,
+      name: bot.name,
+      role: bot.role,
+      domains: bot.domains.length > 0 ? bot.domains : ["fullstack"],
+      agentCli: bot.agentCli || "claude",
+      model: bot.model || "",
+      effort: bot.effort || "",
+      kind: bot.kind === "terminal" ? "terminal" : "chat",
+      maxConcurrency: bot.maxConcurrency || 2,
+      autoSpawn: Boolean(bot.autoSpawn),
+      defaultWorktree: bot.defaultWorktree || "",
+      systemPrompt: bot.systemPrompt || "",
+    });
+    setBpOpen(true);
+  }
+
   const inp = "rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm bbgo-text w-full";
   const tabBtn = (id: Tab, label: string) => (
     <button key={id} onClick={() => setTab(id)}
@@ -233,6 +452,318 @@ export function BotSettings() {
 
   return (
     <div className="flex flex-col gap-5">
+      {/* AgentOS Bot Registry & Fleet Studio */}
+      <section className="bbgo-card p-5" data-testid="bot-registry-studio">
+        <div className="bbgo-card-head flex-wrap">
+          <h2 className="bbgo-text">{t(msgs.studioTitle)}</h2>
+          <span className="bbgo-count-chip">{registryBots.length}</span>
+          <div className="ml-auto flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => void handleSeedTemplates()}
+              disabled={registryLoading}
+              className="bbgo-chip text-xs"
+              data-testid="seed-bot-templates-btn"
+            >
+              {t(msgs.studioSeedAll)}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setBpForm(EMPTY_BP);
+                setBpOpen((v) => !v);
+              }}
+              className={`bbgo-chip text-xs ${bpOpen ? "is-active" : ""}`}
+              data-testid="new-bot-blueprint-btn"
+            >
+              {t(msgs.studioNewBot)}
+            </button>
+          </div>
+        </div>
+
+        {templates.length > 0 && (
+          <div className="mb-3 flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="bbgo-muted mr-1">{t(msgs.studioTemplatesHint)}</span>
+            {templates.map((tpl) => {
+              const exists = registryBots.some((b) => b.id === tpl.id || b.role === tpl.role);
+              return (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  disabled={registryLoading}
+                  onClick={() => {
+                    setBpForm({
+                      name: tpl.name,
+                      role: tpl.role,
+                      domains: tpl.domains,
+                      agentCli: tpl.agentCli,
+                      model: tpl.model,
+                      effort: tpl.effort,
+                      kind: tpl.kind,
+                      maxConcurrency: tpl.maxConcurrency,
+                      autoSpawn: tpl.autoSpawn,
+                      defaultWorktree: "",
+                      systemPrompt: tpl.systemPrompt,
+                    });
+                    setBpOpen(true);
+                  }}
+                  className={`bbgo-chip text-[11px] ${exists ? "is-active" : ""}`}
+                  data-testid={`template-role-${tpl.role}`}
+                >
+                  {tpl.role.toUpperCase()}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {studioNote && <p className="mb-2 text-xs text-hud-amber">{studioNote}</p>}
+
+        {bpOpen && (
+          <form
+            onSubmit={handleSaveBlueprint}
+            className="mb-4 flex flex-col gap-2.5 rounded-xl border border-white/10 bg-white/5 p-3.5"
+            data-testid="bot-blueprint-form"
+          >
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+              <label className="flex flex-col gap-1 text-xs">
+                <span className="bbgo-muted">{t(msgs.studioNameLabel)}</span>
+                <input
+                  required
+                  className={inp}
+                  placeholder={t(msgs.studioNamePh)}
+                  value={bpForm.name}
+                  onChange={(e) => setBpForm((prev) => ({ ...prev, name: e.target.value }))}
+                  data-testid="bp-name-input"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                <span className="bbgo-muted">{t(msgs.studioRoleLabel)}</span>
+                <select
+                  className={selectCls}
+                  value={bpForm.role}
+                  onChange={(e) => setBpForm((prev) => ({ ...prev, role: e.target.value as BotDefinition["role"] }))}
+                  data-testid="bp-role-select"
+                >
+                  {BOT_ROLES.map((r) => (
+                    <option key={r} value={r}>{r}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-xs">
+                <span className="bbgo-muted">{t(msgs.studioConcurrencyLabel)}</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={8}
+                  className={inp}
+                  value={bpForm.maxConcurrency}
+                  onChange={(e) => setBpForm((prev) => ({ ...prev, maxConcurrency: Number(e.target.value) || 1 }))}
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-4">
+              <select
+                className={selectCls}
+                value={bpForm.agentCli}
+                onChange={(e) => setBpForm((prev) => ({ ...prev, agentCli: e.target.value }))}
+              >
+                {(data?.knownAgents ?? ["claude", "codex", "gemini", "copilot-cli"]).map((a) => (
+                  <option key={a} value={a}>{a}</option>
+                ))}
+              </select>
+              <input
+                className={inp}
+                placeholder="Model ID"
+                value={bpForm.model}
+                onChange={(e) => setBpForm((prev) => ({ ...prev, model: e.target.value }))}
+              />
+              <select
+                className={selectCls}
+                value={bpForm.effort}
+                onChange={(e) => setBpForm((prev) => ({ ...prev, effort: e.target.value }))}
+              >
+                <option value="">{t(msgs.defaultEffortOpt)}</option>
+                {EFFORT_OPTIONS.map((ef) => (
+                  <option key={ef.value} value={ef.value}>{ef.label}</option>
+                ))}
+              </select>
+              <select
+                className={selectCls}
+                value={bpForm.defaultWorktree}
+                onChange={(e) => setBpForm((prev) => ({ ...prev, defaultWorktree: e.target.value }))}
+              >
+                <option value="">{t(msgs.selectWorktree)}</option>
+                {orcaRepos.map((rp) => (
+                  <option key={rp.orcaRepoId || rp.path} value={rp.path}>
+                    {`${rp.name} (${rp.path})`}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="bbgo-muted mr-1">{t(msgs.studioDomainsLabel)}:</span>
+              {BOT_DOMAINS.map((dom) => {
+                const active = bpForm.domains.includes(dom);
+                return (
+                  <button
+                    key={dom}
+                    type="button"
+                    onClick={() =>
+                      setBpForm((prev) => ({
+                        ...prev,
+                        domains: active
+                          ? prev.domains.filter((x) => x !== dom)
+                          : [...prev.domains, dom],
+                      }))
+                    }
+                    className={`bbgo-chip text-[11px] ${active ? "is-active" : ""}`}
+                  >
+                    {dom}
+                  </button>
+                );
+              })}
+            </div>
+
+            <label className="flex flex-col gap-1 text-xs">
+              <span className="bbgo-muted">{t(msgs.studioPromptLabel)}</span>
+              <textarea
+                className={`${inp} min-h-16`}
+                placeholder={t(msgs.studioPromptPh)}
+                value={bpForm.systemPrompt}
+                onChange={(e) => setBpForm((prev) => ({ ...prev, systemPrompt: e.target.value }))}
+              />
+            </label>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="flex items-center gap-2 text-xs bbgo-text">
+                <input
+                  type="checkbox"
+                  checked={bpForm.autoSpawn}
+                  onChange={(e) => setBpForm((prev) => ({ ...prev, autoSpawn: e.target.checked }))}
+                />
+                <span>{t(msgs.studioAutoSpawn)}</span>
+              </label>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBpOpen(false);
+                    setBpForm(EMPTY_BP);
+                  }}
+                  className="bbgo-chip text-xs"
+                >
+                  {t(msgs.studioCancelBp)}
+                </button>
+                <button
+                  type="submit"
+                  disabled={!bpForm.name.trim() || studioBusyId !== null}
+                  className="bbgo-chip is-active text-xs"
+                  data-testid="bp-save-btn"
+                >
+                  {t(msgs.studioSaveBp)}
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
+
+        {registryBots.length === 0 ? (
+          <p className="bbgo-muted text-sm py-2">{t(msgs.studioEmpty)}</p>
+        ) : (
+          <ul className="grid grid-cols-1 gap-2 md:grid-cols-2" data-testid="bot-registry-list">
+            {registryBots.map((bot) => {
+              const sc = bot.scorecard;
+              const passLabel = sc?.passRate !== null && sc?.passRate !== undefined ? `${sc.passRate}%` : "—";
+              const isBusyHere = studioBusyId === bot.id;
+              return (
+                <li
+                  key={bot.id}
+                  className="flex flex-col gap-1.5 rounded-xl border border-white/10 bg-white/5 p-3 text-xs"
+                  data-testid={`registry-bot-${bot.id}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span className="font-semibold bbgo-text truncate">{bot.name}</span>
+                      <span className="bbgo-chip is-active text-[10px] py-0.5 px-1.5 uppercase">
+                        {bot.role}
+                      </span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <span className={`bbgo-chip text-[10px] py-0.5 px-1.5 ${bot.online ? "is-active" : "bbgo-chip-mock"}`}>
+                        {bot.online ? t(msgs.studioOnline) : t(msgs.studioStandby)}
+                      </span>
+                      {bot.draining && (
+                        <span className="bbgo-chip bbgo-chip-degraded text-[10px] py-0.5 px-1.5">
+                          {t(msgs.studioDraining)}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="bbgo-muted truncate">
+                    {bot.agentCli}
+                    {bot.model ? ` · ${bot.model}` : ""}
+                    {bot.domains.length > 0 ? ` · ${bot.domains.join(", ")}` : ""}
+                    {` · max ${bot.maxConcurrency}`}
+                  </div>
+                  {sc && (
+                    <div className="font-mono text-[11px] bbgo-muted tabular-nums" data-testid={`registry-scorecard-${bot.id}`}>
+                      {t(msgs.studioScoreLine, {
+                        done: sc.completed,
+                        failed: sc.failed,
+                        active: sc.active,
+                        passRate: passLabel,
+                      })}
+                      {sc.avgCycleSec !== null ? ` · ${sc.avgCycleSec}s` : ""}
+                    </div>
+                  )}
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={isBusyHere}
+                      onClick={() => void handleSpawn(bot.id)}
+                      className="bbgo-task-mini-btn is-accent"
+                      data-testid={`bot-spawn-${bot.id}`}
+                    >
+                      {t(msgs.studioSpawn)}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusyHere}
+                      onClick={() => void handleToggleDrain(bot)}
+                      className="bbgo-task-mini-btn"
+                      data-testid={`bot-drain-${bot.id}`}
+                    >
+                      {bot.draining ? t(msgs.studioResume) : t(msgs.studioDrain)}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusyHere}
+                      onClick={() => openEditBlueprint(bot)}
+                      className="bbgo-task-mini-btn"
+                      data-testid={`bot-edit-${bot.id}`}
+                    >
+                      {t(msgs.studioEdit)}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusyHere}
+                      onClick={() => void handleDeleteBlueprint(bot.id)}
+                      className="bbgo-task-mini-btn is-danger ml-auto"
+                      data-testid={`bot-delete-${bot.id}`}
+                    >
+                      {t(msgs.studioDelete)}
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
       <section className="bbgo-card p-5" data-testid="orca-bots-list">
         <div className="bbgo-card-head">
           <h2 className="bbgo-text">{t(msgs.listTitle)}</h2>
@@ -312,6 +843,21 @@ export function BotSettings() {
                       <span className="bbgo-text flex items-center justify-between gap-2">
                         <span className="truncate">{b.name}</span>
                         <span className="flex shrink-0 items-center gap-1">
+                          {b.role && (
+                            <span className="bbgo-chip text-[10px] py-0.5 px-1.5 uppercase">
+                              {b.role}
+                            </span>
+                          )}
+                          {b.draining && (
+                            <span className="bbgo-chip bbgo-chip-degraded text-[10px] py-0.5 px-1.5">
+                              {t(msgs.studioDraining)}
+                            </span>
+                          )}
+                          {b.standby && (
+                            <span className="bbgo-chip bbgo-chip-mock text-[10px] py-0.5 px-1.5">
+                              {t(msgs.studioStandby)}
+                            </span>
+                          )}
                           <span className={`bbgo-chip text-[10px] py-0.5 px-1.5 ${statusTone}`}>
                             {b.status}
                           </span>

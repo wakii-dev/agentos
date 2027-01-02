@@ -38,6 +38,7 @@ import {
 } from "@/components/company/TaskProgressBar";
 import type { GateDeliveryState } from "@/components/company/GatesBar";
 import { isRiskyTerminalCommand, type RiskyCommandCheck } from "@/lib/devDesk";
+import { pickIndependentReviewerBot } from "@/lib/taskAutoAssign";
 
 const msgs = defineMessages({
   session: { id: "shell.session.title", defaultMessage: "Phiên làm việc", description: "Tiêu đề panel session" },
@@ -176,6 +177,7 @@ const msgs = defineMessages({
   slashReviewDone: { id: "shell.session.slash-review-done", defaultMessage: "Peer Review ({reviewer}) · {ticketId} [{phase}]: {score}/100 ({status}) — {summary}", description: "Thông báo kết quả chạy Peer Review từ lệnh /review" },
   slashUnknown: { id: "shell.session.slash-unknown", defaultMessage: "Lệnh không được hỗ trợ: {cmd}. Gõ / để chọn lệnh hợp lệ.", description: "Thông báo khi người dùng nhập lệnh slash không tồn tại" },
   clearedTranscript: { id: "shell.session.cleared-transcript", defaultMessage: "Đã dọn sạch nhật ký chat phiên.", description: "Thông báo xoá chat" },
+  drainingBadge: { id: "shell.session.draining-badge", defaultMessage: "Draining", description: "Nhãn báo bot đang tạm ngưng nhận task mới" },
 });
 
 export type SlashCommandItem = {
@@ -666,11 +668,13 @@ export function SessionPanel({
       if (seenKeys.has(nameKey) || seenKeys.has(ob.id.toLowerCase())) continue;
       seenKeys.add(nameKey);
       seenKeys.add(ob.id.toLowerCase());
+      const roleTag = ob.role ? `[${ob.role}] ` : "";
+      const stateTag = ob.draining ? "draining" : ob.standby ? "standby" : ob.status;
       items.push({
         id: ob.id,
         sessionId: targetSid,
         name: ob.name,
-        desc: ob.repo ? `${ob.repo} (${ob.status})` : ob.status,
+        desc: `${roleTag}${ob.repo ? `${ob.repo} (${stateTag})` : stateTag}`,
       });
     }
 
@@ -1779,18 +1783,19 @@ export function SessionPanel({
 
       if (/^\/review(?:\s|$)/i.test(rawDraft)) {
         const tokens = rawDraft.slice("/review".length).trim().split(/\s+/).filter(Boolean);
+        const defaultReviewer = pickIndependentReviewerBot(availableBots ?? [], bot.id)?.id || "orca.reviewer";
         let explicitTicketId: string | null = null;
         let phase = "shape";
-        let reviewer = "orca.reviewer";
+        let reviewer = defaultReviewer;
         if (tokens.length > 0) {
           const first = tokens[0];
           if (relatedTicketIds.includes(first) || /^(tk[-_]|ticket[-_])/i.test(first)) {
             explicitTicketId = first;
             phase = tokens[1] || "shape";
-            reviewer = tokens[2] || "orca.reviewer";
+            reviewer = tokens[2] || defaultReviewer;
           } else {
             phase = first;
-            reviewer = tokens[1] || "orca.reviewer";
+            reviewer = tokens[1] || defaultReviewer;
           }
         }
         let targetTicketId = explicitTicketId || relatedTicketIds[0] || null;
@@ -2016,6 +2021,8 @@ export function SessionPanel({
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
             <span className="font-mono text-hud-amber">{live?.state ?? activeSession?.status ?? bot.status}</span>
+            {bot.role && <span className="bbgo-chip py-0 px-1.5 text-[10px] uppercase">{bot.role}</span>}
+            {bot.draining && <span className="bbgo-chip bbgo-chip-degraded py-0 px-1.5 text-[10px]">{t(msgs.drainingBadge)}</span>}
             {paused && <span className="text-amber-300">· {t(msgs.livePausedHint)}</span>}
             {activeSession?.repo && <span className="truncate bbgo-muted">· {activeSession.repo}</span>}
             {onOpenTicket && relatedTicketIds.map((tid) => (
@@ -3065,7 +3072,8 @@ export function SessionPanel({
                 type="button"
                 data-testid="chat-chip-review"
                 onClick={() => {
-                  setDraft("/review shape orca.reviewer");
+                  const defaultReviewer = pickIndependentReviewerBot(availableBots ?? [], bot.id)?.id || "orca.reviewer";
+                  setDraft(`/review shape ${defaultReviewer}`);
                   focusChatInput();
                 }}
                 className="bbgo-chip whitespace-nowrap text-indigo-200 border-indigo-400/40 hover:bg-indigo-500/20"

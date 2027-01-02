@@ -5,7 +5,8 @@ export type LiveEventType =
   | "watchdog:updated"
   | "chat:updated"
   | "tasks:updated"
-  | "peer-review:updated";
+  | "peer-review:updated"
+  | "bots:updated";
 
 export type LiveConnectionState = "idle" | "connecting" | "live" | "offline";
 
@@ -20,6 +21,7 @@ const ALL_EVENT_TYPES: LiveEventType[] = [
   "chat:updated",
   "tasks:updated",
   "peer-review:updated",
+  "bots:updated",
 ];
 
 let source: EventSource | null = null;

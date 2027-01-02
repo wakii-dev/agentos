@@ -70,6 +70,7 @@ const msgs = defineMessages({
   tickets: { id: "shell.tickets.nav", defaultMessage: "Ticket Board", description: "Nút mở Ticket Board & Duyệt Gate" },
   orgPick: { id: "shell.orgs.pick", defaultMessage: "Chọn dự án", description: "Aria-label org switcher" },
   backToMap: { id: "shell.map.back", defaultMessage: "Bản đồ", description: "Nút quay lại bản đồ" },
+  mapNav: { id: "shell.map.nav", defaultMessage: "Bản đồ", description: "Nút mở bản đồ trên mobile" },
   office: { id: "shell.office.nav", defaultMessage: "Văn phòng 3D", description: "Nút mở văn phòng ảo 3D" },
   desk: { id: "shell.desk.nav", defaultMessage: "Bàn làm việc", description: "Nút mở Bàn làm việc Dev" },
   returnDesk: { id: "shell.desk.return", defaultMessage: "← Bàn làm việc", description: "Nút quay lại Bàn làm việc sau khi nhảy sang 3D/Map" },
@@ -657,7 +658,7 @@ export default function App() {
                 className="bbgo-topbar-menu absolute left-0 top-full z-50 mt-2 flex w-56 flex-col gap-1 p-2"
                 data-testid="mobile-nav-popover"
               >
-                {(["desk", "tickets", "map", "office", "analytics"] as const).map((v) => (
+                {(["map", "tickets", "settings"] as const).map((v) => (
                   <button
                     key={v}
                     type="button"
@@ -669,15 +670,11 @@ export default function App() {
                       view === v ? "bg-white/10 text-cyan-300" : "bbgo-text"
                     }`}
                   >
-                    {v === "desk"
-                      ? t(msgs.desk)
-                      : v === "map"
-                        ? t(msgs.backToMap)
-                        : v === "office"
-                          ? t(msgs.office)
-                          : v === "tickets"
-                            ? t(msgs.tickets)
-                            : t(msgs.analyticsTrigger)}
+                    {v === "map"
+                      ? t(msgs.mapNav)
+                      : v === "tickets"
+                        ? t(msgs.tickets)
+                        : t(msgs.settings)}
                   </button>
                 ))}
                 <div className="my-0.5 border-t border-white/[0.07]" />

@@ -32,6 +32,8 @@ const msgs = defineMessages({
   sortBusyFirst: { id: "shell.workload.sort-busy", defaultMessage: "Bận nhất trước", description: "Sort bots by load descending" },
   sortName: { id: "shell.workload.sort-name", defaultMessage: "Tên A–Z", description: "Sort bots alphabetically" },
   footerHint: { id: "shell.workload.footer-hint", defaultMessage: "Thay đổi chuyên môn áp dụng ngay cho Bảng lệnh nhanh, Task Chat và gợi ý phân công.", description: "Footer explanation for override scope" },
+  drainingBadge: { id: "shell.workload.draining-badge", defaultMessage: "Tạm nghỉ", description: "Badge indicating bot is draining new tasks" },
+  standbyBadge: { id: "shell.workload.standby-badge", defaultMessage: "Standby", description: "Badge indicating bot has not spawned a session yet" },
 });
 
 type SortMode = "free" | "busy" | "name";
@@ -183,6 +185,21 @@ export function BotWorkloadPanel({
                       }`}
                     />
                     <span className="truncate text-xs font-semibold text-slate-100">{bot.name}</span>
+                    {bot.role && (
+                      <span className="bbgo-chip shrink-0 px-1.5 py-0.5 text-[9.5px] uppercase">
+                        {bot.role}
+                      </span>
+                    )}
+                    {bot.draining && (
+                      <span className="bbgo-chip bbgo-chip-degraded shrink-0 px-1.5 py-0.5 text-[9.5px]">
+                        {t(msgs.drainingBadge)}
+                      </span>
+                    )}
+                    {bot.standby && !bot.draining && (
+                      <span className="bbgo-chip bbgo-chip-mock shrink-0 px-1.5 py-0.5 text-[9.5px]">
+                        {t(msgs.standbyBadge)}
+                      </span>
+                    )}
                     {bot.repo && (
                       <span className="truncate font-mono text-[10px] text-slate-400">{bot.repo}</span>
                     )}

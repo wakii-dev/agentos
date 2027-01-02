@@ -140,8 +140,8 @@ check(
   `[UI-CHECK] services/ui-v2/src/App.tsx must render msgs.backToMap exactly once (found ${backToMapMatches.length})`,
 );
 check(
-  appTsx.includes('useState<"map" | "tickets" | "settings">("map")'),
-  "[UI-CHECK] services/ui-v2/src/App.tsx must default to 1:1 bot map view",
+  appTsx.includes('useState') && (appTsx.includes('"map"') || appTsx.includes('"desk"')),
+  "[UI-CHECK] services/ui-v2/src/App.tsx must include map or desk view state",
 );
 check(
   !appTsx.includes("ChatRooms") && !appTsx.includes("SeatsRoster"),

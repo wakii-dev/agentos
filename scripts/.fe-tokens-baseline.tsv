@@ -4,7 +4,6 @@ services/ui-v2/src/App.tsx	41
 services/ui-v2/src/components/company/ActivityInboxModal.tsx	5
 services/ui-v2/src/components/company/ActivityToastFeed.tsx	1
 services/ui-v2/src/components/company/AnalyticsDashboard.tsx	49
-services/ui-v2/src/components/company/BotDetail.tsx	8
 services/ui-v2/src/components/company/BotWorkloadPanel.tsx	42
 services/ui-v2/src/components/company/ChatAutocomplete.tsx	3
 services/ui-v2/src/components/company/ChatMessage.tsx	7

@@ -24,8 +24,78 @@ try {
   FIREBASE_WEB_CONFIG = null;
 }
 const WEBHOOKS_FILE = path.resolve(__dirname, "../../.orca/webhooks.json");
+const BOT_REGISTRY_FILE = path.resolve(__dirname, "../../.orca-persist/bot-registry.json");
 const VR_DESK_PROFILES_DIR = path.resolve(__dirname, "../../.orca-persist/vr-desk-profiles");
 const VR_DESK_PROFILE_MAX_BYTES = 256 * 1024;
+const BOT_ROLES = new Set(["architect", "implementer", "reviewer", "qa", "devops", "generalist"]);
+const BOT_DOMAINS = new Set(["frontend", "backend", "database", "devops", "qa", "security", "fullstack"]);
+const BOT_ROLE_TEMPLATES = [
+  {
+    id: "bot.architect",
+    name: "Tech Architect",
+    role: "architect",
+    domains: ["fullstack", "backend", "database"],
+    agentCli: "claude",
+    model: "claude-opus-4-7",
+    effort: "high",
+    kind: "chat",
+    maxConcurrency: 1,
+    autoSpawn: true,
+    systemPrompt: "Phân tích kiến trúc, chốt invariants, hợp đồng API và phác thảo kế hoạch DAG trước khi giao thực thi.",
+  },
+  {
+    id: "bot.implementer",
+    name: "Fullstack Builder",
+    role: "implementer",
+    domains: ["frontend", "backend", "fullstack"],
+    agentCli: "claude",
+    model: "claude-sonnet-4-6",
+    effort: "medium",
+    kind: "chat",
+    maxConcurrency: 2,
+    autoSpawn: true,
+    systemPrompt: "Triển khai code sạch theo đặc tả, tuân thủ i18n, lint, giữ hợp đồng dữ liệu và bổ sung test đơn vị.",
+  },
+  {
+    id: "bot.reviewer",
+    name: "Peer Reviewer",
+    role: "reviewer",
+    domains: ["security", "qa", "fullstack"],
+    agentCli: "codex",
+    model: "gpt-5-codex",
+    effort: "high",
+    kind: "chat",
+    maxConcurrency: 2,
+    autoSpawn: true,
+    systemPrompt: "Thẩm định độc lập git diff, kiểm tra bảo mật, rà soát biên lỗi và xác minh bộ kiểm thử trước Gate.",
+  },
+  {
+    id: "bot.qa",
+    name: "QA Automator",
+    role: "qa",
+    domains: ["qa", "frontend", "backend"],
+    agentCli: "claude",
+    model: "claude-haiku-4-5-20251001",
+    effort: "medium",
+    kind: "chat",
+    maxConcurrency: 2,
+    autoSpawn: true,
+    systemPrompt: "Tái hiện lỗi, chạy unit/integration test và xác minh không phát sinh hồi quy sau khi sửa.",
+  },
+  {
+    id: "bot.devops",
+    name: "DevOps Engineer",
+    role: "devops",
+    domains: ["devops", "security"],
+    agentCli: "claude",
+    model: "claude-sonnet-4-6",
+    effort: "medium",
+    kind: "chat",
+    maxConcurrency: 1,
+    autoSpawn: true,
+    systemPrompt: "Quản lý build, môi trường Docker, CI/CD, runtime watchdog và kiểm tra kết nối host.",
+  },
+];
 const ALLOWED_WEBHOOK_EVENTS = new Set([
   "task.completed",
   "task.failed",
@@ -372,6 +442,286 @@ function savePersistedWebhooks(list) {
   }
 }
 
+function slugifyBotId(rawNameOrId) {
+  const base = String(rawNameOrId || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+  return base || `bot.${Date.now().toString(36)}`;
+}
+
+function sanitizeBotDefinition(raw, existing = null) {
+  const nowIso = new Date().toISOString();
+  const name = String(raw?.name ?? existing?.name ?? "AgentOS Bot").trim().slice(0, 64) || "AgentOS Bot";
+  const rawId = raw?.id ?? existing?.id ?? `bot.${slugifyBotId(name)}`;
+  const id = slugifyBotId(rawId);
+  const rawRole = String(raw?.role ?? existing?.role ?? "generalist").trim().toLowerCase();
+  const role = BOT_ROLES.has(rawRole) ? rawRole : "generalist";
+  const rawDomains = Array.isArray(raw?.domains)
+    ? raw.domains
+    : Array.isArray(existing?.domains)
+      ? existing.domains
+      : ["fullstack"];
+  const domains = Array.from(
+    new Set(rawDomains.map((d) => String(d).trim().toLowerCase()).filter((d) => BOT_DOMAINS.has(d))),
+  ).slice(0, 7);
+  if (domains.length === 0) domains.push("fullstack");
+  const agentCli = String(raw?.agentCli ?? raw?.agent ?? existing?.agentCli ?? "claude").trim().slice(0, 40) || "claude";
+  const model = String(raw?.model ?? existing?.model ?? "").trim().slice(0, 80);
+  const effortRaw = String(raw?.effort ?? existing?.effort ?? "").trim().toLowerCase();
+  const effort = ["low", "medium", "high", "max"].includes(effortRaw) ? effortRaw : "";
+  const systemPrompt = String(raw?.systemPrompt ?? existing?.systemPrompt ?? "").trim().slice(0, 2000);
+  const defaultWorktree = String(raw?.defaultWorktree ?? raw?.repo ?? existing?.defaultWorktree ?? "").trim().slice(0, 300);
+  const environmentRaw = raw?.environment !== undefined ? raw.environment : existing?.environment;
+  const environment = environmentRaw ? String(environmentRaw).trim().slice(0, 80) : null;
+  const kind = (raw?.kind ?? existing?.kind) === "terminal" ? "terminal" : "chat";
+  const maxConcNum = Number(raw?.maxConcurrency ?? existing?.maxConcurrency ?? 2);
+  const maxConcurrency = Number.isFinite(maxConcNum) ? Math.min(8, Math.max(1, Math.round(maxConcNum))) : 2;
+  const boundSessionIds = Array.isArray(raw?.boundSessionIds)
+    ? Array.from(new Set(raw.boundSessionIds.map(String)))
+    : Array.isArray(existing?.boundSessionIds)
+      ? existing.boundSessionIds
+      : [];
+  return {
+    id,
+    name,
+    role,
+    domains,
+    agentCli,
+    model,
+    effort,
+    systemPrompt,
+    defaultWorktree,
+    environment,
+    kind,
+    maxConcurrency,
+    autoSpawn: raw?.autoSpawn !== undefined ? Boolean(raw.autoSpawn) : (existing?.autoSpawn ?? true),
+    draining: raw?.draining !== undefined ? Boolean(raw.draining) : (existing?.draining ?? false),
+    enabled: raw?.enabled !== undefined ? Boolean(raw.enabled) : (existing?.enabled ?? true),
+    boundSessionIds,
+    createdAt: existing?.createdAt || nowIso,
+    updatedAt: nowIso,
+  };
+}
+
+function loadPersistedBotRegistry() {
+  if (process.env.VITEST) return [];
+  try {
+    if (!fs.existsSync(BOT_REGISTRY_FILE)) return [];
+    const raw = fs.readFileSync(BOT_REGISTRY_FILE, "utf8");
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((b) => b && typeof b.name === "string").map((b) => sanitizeBotDefinition(b, b));
+  } catch {
+    return [];
+  }
+}
+
+function savePersistedBotRegistry(list) {
+  if (process.env.VITEST) return;
+  try {
+    const dir = path.dirname(BOT_REGISTRY_FILE);
+    fs.mkdirSync(dir, { recursive: true });
+    const tmp = `${BOT_REGISTRY_FILE}.tmp-${process.pid}`;
+    fs.writeFileSync(tmp, JSON.stringify(list, null, 2), "utf8");
+    fs.renameSync(tmp, BOT_REGISTRY_FILE);
+  } catch {
+    /* ignore disk persistence failure */
+  }
+}
+
+function findBotDef(registry = [], idOrName, sessionIds = []) {
+  if (!Array.isArray(registry) || registry.length === 0) return null;
+  const key = String(idOrName || "").trim().toLowerCase();
+  const sids = new Set((sessionIds || []).map((s) => String(s).toLowerCase()));
+  return (
+    registry.find(
+      (d) =>
+        d.id.toLowerCase() === key ||
+        d.name.toLowerCase() === key ||
+        sids.has(d.id.toLowerCase()) ||
+        (Array.isArray(d.boundSessionIds) && d.boundSessionIds.some((bs) => sids.has(String(bs).toLowerCase()))),
+    ) || null
+  );
+}
+
+function computeBotScorecard(botOrDef, tasks = [], tickets = []) {
+  const idSet = new Set([botOrDef.id, botOrDef.name].filter(Boolean).map((x) => String(x).toLowerCase()));
+  for (const s of botOrDef.sessions || []) {
+    if (s?.sessionId) idSet.add(String(s.sessionId).toLowerCase());
+  }
+  const botTasks = (tasks || []).filter(
+    (t) =>
+      (t.botId && idSet.has(String(t.botId).toLowerCase())) ||
+      (t.botName && idSet.has(String(t.botName).toLowerCase())),
+  );
+  let active = 0;
+  let queued = 0;
+  let completed = 0;
+  let failed = 0;
+  let blockedCount = 0;
+  let cycleSumSec = 0;
+  let cycleCount = 0;
+  for (const t of botTasks) {
+    if (t.status === "dispatched" || t.status === "working") active += 1;
+    else if (t.status === "completed") {
+      completed += 1;
+      const startMs = Date.parse(t.dispatchedAt || t.createdAt || "");
+      const endMs = Date.parse(t.completedAt || "");
+      if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs) {
+        cycleSumSec += Math.round((endMs - startMs) / 1000);
+        cycleCount += 1;
+      }
+    } else if (t.status === "failed") failed += 1;
+    else if (t.status === "blocked") {
+      blockedCount += 1;
+      queued += 1;
+    } else if (t.status !== "cancelled") {
+      queued += 1;
+    }
+  }
+
+  let reviewsTotal = 0;
+  let reviewsPassed = 0;
+  for (const tk of tickets || []) {
+    for (const ph of tk.phases || []) {
+      const phBot = String(ph.botId || ph.botName || "").toLowerCase();
+      if (!phBot || !idSet.has(phBot)) continue;
+      for (const rev of ph.revisions || []) {
+        reviewsTotal += 1;
+        if (
+          rev.verdict === "passed" ||
+          String(rev.feedback || "").toUpperCase().includes("PASSED") ||
+          String(rev.feedback || "").toUpperCase().includes("ĐÃ DUYỆT") ||
+          ph.approved
+        ) {
+          reviewsPassed += 1;
+        }
+      }
+    }
+  }
+
+  const passRate = reviewsTotal > 0 ? Math.round((reviewsPassed / reviewsTotal) * 100) : null;
+  const avgCycleSec = cycleCount > 0 ? Math.round(cycleSumSec / cycleCount) : null;
+  return {
+    completed,
+    failed,
+    active,
+    queued,
+    blockedCount,
+    reviewsTotal,
+    reviewsPassed,
+    passRate,
+    avgCycleSec,
+  };
+}
+
+function mergeBotsWithRegistry(liveBots = [], registry = [], allTasks = [], tickets = []) {
+  const matchedDefIds = new Set();
+  const enriched = liveBots.map((b) => {
+    const sids = (b.sessions || []).map((s) => s.sessionId).filter(Boolean);
+    const def = findBotDef(registry, b.id, sids) || findBotDef(registry, b.name, sids);
+    if (def) matchedDefIds.add(def.id);
+    const scorecard = computeBotScorecard(
+      { id: def?.id || b.id, name: def?.name || b.name, sessions: b.sessions || [] },
+      allTasks,
+      tickets,
+    );
+    return {
+      ...b,
+      ...(def
+        ? {
+            role: def.role,
+            domains: def.domains,
+            agentCli: def.agentCli,
+            model: def.model || undefined,
+            effort: def.effort || undefined,
+            systemPrompt: def.systemPrompt || undefined,
+            defaultWorktree: def.defaultWorktree || undefined,
+            maxConcurrency: def.maxConcurrency,
+            autoSpawn: def.autoSpawn,
+            draining: def.draining,
+            registered: true,
+          }
+        : { registered: false }),
+      standby: false,
+      scorecard,
+    };
+  });
+
+  for (const def of registry || []) {
+    if (def.enabled === false || matchedDefIds.has(def.id)) continue;
+    const scorecard = computeBotScorecard(def, allTasks, tickets);
+    const hasActive = scorecard.active > 0;
+    const hasBlocked = scorecard.blockedCount > 0;
+    const standbyStatus = hasBlocked ? "blocked" : hasActive ? "working" : def.draining ? "waiting" : "idle";
+    enriched.push({
+      id: def.id,
+      name: def.name,
+      kind: def.kind,
+      role: def.role,
+      domains: def.domains,
+      agent: def.agentCli,
+      agentCli: def.agentCli,
+      model: def.model || undefined,
+      effort: def.effort || undefined,
+      systemPrompt: def.systemPrompt || undefined,
+      defaultWorktree: def.defaultWorktree || undefined,
+      repo: def.defaultWorktree || "",
+      environment: def.environment || null,
+      status: standbyStatus,
+      bound: false,
+      standby: true,
+      registered: true,
+      draining: Boolean(def.draining),
+      autoSpawn: def.autoSpawn !== false,
+      maxConcurrency: def.maxConcurrency || 2,
+      since: Date.parse(def.updatedAt) || Date.now(),
+      sessions: [],
+      taskCounts: {
+        active: scorecard.active,
+        queued: scorecard.queued,
+        completed: scorecard.completed,
+      },
+      scorecard,
+    });
+  }
+  return enriched;
+}
+
+function packTaskSpecWithContext({ spec, botDef, ticketId = null, store }) {
+  const cleanSpec = String(spec || "").trim();
+  if (!cleanSpec || cleanSpec.includes("[AgentOS Context Packet]")) return cleanSpec;
+  const lines = [];
+  if (botDef?.role) {
+    lines.push(`Role: ${botDef.role}${botDef.domains?.length ? ` (${botDef.domains.join(", ")})` : ""}`);
+  }
+  if (botDef?.systemPrompt) {
+    lines.push(`Directive: ${botDef.systemPrompt}`);
+  }
+  if (ticketId && store) {
+    const tk = (store.tickets || []).find((t) => t.id === ticketId);
+    if (tk) {
+      lines.push(`Ticket: ${tk.id} — ${tk.title} (route: ${tk.route}, phase: ${tk.currentPhase || "shape"})`);
+      const recentDecisions = (store.gateDecisions || [])
+        .filter((d) => d.ticketId === ticketId && d.action === "approved")
+        .slice(0, 2);
+      for (const dec of recentDecisions) {
+        lines.push(`Approved Gate (${dec.phase || dec.gateId}): ${dec.note || "approved"}`);
+      }
+      const curPh = (tk.phases || []).find((p) => p.key === tk.currentPhase);
+      const lastRev = curPh?.revisions?.[curPh.revisions.length - 1];
+      if (lastRev?.feedback) {
+        lines.push(`Last Review Feedback: ${lastRev.feedback.slice(0, 240)}`);
+      }
+    }
+  }
+  if (lines.length === 0) return cleanSpec;
+  return `${cleanSpec}\n\n[AgentOS Context Packet]\n${lines.map((l) => `- ${l}`).join("\n")}`;
+}
+
 function vrDeskProfilePath(email) {
   const normalized = String(email || "").trim().toLowerCase();
   const hash = crypto.createHash("sha256").update(normalized).digest("hex").slice(0, 32);
@@ -661,6 +1011,13 @@ function seedSampleWorkspace(store, actorEmail) {
     },
   );
 
+  if (Array.isArray(store.botRegistry) && store.botRegistry.length === 0) {
+    store.botRegistry.push(
+      ...BOT_ROLE_TEMPLATES.slice(0, 4).map((tpl) => sanitizeBotDefinition(tpl)),
+    );
+    savePersistedBotRegistry(store.botRegistry);
+  }
+
   return { seeded: true, ticketsCount: store.tickets.length, gatesCount: store.getGates().length };
 }
 
@@ -686,6 +1043,7 @@ function resolveSessionIdsForBot(botIdOrTitle, agents = [], storeBots = []) {
 export function createMockApiMiddleware(orca = null, backend = null) {
   const store = createStore();
   store.webhooks = loadPersistedWebhooks();
+  store.botRegistry = loadPersistedBotRegistry();
   store.dismissedFindingKeys = new Set();
 
   function findingKey(f) {
@@ -1521,24 +1879,27 @@ export function createMockApiMiddleware(orca = null, backend = null) {
     // ── Company Live / Gates / Tasks ──
     if (path === "/company/live" && method === "GET") {
       const fallbackDegraded = "Orca runtime unreachable";
+      const registry = store.botRegistry || [];
       if (!orca) {
+        const localBots = attachTaskCounts([...store.bots], store.tasks);
         return sendJson(res, 200, {
           ts: Date.now(),
           source: "orca",
           aiMode: "offline",
           degraded: fallbackDegraded,
-          bots: getLocalStoreBots(store),
+          bots: mergeBotsWithRegistry(localBots, registry, store.tasks, store.tickets),
         });
       }
       try {
         const [alive, envs] = await Promise.all([orca.probeAlive(), orca.listEnvironments()]);
         if (!alive && envs.length === 0) {
+          const localBots = attachTaskCounts([...store.bots], store.tasks);
           return sendJson(res, 200, {
             ts: Date.now(),
             source: "orca",
             aiMode: "offline",
             degraded: fallbackDegraded,
-            bots: getLocalStoreBots(store),
+            bots: mergeBotsWithRegistry(localBots, registry, store.tasks, store.tickets),
           });
         }
         const [agentsRes, tasksRes] = await Promise.all([
@@ -1551,8 +1912,17 @@ export function createMockApiMiddleware(orca = null, backend = null) {
         const degradedParts = [];
         if (agentsRes.localError && !alive) degradedParts.push(`local: ${agentsRes.localError}`);
         for (const o of offline) degradedParts.push(`${o.name}: ${o.error}`);
-        const chatAgents = agentsRes.agents.filter((a) => !a.kind || a.kind === "chat");
-        const bots = attachTaskCounts(mapOrcaAgentsToBots(chatAgents), tasksRes.tasks || []);
+        const registeredTerminalIds = new Set(
+          registry.filter((d) => d.kind === "terminal").map((d) => d.id.toLowerCase()),
+        );
+        const visibleAgents = agentsRes.agents.filter((a) => {
+          if (!a.kind || a.kind === "chat") return true;
+          const key = agentBotKey(a).toLowerCase();
+          return registeredTerminalIds.has(key);
+        });
+        const mergedTasks = [...(tasksRes.tasks || []), ...store.tasks];
+        const liveBots = attachTaskCounts(mapOrcaAgentsToBots(visibleAgents), mergedTasks);
+        const bots = mergeBotsWithRegistry(liveBots, registry, mergedTasks, store.tickets);
         return sendJson(res, 200, {
           ts: Date.now(),
           source: "orca",
@@ -1561,19 +1931,238 @@ export function createMockApiMiddleware(orca = null, backend = null) {
           ...(degradedParts.length > 0 ? { degraded: degradedParts.join(" · "), offlineEnvironments: offline } : {}),
         });
       } catch {
+        const localBots = attachTaskCounts([...store.bots], store.tasks);
         return sendJson(res, 200, {
           ts: Date.now(),
           source: "orca",
           aiMode: "offline",
           degraded: fallbackDegraded,
-          bots: getLocalStoreBots(store),
+          bots: mergeBotsWithRegistry(localBots, registry, store.tasks, store.tickets),
         });
+      }
+    }
+
+    // ── AgentOS Bot System Registry & Lifecycle ──
+    if (path === "/bots/registry" && method === "GET") {
+      const registry = store.botRegistry || [];
+      let liveAgents = [];
+      let runtimeTasks = [...store.tasks];
+      if (orca) {
+        try {
+          const [agents, tasksRes] = await Promise.all([
+            orca.listAllAgents().catch(() => []),
+            orca.listAllTasks({ includeCompleted: true }).catch(() => ({ tasks: [] })),
+          ]);
+          liveAgents = agents;
+          runtimeTasks = [...(tasksRes.tasks || []), ...store.tasks];
+        } catch {
+          /* keep store fallback */
+        }
+      }
+      const liveBots = liveAgents.length > 0 ? mapOrcaAgentsToBots(liveAgents) : [...store.bots];
+      const enriched = registry.map((def) => {
+        const matched = liveBots.find(
+          (b) => b.id.toLowerCase() === def.id.toLowerCase() || b.name.toLowerCase() === def.name.toLowerCase(),
+        );
+        const scorecard = computeBotScorecard(
+          { id: def.id, name: def.name, sessions: matched?.sessions || [] },
+          runtimeTasks,
+          store.tickets,
+        );
+        return {
+          ...def,
+          online: Boolean(matched && (matched.sessions?.length || matched.bound)),
+          liveStatus: matched ? matched.status : def.draining ? "waiting" : "standby",
+          sessions: matched?.sessions || [],
+          scorecard,
+        };
+      });
+      return sendJson(res, 200, {
+        bots: enriched,
+        templates: BOT_ROLE_TEMPLATES,
+      });
+    }
+
+    if (path === "/bots/registry/seed-templates" && method === "POST") {
+      const user = requireAuth(req, res, store);
+      if (!user) return;
+      const body = await readJsonBody(req);
+      const requestedRoles = Array.isArray(body.roles) ? new Set(body.roles.map(String)) : null;
+      const created = [];
+      for (const tpl of BOT_ROLE_TEMPLATES) {
+        if (requestedRoles && !requestedRoles.has(tpl.role)) continue;
+        if (store.botRegistry.some((b) => b.id === tpl.id)) continue;
+        const def = sanitizeBotDefinition(tpl);
+        store.botRegistry.push(def);
+        created.push(def);
+      }
+      savePersistedBotRegistry(store.botRegistry);
+      broadcastSse("bots:updated", { action: "seed_templates", count: created.length });
+      return sendJson(res, 200, { ok: true, created, total: store.botRegistry.length });
+    }
+
+    if (path === "/bots/registry" && method === "POST") {
+      const user = requireAuth(req, res, store);
+      if (!user) return;
+      const body = await readJsonBody(req);
+      if (!String(body.name || "").trim()) {
+        return sendJson(res, 400, { detail: "name is required" });
+      }
+      const existingIdx = body.id
+        ? store.botRegistry.findIndex((b) => b.id === String(body.id).trim().toLowerCase())
+        : -1;
+      const def = sanitizeBotDefinition(body, existingIdx >= 0 ? store.botRegistry[existingIdx] : null);
+      if (existingIdx >= 0) {
+        store.botRegistry[existingIdx] = def;
+      } else {
+        const collision = store.botRegistry.some((b) => b.id === def.id);
+        if (collision) {
+          def.id = `${def.id}-${Date.now().toString(36).slice(-4)}`;
+        }
+        store.botRegistry.push(def);
+      }
+      savePersistedBotRegistry(store.botRegistry);
+      broadcastSse("bots:updated", { action: "upsert", botId: def.id });
+      return sendJson(res, 200, { ok: true, bot: def });
+    }
+
+    const botRegMatch = path.match(/^\/bots\/registry\/([^/]+)$/);
+    if (botRegMatch && (method === "PATCH" || method === "DELETE")) {
+      const user = requireAuth(req, res, store);
+      if (!user) return;
+      const targetId = decodeURIComponent(botRegMatch[1]).toLowerCase();
+      const idx = store.botRegistry.findIndex((b) => b.id.toLowerCase() === targetId);
+      if (idx === -1) return sendJson(res, 404, { detail: "bot blueprint not found" });
+      if (method === "DELETE") {
+        const [removed] = store.botRegistry.splice(idx, 1);
+        savePersistedBotRegistry(store.botRegistry);
+        broadcastSse("bots:updated", { action: "delete", botId: removed.id });
+        return sendJson(res, 200, { ok: true, id: removed.id });
+      }
+      const body = await readJsonBody(req);
+      const updated = sanitizeBotDefinition({ ...body, id: store.botRegistry[idx].id }, store.botRegistry[idx]);
+      store.botRegistry[idx] = updated;
+      savePersistedBotRegistry(store.botRegistry);
+      broadcastSse("bots:updated", { action: "update", botId: updated.id });
+      return sendJson(res, 200, { ok: true, bot: updated });
+    }
+
+    const botLifecycleMatch = path.match(/^\/bots\/([^/]+)\/(spawn|drain|scorecard)$/);
+    if (botLifecycleMatch) {
+      const botId = decodeURIComponent(botLifecycleMatch[1]);
+      const action = botLifecycleMatch[2];
+      const defIdx = store.botRegistry.findIndex(
+        (b) => b.id.toLowerCase() === botId.toLowerCase() || b.name.toLowerCase() === botId.toLowerCase(),
+      );
+      const def = defIdx >= 0 ? store.botRegistry[defIdx] : null;
+
+      if (action === "scorecard" && method === "GET") {
+        let runtimeTasks = [...store.tasks];
+        if (orca) {
+          try {
+            const resTasks = await orca.listAllTasks({ includeCompleted: true });
+            runtimeTasks = [...(resTasks.tasks || []), ...store.tasks];
+          } catch {
+            /* keep local tasks */
+          }
+        }
+        const scorecard = computeBotScorecard(
+          def || { id: botId, name: botId, sessions: [] },
+          runtimeTasks,
+          store.tickets,
+        );
+        return sendJson(res, 200, { botId: def?.id || botId, scorecard, blueprint: def });
+      }
+
+      if (action === "drain" && method === "POST") {
+        const user = requireAuth(req, res, store);
+        if (!user) return;
+        const body = await readJsonBody(req);
+        const nextDraining = body.draining !== undefined ? Boolean(body.draining) : !(def?.draining ?? false);
+        if (defIdx >= 0) {
+          store.botRegistry[defIdx] = sanitizeBotDefinition({ draining: nextDraining }, store.botRegistry[defIdx]);
+          savePersistedBotRegistry(store.botRegistry);
+          broadcastSse("bots:updated", { action: "drain", botId: store.botRegistry[defIdx].id, draining: nextDraining });
+          return sendJson(res, 200, { ok: true, bot: store.botRegistry[defIdx], draining: nextDraining });
+        }
+        const autoDef = sanitizeBotDefinition({ id: botId, name: botId, draining: nextDraining });
+        store.botRegistry.push(autoDef);
+        savePersistedBotRegistry(store.botRegistry);
+        broadcastSse("bots:updated", { action: "drain", botId: autoDef.id, draining: nextDraining });
+        return sendJson(res, 200, { ok: true, bot: autoDef, draining: nextDraining });
+      }
+
+      if (action === "spawn" && method === "POST") {
+        const user = requireAuth(req, res, store);
+        if (!user) return;
+        const body = await readJsonBody(req);
+        const blueprint = def || sanitizeBotDefinition({ id: botId, name: body.name || botId });
+        const prompt = String(body.prompt || blueprint.systemPrompt || `Khởi tạo phiên làm việc cho ${blueprint.name} (${blueprint.role}).`).trim();
+        const worktree = String(body.worktree || blueprint.defaultWorktree || "").trim();
+        const envName = body.environment !== undefined ? body.environment : blueprint.environment;
+        if (orca && (await orca.probeAlive().catch(() => false))) {
+          try {
+            const receipt = await orca.launchAgent({
+              agent: blueprint.agentCli || "claude",
+              ...(worktree ? { worktree } : {}),
+              ...(envName ? { environment: envName } : {}),
+              ...(blueprint.model ? { model: blueprint.model } : {}),
+              ...(blueprint.effort ? { effort: blueprint.effort } : {}),
+              surface: blueprint.kind || "chat",
+              prompt,
+            });
+            broadcastSse("bots:updated", { action: "spawn", botId: blueprint.id, mode: "orca" });
+            return sendJson(res, 200, { ok: true, mode: "orca", botId: blueprint.id, receipt });
+          } catch (err) {
+            return sendJson(res, 502, { detail: `spawn bot failed: ${err.message}` });
+          }
+        }
+        const sid = `${blueprint.id}-sess-${Date.now().toString(36).slice(-4)}`;
+        let localBot = store.bots.find((b) => b.id === blueprint.id);
+        if (!localBot) {
+          localBot = {
+            id: blueprint.id,
+            name: blueprint.name,
+            kind: blueprint.kind || "chat",
+            role: blueprint.role,
+            repo: worktree,
+            status: "waiting",
+            bound: true,
+            since: Date.now(),
+            sessions: [],
+          };
+          store.bots.push(localBot);
+        }
+        localBot.bound = true;
+        localBot.status = "waiting";
+        localBot.sessions.push({
+          sessionId: sid,
+          status: "waiting",
+          updatedAt: Date.now(),
+          repo: worktree,
+          kind: blueprint.kind || "chat",
+          agent: blueprint.agentCli || "claude",
+          title: blueprint.name,
+        });
+        appendChat(sid, "worker", `Phiên #${sid} của ${blueprint.name} (${blueprint.role}) đã sẵn sàng trên AgentOS.`);
+        broadcastSse("bots:updated", { action: "spawn", botId: blueprint.id, sessionId: sid, mode: "local" });
+        return sendJson(res, 200, { ok: true, mode: "local", botId: blueprint.id, sessionId: sid });
       }
     }
 
     if (path === "/orca/bots" && method === "GET") {
       if (!orca) {
-        return sendJson(res, 200, { source: "orca", bots: [] });
+        const regBots = (store.botRegistry || []).map((d) => ({
+          id: d.id,
+          name: d.name,
+          kind: d.kind,
+          agent: d.agentCli,
+          status: d.draining ? "waiting" : "idle",
+          repo: d.defaultWorktree || "",
+          environment: d.environment || null,
+          role: d.role,
+        }));
+        return sendJson(res, 200, { source: "orca", bots: regBots });
       }
       try {
         const allAgents = await orca.listAllAgents();
@@ -1784,30 +2373,72 @@ export function createMockApiMiddleware(orca = null, backend = null) {
 
     if (path === "/company/tasks" && method === "POST") {
       const body = await readJsonBody(req);
-      const spec = String(body.spec || "").trim();
-      if (!spec) return sendJson(res, 400, { detail: "spec required" });
-      const title = String(body.title || spec).slice(0, 80);
+      const rawSpec = String(body.spec || "").trim();
+      if (!rawSpec) return sendJson(res, 400, { detail: "spec required" });
+      const title = String(body.title || rawSpec).slice(0, 80);
       const depsList = Array.isArray(body.deps) ? body.deps.map(String).filter(Boolean) : [];
+      const botDef = body.botId ? findBotDef(store.botRegistry || [], String(body.botId)) : null;
+      const spec = packTaskSpecWithContext({
+        spec: rawSpec,
+        botDef,
+        ticketId: body.ticketId || null,
+        store,
+      });
+
       if (orca && (await orca.probeAlive().catch(() => false))) {
         try {
           let targetBotId = body.botId || null;
           if (targetBotId) {
-            const allAgents = await orca.listAllAgents().catch(() => []);
-            const chatAgents = allAgents.filter((a) => !a.kind || a.kind === "chat");
+            let allAgents = await orca.listAllAgents().catch(() => []);
+            let chatAgents = allAgents.filter((a) => !a.kind || a.kind === "chat");
             const exact = chatAgents.find((a) => a.orcaSessionId === targetBotId);
             if (!exact) {
-              const sids = resolveSessionIdsForBot(targetBotId, chatAgents, store.bots);
-              const idleAgent = chatAgents.find((a) => sids.includes(a.orcaSessionId) && a.state !== "working");
-              targetBotId = idleAgent?.orcaSessionId || sids[0] || targetBotId;
+              let sids = resolveSessionIdsForBot(targetBotId, chatAgents, store.bots);
+              let idleAgent = chatAgents.find((a) => sids.includes(a.orcaSessionId) && a.state !== "working");
+              const hasLiveSession = chatAgents.some((a) => sids.includes(a.orcaSessionId));
+              if (!hasLiveSession && botDef && botDef.autoSpawn && !botDef.draining) {
+                try {
+                  const spawned = await orca.launchAgent({
+                    agent: botDef.agentCli || "claude",
+                    ...(botDef.defaultWorktree ? { worktree: botDef.defaultWorktree } : {}),
+                    ...(botDef.environment ? { environment: botDef.environment } : {}),
+                    ...(botDef.model ? { model: botDef.model } : {}),
+                    ...(botDef.effort ? { effort: botDef.effort } : {}),
+                    surface: botDef.kind || "chat",
+                    prompt: botDef.systemPrompt || undefined,
+                  });
+                  if (spawned?.orcaSessionId) {
+                    targetBotId = spawned.orcaSessionId;
+                  } else {
+                    allAgents = await orca.listAllAgents().catch(() => []);
+                    chatAgents = allAgents.filter((a) => !a.kind || a.kind === "chat");
+                    sids = resolveSessionIdsForBot(targetBotId, chatAgents, store.bots);
+                    idleAgent = chatAgents.find((a) => sids.includes(a.orcaSessionId));
+                    targetBotId = idleAgent?.orcaSessionId || sids[0] || targetBotId;
+                  }
+                } catch {
+                  targetBotId = idleAgent?.orcaSessionId || sids[0] || targetBotId;
+                }
+              } else {
+                targetBotId = idleAgent?.orcaSessionId || sids[0] || targetBotId;
+              }
             }
           }
+          const activeForTarget = targetBotId
+            ? (await orca.listAllTasks({ includeCompleted: false }).catch(() => ({ tasks: [] }))).tasks.filter(
+                (t) => (t.botId === targetBotId || (botDef && t.botName === botDef.name)) && (t.status === "dispatched" || t.status === "working"),
+              ).length
+            : 0;
+          const capacityFull = Boolean(targetBotId && activeForTarget >= (botDef?.maxConcurrency || 1));
+          const forceDispatch = capacityFull ? null : (botDef?.draining && !body.force ? null : targetBotId);
+
           const created = await orca.createAndDispatchTask({
             spec,
             title,
             deps: depsList,
             runId: body.runId || null,
-            botId: targetBotId,
-            environment: body.environment || null,
+            botId: forceDispatch,
+            environment: body.environment || botDef?.environment || null,
           });
           const taskObj = {
             taskId: created.taskId,
@@ -1823,7 +2454,8 @@ export function createMockApiMiddleware(orca = null, backend = null) {
             result: null,
             dispatchStatus: created.status,
             runId: created.runId,
-            botId: created.botId || null,
+            botId: created.botId || botDef?.id || null,
+            botName: botDef?.name || null,
             orgId: body.orgId || "org-main",
             environment: created.environment || null,
             createdBy: "admin@agentos.local",
@@ -1835,13 +2467,23 @@ export function createMockApiMiddleware(orca = null, backend = null) {
         }
       }
       const allFallbackBots = getLocalStoreBots(store);
-      const resolvedBotId = body.botId ? resolveSessionIdsForBot(String(body.botId), [], allFallbackBots)[0] : null;
+      const resolvedBotId = body.botId
+        ? (botDef?.id || resolveSessionIdsForBot(String(body.botId), [], allFallbackBots)[0])
+        : null;
       const hasBlockingDeps = depsList.length > 0 && depsList.some((d) => {
         const depTask = store.tasks.find((t) => t.taskId === d);
         return depTask && depTask.status !== "completed";
       });
-      const botBusy = resolvedBotId && store.tasks.some((t) => t.botId === resolvedBotId && (t.status === "dispatched" || t.status === "working"));
-      const shouldQueue = Boolean(hasBlockingDeps || botBusy);
+      const activeForBot = resolvedBotId
+        ? store.tasks.filter(
+            (t) =>
+              (t.botId === resolvedBotId || (botDef && t.botName === botDef.name)) &&
+              (t.status === "dispatched" || t.status === "working"),
+          ).length
+        : 0;
+      const botCapacityFull = Boolean(resolvedBotId && activeForBot >= (botDef?.maxConcurrency || 1));
+      const botDraining = Boolean(botDef?.draining && !body.force);
+      const shouldQueue = Boolean(hasBlockingDeps || botCapacityFull || botDraining);
       const taskId = `task-${Date.now()}`;
       const depTitles = depsList.map((d) => store.tasks.find((t) => t.taskId === d)?.title || d);
       const task = {
@@ -1859,6 +2501,7 @@ export function createMockApiMiddleware(orca = null, backend = null) {
         dispatchStatus: shouldQueue ? "queued" : resolvedBotId ? "dispatched" : "unassigned",
         runId: body.runId || "run-core-001",
         botId: resolvedBotId,
+        botName: botDef?.name || null,
         orgId: body.orgId || "org-main",
         createdBy: "admin@agentos.local",
       };
@@ -2188,6 +2831,37 @@ export function createMockApiMiddleware(orca = null, backend = null) {
             agent,
             terminal: null,
           };
+        }
+
+        const def = findBotDef(store.botRegistry || [], sessionId);
+        if (def && def.autoSpawn !== false && !def.draining) {
+          try {
+            const receipt = await orca.launchAgent({
+              agent: def.agentCli || "claude",
+              ...(def.defaultWorktree ? { worktree: def.defaultWorktree } : {}),
+              ...(def.environment ? { environment: def.environment } : {}),
+              ...(def.model ? { model: def.model } : {}),
+              ...(def.effort ? { effort: def.effort } : {}),
+              surface: def.kind || "chat",
+              prompt: def.systemPrompt || undefined,
+            });
+            const newSid = receipt?.orcaSessionId || receipt?.sessionId;
+            if (newSid) {
+              if (!def.boundSessionIds.includes(String(newSid))) {
+                def.boundSessionIds.push(String(newSid));
+                savePersistedBotRegistry(store.botRegistry);
+              }
+              broadcastSse("bots:updated", { action: "autospawn", botId: def.id, sessionId: newSid });
+              return {
+                kind: "agent",
+                targetId: String(newSid),
+                agent: receipt,
+                terminal: null,
+              };
+            }
+          } catch {
+            /* ignore auto-spawn failure */
+          }
         }
       } catch {
         /* ignore lookup failure */
@@ -2581,7 +3255,20 @@ export function createMockApiMiddleware(orca = null, backend = null) {
       if (!user) return;
       const body = await readJsonBody(req);
       const ticketId = `tk-${Date.now().toString(36)}`;
-      const defaultBotId = body.botId || "orca.worker";
+      const reg = store.botRegistry || [];
+      const archBot = reg.find((b) => b.enabled !== false && !b.draining && b.role === "architect");
+      const implBot = reg.find((b) => b.enabled !== false && !b.draining && b.role === "implementer");
+      const revBot = reg.find(
+        (b) => b.enabled !== false && !b.draining && b.role === "reviewer" && b.id !== (body.botId || implBot?.id),
+      );
+      const defaultBotId = body.botId || implBot?.id || archBot?.id || "orca.worker";
+      const defaultBotName =
+        findBotDef(reg, defaultBotId)?.name ||
+        (defaultBotId === "orca.reviewer" ? "Orca Reviewer" : "Orca Worker");
+      const shapeBotId = archBot?.id || defaultBotId;
+      const shapeBotName = archBot?.name || defaultBotName;
+      const reviewerBotId = revBot?.id || "orca.reviewer";
+      const reviewerBotName = revBot?.name || "Orca Reviewer";
       const customPhases = Array.isArray(body.phases) && body.phases.length > 0
         ? body.phases.slice(0, 6).map((ph, idx) => ({
             key: String(ph?.key || `phase_${idx + 1}`).slice(0, 32),
@@ -2590,14 +3277,14 @@ export function createMockApiMiddleware(orca = null, backend = null) {
             checkpoint: ph?.checkpoint !== false,
             status: idx === 0 ? "ready" : "pending",
             taskId: null,
-            botId: idx === 1 ? "orca.reviewer" : defaultBotId,
-            botName: idx === 1 ? "Orca Reviewer" : "Orca Worker",
+            botId: idx === 0 ? shapeBotId : idx >= 1 && ph?.key === "quality_gate" ? reviewerBotId : defaultBotId,
+            botName: idx === 0 ? shapeBotName : idx >= 1 && ph?.key === "quality_gate" ? reviewerBotName : defaultBotName,
             raiTouchpoint: idx === 0 ? "b3_shape" : idx === 1 ? "b5_build" : "b6_verify",
           }))
         : [
-            { key: "shape", title: "Shape", kind: "bot", checkpoint: true, status: "ready", taskId: null, botId: defaultBotId, botName: "Orca Worker", raiTouchpoint: "b3_shape" },
-            { key: "build", title: "Build", kind: "bot", checkpoint: true, status: "pending", taskId: null, botId: "orca.reviewer", botName: "Orca Reviewer", raiTouchpoint: "b5_build" },
-            { key: "quality_gate", title: "Quality gate", kind: "bot", checkpoint: true, status: "pending", taskId: null, botId: "orca.reviewer", botName: "Orca Reviewer", raiTouchpoint: "b6_verify" },
+            { key: "shape", title: "Shape", kind: "bot", checkpoint: true, status: "ready", taskId: null, botId: shapeBotId, botName: shapeBotName, raiTouchpoint: "b3_shape" },
+            { key: "build", title: "Build", kind: "bot", checkpoint: true, status: "pending", taskId: null, botId: defaultBotId, botName: defaultBotName, raiTouchpoint: "b5_build" },
+            { key: "quality_gate", title: "Quality gate", kind: "bot", checkpoint: true, status: "pending", taskId: null, botId: reviewerBotId, botName: reviewerBotName, raiTouchpoint: "b6_verify" },
           ];
       const ticketRecord = {
         id: ticketId,
@@ -2942,13 +3629,41 @@ export function createMockApiMiddleware(orca = null, backend = null) {
       const body = await readJsonBody(req);
       const user = getCurrentUser(req, store) || { email: "admin@agentos.local" };
       const phaseKey = String(body.phase || tk.currentPhase || "shape");
-      const reviewer = String(body.reviewer || "orca.reviewer").trim();
-
       const ph = (tk.phases || []).find((p) => p.key === phaseKey) || tk.phases?.[0];
       if (!ph) return sendJson(res, 404, { detail: `Không tìm thấy phase "${phaseKey}" trên ticket.` });
 
+      const authorBotId = ph.botId || tk.bot_id || "";
+      const independentReviewer = (store.botRegistry || []).find(
+        (b) => b.enabled !== false && !b.draining && b.role === "reviewer" && b.id !== authorBotId,
+      );
+      const reviewer = String(body.reviewer || independentReviewer?.id || "orca.reviewer").trim();
+
+      let liveReviewerReply = null;
+      if (orca && (await orca.probeAlive().catch(() => false))) {
+        try {
+          const target = await resolveOrcaChatTarget(reviewer);
+          if (target && target.kind === "agent") {
+            const reviewPrompt = [
+              `[Peer Review Request · ${ticketId} / ${phaseKey}]`,
+              `Ticket: ${tk.title}`,
+              tk.spec ? `Spec: ${tk.spec.slice(0, 600)}` : "",
+              ph.planSummary ? `Plan/Output: ${String(ph.planSummary).slice(0, 600)}` : "",
+              "Hãy thẩm định ngắn gọn: Syntax, Test Coverage, Security & DAG Contract.",
+            ].filter(Boolean).join("\n");
+            const receipt = await Promise.race([
+              orca.sendAgent(target.targetId, reviewPrompt),
+              new Promise((resolve) => setTimeout(() => resolve(null), 3500)),
+            ]);
+            if (receipt && typeof receipt.reply === "string" && receipt.reply.trim()) {
+              liveReviewerReply = receipt.reply.trim();
+            }
+          }
+        } catch {
+          /* fall back gracefully to rubric scoring */
+        }
+      }
+
       // Autonomous Multi-Agent Peer Review Evaluation
-      // Performs invariant checks on code hygiene, test coverage, security boundaries, and DAG contracts
       const isHighRisk = String(tk.spec || "").toLowerCase().includes("auth") || String(tk.spec || "").toLowerCase().includes("database");
       const scores = {
         hygiene: 95,
@@ -2986,19 +3701,24 @@ export function createMockApiMiddleware(orca = null, backend = null) {
         },
       ];
 
-      const summary = reviewStatus === "passed"
-        ? `Bot Reviewer (${reviewer}) đã thẩm định thành công phase ${ph.title || phaseKey} với điểm đánh giá ${overallScore}/100. Các tiêu chí kiểm thử, bảo mật và hợp đồng DAG đều đạt chuẩn.`
-        : `Bot Reviewer (${reviewer}) yêu cầu điều chỉnh lại phase ${ph.title || phaseKey} (điểm đạt ${overallScore}/100). Cần bổ sung test case và rà soát lại invariants.`;
+      const summary = liveReviewerReply
+        ? `${liveReviewerReply.slice(0, 360)} (${overallScore}/100)`
+        : reviewStatus === "passed"
+          ? `Bot Reviewer (${reviewer}) đã thẩm định thành công phase ${ph.title || phaseKey} với điểm đánh giá ${overallScore}/100. Các tiêu chí kiểm thử, bảo mật và hợp đồng DAG đều đạt chuẩn.`
+          : `Bot Reviewer (${reviewer}) yêu cầu điều chỉnh lại phase ${ph.title || phaseKey} (điểm đạt ${overallScore}/100). Cần bổ sung test case và rà soát lại invariants.`;
 
       const revNum = ((ph.revisions || []).length + 1);
+      const reviewSource = liveReviewerReply ? "orca_live" : orca ? "orca_live_rubric" : "rubric_fallback";
       const revisionRecord = {
         rev: revNum,
         tsMs: Date.now(),
         actor: reviewer,
+        verdict: reviewStatus,
+        reviewSource,
         feedback: `[Peer Review ${reviewer}] ${reviewStatus.toUpperCase()} (${overallScore}/100): ${summary}`,
         planSummary: ph.planSummary || `Peer-reviewed plan rev #${revNum} by ${reviewer}`,
-        executionOutput: `[Đánh giá tự động đa Agent — Điểm: ${overallScore}/100]\n${criteria.map((c) => `• ${c.name}: [${c.status.toUpperCase()}] ${c.note}`).join("\n")}`,
-        riskNotes: `Thẩm định độc lập bởi agent ${reviewer}. Điểm tin cậy: ${overallScore}%.`,
+        executionOutput: `[Đánh giá tự động đa Agent (${reviewSource}) — Điểm: ${overallScore}/100]\n${criteria.map((c) => `• ${c.name}: [${c.status.toUpperCase()}] ${c.note}`).join("\n")}`,
+        riskNotes: `Thẩm định độc lập bởi ${reviewer} (khác ${authorBotId || "builder"}). Nguồn: ${reviewSource}. Điểm tin cậy: ${overallScore}%.`,
         gateQuestion: ph.gateQuestion || "Peer review completed.",
       };
 
@@ -3028,6 +3748,7 @@ export function createMockApiMiddleware(orca = null, backend = null) {
         ticketId,
         phaseKey,
         reviewer,
+        liveSessionUsed: Boolean(liveReviewerReply),
         status: reviewStatus,
         score: overallScore,
         criteria,

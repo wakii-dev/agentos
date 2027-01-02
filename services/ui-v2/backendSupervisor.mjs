@@ -320,6 +320,8 @@ export function createBackendSupervisor({ orcaDataDir } = {}) {
     if (ORCA_BRIDGE_ONLY_PATHS.has(pathname)) return true;
     if (pathname.startsWith("/api/orca/environments/")) return true;
     if (pathname === "/api/company/live") return true;
+    if (pathname === "/api/bots/registry" || pathname.startsWith("/api/bots/registry/")) return true;
+    if (/^\/api\/bots\/[^/]+\/(spawn|drain|scorecard)$/.test(pathname)) return true;
     return false;
   }
 

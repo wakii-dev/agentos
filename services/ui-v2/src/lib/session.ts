@@ -250,6 +250,9 @@ export type OrcaBotRow = {
   status: string;
   repo: string;
   environment?: string | null;
+  role?: string;
+  draining?: boolean;
+  standby?: boolean;
 };
 
 export async function fetchOrcaBots(): Promise<OrcaBotRow[]> {
@@ -264,6 +267,9 @@ export async function fetchOrcaBots(): Promise<OrcaBotRow[]> {
     status: b.status || "idle",
     repo: b.repo || "",
     environment: b.environment ?? null,
+    role: b.role,
+    draining: b.draining,
+    standby: b.standby,
   }));
 }
 
@@ -1431,4 +1437,178 @@ export async function testWebhook(
   }
   return (await res.json()) as { ok: boolean; status: number; webhook: WebhookEndpoint };
 }
+
+export type BotDefinition = {
+  id: string;
+  name: string;
+  role: "architect" | "implementer" | "reviewer" | "qa" | "devops" | "generalist";
+  domains: string[];
+  agentCli: string;
+  model: string;
+  effort: string;
+  systemPrompt: string;
+  defaultWorktree: string;
+  environment: string | null;
+  kind: "chat" | "terminal";
+  maxConcurrency: number;
+  autoSpawn: boolean;
+  draining: boolean;
+  enabled: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+  online?: boolean;
+  liveStatus?: string;
+  sessions?: Array<{ sessionId: string; status: string; updatedAt?: number; repo: string }>;
+  scorecard?: {
+    completed: number;
+    failed: number;
+    active: number;
+    queued: number;
+    blockedCount: number;
+    reviewsTotal: number;
+    reviewsPassed: number;
+    passRate: number | null;
+    avgCycleSec: number | null;
+  };
+};
+
+export type BotRoleTemplate = {
+  id: string;
+  name: string;
+  role: BotDefinition["role"];
+  domains: string[];
+  agentCli: string;
+  model: string;
+  effort: string;
+  kind: "chat" | "terminal";
+  maxConcurrency: number;
+  autoSpawn: boolean;
+  systemPrompt: string;
+};
+
+export async function fetchBotRegistry(): Promise<{
+  bots: BotDefinition[];
+  templates: BotRoleTemplate[];
+}> {
+  const res = await fetch(`${API_BASE}/bots/registry`, { credentials: "include" });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `bot registry ${res.status}`));
+  }
+  const body = (await res.json()) as { bots?: BotDefinition[]; templates?: BotRoleTemplate[] };
+  return {
+    bots: body.bots ?? [],
+    templates: body.templates ?? [],
+  };
+}
+
+export async function seedBotTemplates(roles?: string[]): Promise<{
+  ok: boolean;
+  created: BotDefinition[];
+  total: number;
+}> {
+  const res = await fetch(`${API_BASE}/bots/registry/seed-templates`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(roles ? { roles } : {}),
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `seed bots ${res.status}`));
+  }
+  return (await res.json()) as { ok: boolean; created: BotDefinition[]; total: number };
+}
+
+export async function upsertBotDefinition(
+  input: Partial<BotDefinition> & { name: string },
+): Promise<BotDefinition> {
+  const res = await fetch(`${API_BASE}/bots/registry`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `save bot ${res.status}`));
+  }
+  const body = (await res.json()) as { bot: BotDefinition };
+  return body.bot;
+}
+
+export async function patchBotDefinition(
+  botId: string,
+  patch: Partial<BotDefinition>,
+): Promise<BotDefinition> {
+  const res = await fetch(`${API_BASE}/bots/registry/${encodeURIComponent(botId)}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `update bot ${res.status}`));
+  }
+  const body = (await res.json()) as { bot: BotDefinition };
+  return body.bot;
+}
+
+export async function deleteBotDefinition(botId: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/bots/registry/${encodeURIComponent(botId)}`, {
+    method: "DELETE",
+    credentials: "include",
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `delete bot ${res.status}`));
+  }
+}
+
+export async function spawnBotSession(
+  botId: string,
+  opts?: { worktree?: string; environment?: string | null; prompt?: string; name?: string },
+): Promise<{ ok: boolean; mode: "orca" | "local"; botId: string; sessionId?: string }> {
+  const res = await fetch(`${API_BASE}/bots/${encodeURIComponent(botId)}/spawn`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(opts ?? {}),
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `spawn bot ${res.status}`));
+  }
+  return (await res.json()) as { ok: boolean; mode: "orca" | "local"; botId: string; sessionId?: string };
+}
+
+export async function drainBot(
+  botId: string,
+  draining?: boolean,
+): Promise<{ ok: boolean; draining: boolean; bot: BotDefinition }> {
+  const res = await fetch(`${API_BASE}/bots/${encodeURIComponent(botId)}/drain`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(draining !== undefined ? { draining } : {}),
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `drain bot ${res.status}`));
+  }
+  return (await res.json()) as { ok: boolean; draining: boolean; bot: BotDefinition };
+}
+
+export async function fetchBotScorecard(botId: string): Promise<{
+  botId: string;
+  scorecard: NonNullable<BotDefinition["scorecard"]>;
+  blueprint: BotDefinition | null;
+}> {
+  const res = await fetch(`${API_BASE}/bots/${encodeURIComponent(botId)}/scorecard`, {
+    credentials: "include",
+  });
+  if (!res.ok) {
+    throw new Error(await readApiError(res, `scorecard ${res.status}`));
+  }
+  return (await res.json()) as {
+    botId: string;
+    scorecard: NonNullable<BotDefinition["scorecard"]>;
+    blueprint: BotDefinition | null;
+  };
+}
+
 
